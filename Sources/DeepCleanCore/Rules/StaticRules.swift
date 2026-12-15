@@ -1,0 +1,119 @@
+import Foundation
+
+/// 一条"写成数据"的清理规则。以后加规则，就是往 `BuiltInRules.all` 里加一条。
+public struct StaticRule: Sendable {
+    public enum Target: Sendable {
+        /// 删匹配到的路径本身。
+        case matched
+        /// 删匹配到的文件夹里的内容，文件夹本身留着。
+        case contents
+    }
+
+    public var id: String
+    public var title: String
+    public var category: CleanCategory
+    public var safety: Safety
+    public var patterns: [String]
+    public var target: Target
+    public var ownerBundleIDs: [String]
+    public var consequence: String
+
+    public init(id: String, title: String, category: CleanCategory, safety: Safety, patterns: [String],
+                target: Target, ownerBundleIDs: [String], consequence: String) {
+        self.id = id
+        self.title = title
+        self.category = category
+        self.safety = safety
+        self.patterns = patterns
+        self.target = target
+        self.ownerBundleIDs = ownerBundleIDs
+        self.consequence = consequence
+    }
+}
+
+/// 每条规则最多产出一个 CleanItem，paths = 所有匹配到的路径。
+public struct StaticRuleProvider: ItemProvider {
+    public let id = "static"
+    private let rules: [StaticRule]
+
+    public init(rules: [StaticRule]) {
+        self.rules = rules
+    }
+
+    public func items(in env: ScanEnvironment) async throws -> ProviderOutput {
+        var items: [CleanItem] = []
+        for rule in rules {
+            var found: [URL] = []
+            for pattern in rule.patterns {
+                for match in PathPattern.expand(pattern, home: env.home) {
+                    switch rule.target {
+                    case .matched:
+                        found.append(match)
+                    case .contents:
+                        guard FileSystem.isRealDirectory(match) else { continue }
+                        let names = (try? FileManager.default.contentsOfDirectory(atPath: match.path)) ?? []
+                        found += names.sorted().map { match.appending(path: $0, directoryHint: .inferFromPath) }
+                    }
+                }
+            }
+            var seen = Set<String>()
+            let unique = found.filter { seen.insert($0.path).inserted }
+            guard !unique.isEmpty else { continue }
+            items.append(CleanItem(ruleID: rule.id, title: rule.title, category: rule.category, safety: rule.safety,
+                                   action: .trash, paths: unique, ownerBundleIDs: rule.ownerBundleIDs,
+                                   consequence: rule.consequence))
+        }
+        return ProviderOutput(items: items, softPaths: [])
+    }
+}
+
+/// 设计 §9 的静态规则。
+public enum BuiltInRules {
+    private static let chrome = "~/Library/Application Support/Google/Chrome"
+    private static let chromeID = ["com.google.Chrome"]
+    private static let xcodeID = ["com.apple.dt.Xcode"]
+    private static let redownload = "按需重新下载"
+
+    public static let all: [StaticRule] = [
+        StaticRule(id: "chrome.serviceWorker", title: "Chrome · Service Worker 缓存", category: .browser, safety: .safe,
+                   patterns: ["\(chrome)/*/Service Worker/CacheStorage", "\(chrome)/*/Service Worker/ScriptCache"],
+                   target: .matched, ownerBundleIDs: chromeID, consequence: "网站会重新下载离线数据"),
+        StaticRule(id: "chrome.cache", title: "Chrome · 网页缓存", category: .browser, safety: .safe,
+                   patterns: ["\(chrome)/*/Cache", "\(chrome)/*/Code Cache", "\(chrome)/*/GPUCache",
+                              "~/Library/Caches/Google/Chrome/*/Cache", "~/Library/Caches/Google/Chrome/*/Code Cache"],
+                   target: .matched, ownerBundleIDs: chromeID, consequence: "网页会重新缓存，首次打开稍慢"),
+        StaticRule(id: "chrome.onDeviceModel", title: "Chrome · 端侧 AI 模型", category: .browser, safety: .review,
+                   patterns: ["\(chrome)/OptGuideOnDeviceModel"],
+                   target: .matched, ownerBundleIDs: chromeID, consequence: "Chrome 会自动重新下载"),
+        StaticRule(id: "claude.vmBundles", title: "Claude 虚拟机镜像", category: .apps, safety: .review,
+                   patterns: ["~/Library/Application Support/Claude/vm_bundles"],
+                   target: .matched, ownerBundleIDs: ["com.anthropic.claudefordesktop"],
+                   consequence: "用到本地 agent 时会重新下载"),
+        StaticRule(id: "vscode.shipIt", title: "VSCode 更新缓存", category: .apps, safety: .safe,
+                   patterns: ["~/Library/Caches/com.microsoft.VSCode.ShipIt"],
+                   target: .matched, ownerBundleIDs: ["com.microsoft.VSCode"], consequence: "下次更新时会重新下载"),
+        StaticRule(id: "lark.updates", title: "飞书更新包", category: .apps, safety: .safe,
+                   patterns: ["~/Library/Application Support/LarkShell/update/update.noindex",
+                              "~/Library/Application Support/LarkShell/update/update_downloading"],
+                   target: .matched, ownerBundleIDs: ["com.electron.lark"], consequence: "飞书会在需要时重新下载更新"),
+        StaticRule(id: "xcode.derivedData", title: "Xcode 编译缓存", category: .developer, safety: .safe,
+                   patterns: ["~/Library/Developer/Xcode/DerivedData"],
+                   target: .contents, ownerBundleIDs: xcodeID, consequence: "下次编译会慢一些"),
+        StaticRule(id: "xcode.archives", title: "Xcode 归档", category: .developer, safety: .review,
+                   patterns: ["~/Library/Developer/Xcode/Archives"],
+                   target: .contents, ownerBundleIDs: xcodeID, consequence: "删除后无法再从这些归档导出或上传"),
+        StaticRule(id: "simulator.caches", title: "模拟器缓存", category: .developer, safety: .safe,
+                   patterns: ["~/Library/Developer/CoreSimulator/Caches"],
+                   target: .contents, ownerBundleIDs: ["com.apple.iphonesimulator"], consequence: "会自动重建"),
+        StaticRule(id: "npm.cache", title: "npm 缓存", category: .developer, safety: .safe,
+                   patterns: ["~/.npm/_cacache"], target: .matched, ownerBundleIDs: [], consequence: redownload),
+        StaticRule(id: "pip.cache", title: "pip 缓存", category: .developer, safety: .safe,
+                   patterns: ["~/Library/Caches/pip"], target: .matched, ownerBundleIDs: [], consequence: redownload),
+        StaticRule(id: "uv.cache", title: "uv 缓存", category: .developer, safety: .safe,
+                   patterns: ["~/.cache/uv"], target: .matched, ownerBundleIDs: [], consequence: redownload),
+        StaticRule(id: "homebrew.cache", title: "Homebrew 下载缓存", category: .developer, safety: .safe,
+                   patterns: ["~/Library/Caches/Homebrew"], target: .contents, ownerBundleIDs: [], consequence: redownload),
+        StaticRule(id: "user.logs", title: "用户日志", category: .logs, safety: .safe,
+                   patterns: ["~/Library/Logs/*"], target: .matched, ownerBundleIDs: [], consequence: "只删日志，不影响应用"),
+    ]
+}

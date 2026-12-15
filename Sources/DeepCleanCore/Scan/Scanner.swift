@@ -1,0 +1,142 @@
+import Foundation
+
+public struct ProviderOutput: Sendable {
+    public var items: [CleanItem]
+    /// 这个 provider 认定"规则不能碰"的路径（比如 JetBrains 当前版本的设置）。
+    public var softPaths: [URL]
+
+    public init(items: [CleanItem], softPaths: [URL]) {
+        self.items = items
+        self.softPaths = softPaths
+    }
+}
+
+public protocol ItemProvider: Sendable {
+    var id: String { get }
+    func items(in env: ScanEnvironment) async throws -> ProviderOutput
+}
+
+public struct SkippedPath: Hashable, Sendable {
+    public var url: URL
+    public var reason: String
+
+    public init(url: URL, reason: String) {
+        self.url = url
+        self.reason = reason
+    }
+
+    public static let noPermission = "无权限，已跳过"
+}
+
+public struct ScanProgress: Sendable {
+    public var finished: Int
+    public var total: Int
+}
+
+public struct ScanResult: Sendable {
+    public var items: [CleanItem]
+    public var skipped: [SkippedPath]
+    public var softPaths: [URL]
+    public var duration: Duration
+}
+
+public struct Scanner: Sendable {
+    private let providers: [any ItemProvider]
+
+    /// 数组顺序就是优先级：靠前的 provider 先认领路径。
+    public init(providers: [any ItemProvider]) {
+        self.providers = providers
+    }
+
+    public func scan(env: ScanEnvironment, basePolicy: ProtectionPolicy,
+                     progress: @escaping @Sendable (ScanProgress) -> Void = { _ in }) async -> ScanResult {
+        let clock = ContinuousClock()
+        let start = clock.now
+        var skipped: [SkippedPath] = []
+
+        // 1. 并发跑所有 provider，按下标归位。
+        var outputs = [ProviderOutput?](repeating: nil, count: providers.count)
+        await withTaskGroup(of: (Int, ProviderOutput?).self) { group in
+            for (index, provider) in providers.enumerated() {
+                group.addTask { (index, try? await provider.items(in: env)) }
+            }
+            var finished = 0
+            for await (index, output) in group {
+                finished += 1
+                progress(ScanProgress(finished: finished, total: providers.count))
+                if let output {
+                    outputs[index] = output
+                } else {
+                    skipped.append(SkippedPath(url: env.home, reason: "扫描失败：\(providers[index].id)"))
+                }
+            }
+        }
+
+        // 2. 合并各 provider 给出的 soft 路径。
+        let softPaths = outputs.compactMap { $0 }.flatMap(\.softPaths)
+        let policy = basePolicy.adding(softPaths: softPaths)
+
+        // 3. 按优先级认领路径：去掉受保护的、和已认领路径重叠的。
+        var claimed: [[String]] = []
+        var candidates: [CleanItem] = []
+        for output in outputs.compactMap({ $0 }) {
+            for var item in output.items {
+                item.paths = item.paths.filter { url in
+                    guard policy.protection(of: url) == .none else { return false }
+                    let parts = ProtectionPolicy.components(url)
+                    guard !claimed.contains(where: { Self.overlaps($0, parts) }) else { return false }
+                    claimed.append(parts)
+                    return true
+                }
+                if !item.paths.isEmpty { candidates.append(item) }
+            }
+        }
+
+        // 4. 并发测量大小。
+        let measured = await withTaskGroup(of: (Int, Int64, [URL]).self) { group in
+            for (index, item) in candidates.enumerated() {
+                group.addTask {
+                    var bytes: Int64 = 0
+                    var unreadable: [URL] = []
+                    for url in item.paths {
+                        if Task.isCancelled { break }
+                        let size = DiskUsage.allocatedSize(of: url)
+                        bytes += size.bytes
+                        unreadable += size.unreadable
+                    }
+                    return (index, bytes, unreadable)
+                }
+            }
+            var results = [(Int64, [URL])](repeating: (0, []), count: candidates.count)
+            var finished = 0
+            for await (index, bytes, unreadable) in group {
+                results[index] = (bytes, unreadable)
+                finished += 1
+                progress(ScanProgress(finished: providers.count + finished, total: providers.count + candidates.count))
+            }
+            return results
+        }
+
+        var items: [CleanItem] = []
+        for (index, var item) in candidates.enumerated() {
+            let (bytes, unreadable) = measured[index]
+            skipped += unreadable.map { SkippedPath(url: $0, reason: SkippedPath.noPermission) }
+            item.bytes = bytes
+            if bytes > 0 { items.append(item) }
+        }
+
+        // 5. 按类别顺序，再按大小倒序。
+        let order = Dictionary(uniqueKeysWithValues: CleanCategory.allCases.enumerated().map { ($1, $0) })
+        items.sort {
+            if $0.category != $1.category { return order[$0.category]! < order[$1.category]! }
+            if $0.bytes != $1.bytes { return $0.bytes > $1.bytes }
+            return $0.title < $1.title
+        }
+        return ScanResult(items: items, skipped: skipped, softPaths: softPaths, duration: clock.now - start)
+    }
+
+    /// 两个路径相同、或一个在另一个里面。
+    static func overlaps(_ a: [String], _ b: [String]) -> Bool {
+        zip(a, b).allSatisfy { $0.caseInsensitiveCompare($1) == .orderedSame }
+    }
+}

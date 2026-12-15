@@ -1,0 +1,72 @@
+import Foundation
+import Testing
+@testable import DeepCleanCore
+
+@Suite struct StaticRulesTests {
+    let chrome = "Library/Application Support/Google/Chrome"
+
+    private func scan(_ h: TempHome) async -> ScanResult {
+        await Scanner(providers: [StaticRuleProvider(rules: BuiltInRules.all)])
+            .scan(env: testEnvironment(h), basePolicy: testPolicy(h))
+    }
+
+    @Test func chromeRuleCoversAllProfiles() async throws {
+        let h = try TempHome()
+        try h.file("\(chrome)/Default/Cache/data_1", bytes: 10_000)
+        try h.file("\(chrome)/Profile 1/Cache/data_1", bytes: 10_000)
+        try h.file("\(chrome)/Default/Cookies", bytes: 10_000)
+        let result = await scan(h)
+        let cache = try #require(result.items.first { $0.ruleID == "chrome.cache" })
+        #expect(cache.paths.count == 2)
+        #expect(cache.bytes >= 20_000)
+        #expect(cache.safety == .safe)
+        #expect(cache.ownerBundleIDs == ["com.google.Chrome"])
+        #expect(!result.items.contains { $0.paths.contains { $0.lastPathComponent == "Cookies" } })
+    }
+
+    @Test func serviceWorkerCacheIsItsOwnItem() async throws {
+        let h = try TempHome()
+        try h.file("\(chrome)/Default/Service Worker/CacheStorage/abc/1", bytes: 10_000)
+        try h.file("\(chrome)/Default/Service Worker/Database/LOG", bytes: 10_000)
+        let sw = try #require(await scan(h).items.first { $0.ruleID == "chrome.serviceWorker" })
+        #expect(paths(sw.paths) == [h.url("\(chrome)/Default/Service Worker/CacheStorage").path])
+    }
+
+    @Test func contentsTargetListsChildren() async throws {
+        let h = try TempHome()
+        try h.file("Library/Developer/Xcode/DerivedData/A/x", bytes: 10_000)
+        try h.file("Library/Developer/Xcode/DerivedData/B/x", bytes: 10_000)
+        let dd = try #require(await scan(h).items.first { $0.ruleID == "xcode.derivedData" })
+        #expect(paths(dd.paths) == [h.url("Library/Developer/Xcode/DerivedData/A").path,
+                                    h.url("Library/Developer/Xcode/DerivedData/B").path])
+    }
+
+    @Test func reviewRulesAreNotSafe() async throws {
+        let h = try TempHome()
+        try h.file("Library/Application Support/Claude/vm_bundles/claudevm.bundle/rootfs.img", bytes: 10_000)
+        try h.file("\(chrome)/OptGuideOnDeviceModel/weights.bin", bytes: 10_000)
+        let items = await scan(h).items
+        #expect(items.first { $0.ruleID == "claude.vmBundles" }?.safety == .review)
+        #expect(items.first { $0.ruleID == "chrome.onDeviceModel" }?.safety == .review)
+    }
+
+    @Test func ruleIDsAreUnique() {
+        let ids = BuiltInRules.all.map(\.id)
+        #expect(Set(ids).count == ids.count)
+    }
+}
+
+@Suite struct CommandRunnerTests {
+    @Test func capturesStdoutAndStatus() async throws {
+        let out = try await ProcessCommandRunner().run(ShellCommand(executable: "/bin/echo", arguments: ["hi"]))
+        #expect(out.status == 0)
+        #expect(String(decoding: out.stdout, as: UTF8.self) == "hi\n")
+    }
+
+    @Test func capturesStderrAndFailureStatus() async throws {
+        let out = try await ProcessCommandRunner().run(
+            ShellCommand(executable: "/bin/sh", arguments: ["-c", "echo oops >&2; exit 3"]))
+        #expect(out.status == 3)
+        #expect(String(decoding: out.stderr, as: UTF8.self) == "oops\n")
+    }
+}

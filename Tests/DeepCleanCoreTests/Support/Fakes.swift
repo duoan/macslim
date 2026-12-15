@@ -1,0 +1,52 @@
+import Foundation
+@testable import DeepCleanCore
+
+struct FakeProvider: ItemProvider {
+    let id: String
+    var output = ProviderOutput(items: [], softPaths: [])
+    var fails = false
+
+    struct Boom: Error {}
+
+    func items(in env: ScanEnvironment) async throws -> ProviderOutput {
+        if fails { throw Boom() }
+        return output
+    }
+}
+
+struct FakeRunningApps: RunningAppsProviding {
+    var ids: Set<String> = []
+    func runningBundleIDs() -> Set<String> { ids }
+}
+
+final class FakeCommandRunner: CommandRunning, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _calls: [ShellCommand] = []
+    var responses: [[String]: CommandOutput] = [:]
+    var defaultResponse = CommandOutput(status: 0, stdout: Data(), stderr: Data())
+    var throwsError = false
+
+    var calls: [ShellCommand] { lock.withLock { _calls } }
+
+    func run(_ c: ShellCommand) async throws -> CommandOutput {
+        lock.withLock { _calls.append(c) }
+        if throwsError { throw FakeProvider.Boom() }
+        return responses[c.arguments] ?? defaultResponse
+    }
+}
+
+func testEnvironment(_ h: TempHome, apps: [InstalledApp] = [], fda: Bool = false,
+                     runner: any CommandRunning = FakeCommandRunner(), now: Date = Date()) -> ScanEnvironment {
+    ScanEnvironment(home: h.root, applicationsDirs: [h.url("Applications")], installedApps: apps,
+                    hasFullDiskAccess: fda, commandRunner: runner, now: now)
+}
+
+func testPolicy(_ h: TempHome) -> ProtectionPolicy {
+    ProtectionPolicy(home: h.root, applicationsDirs: [h.url("Applications")])
+}
+
+func item(_ id: String, _ urls: [URL], category: CleanCategory = .apps, safety: Safety = .safe,
+          owners: [String] = []) -> CleanItem {
+    CleanItem(ruleID: id, title: id, category: category, safety: safety, action: .trash, paths: urls,
+              ownerBundleIDs: owners, consequence: "")
+}
