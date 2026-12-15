@@ -1,0 +1,123 @@
+import Foundation
+
+public enum Protection: Int, Comparable, Sendable {
+    /// 规则可以清。
+    case none
+    /// 第二级：规则不能碰、不会被自动勾选，但用户可以手动选（需要再确认）。
+    case soft
+    /// 第一级：用户手动选也删不掉。
+    case hard
+
+    public static func < (a: Protection, b: Protection) -> Bool { a.rawValue < b.rawValue }
+}
+
+public enum DeleteOrigin: Sendable {
+    case rule, manual, uninstall
+}
+
+/// 设计 §9 的两级保护名单，以及"只在家目录和应用程序目录下删除"的限制。
+/// 路径先 standardize（去掉 ..），不解析符号链接；比较时不区分大小写（APFS 默认不区分）。
+public struct ProtectionPolicy: Sendable {
+    private let home: [String]
+    private let applicationsDirs: [[String]]
+    private let hardSubtrees: [[String]]
+    private let hardExact: [[String]]
+    private let softSubtrees: [[String]]
+
+    public init(home: URL, applicationsDirs: [URL], extraSoftPaths: [URL] = []) {
+        let h = Self.components(home)
+        self.home = h
+        self.applicationsDirs = applicationsDirs.map(Self.components)
+
+        func rel(_ parts: String...) -> [String] { h + parts }
+
+        hardSubtrees = [
+            rel("Library", "Keychains"),
+            rel("Library", "Mail"),
+            rel("Library", "Messages"),
+            rel("Library", "Mobile Documents"),
+            rel("Pictures", "*.photoslibrary"),
+        ]
+        hardExact = [
+            h,
+            rel("Library"),
+            rel("Library", "*"),
+            rel("Documents"), rel("Desktop"), rel("Downloads"), rel("Pictures"),
+            rel("Movies"), rel("Music"), rel("Public"), rel("Applications"), rel(".Trash"),
+        ] + applicationsDirs.map(Self.components)
+
+        let chromeUserData = ["History", "Cookies", "Login Data", "Local Storage", "IndexedDB",
+                              "Extensions", "Bookmarks", "Preferences"]
+        var soft: [[String]] = chromeUserData.flatMap { name in
+            [rel("Library", "Application Support", "Google", "Chrome", "*", name),
+             rel("Library", "Application Support", "Google", "Chrome", "*", name + "-journal")]
+        }
+        soft += [
+            rel("Library", "Application Support", "LarkShell", "sdk_storage"),
+            rel("Library", "Application Support", "LarkShell", "aha"),
+            rel("Documents", "*"), rel("Desktop", "*"), rel("Pictures", "*"), rel("Projects", "*"),
+        ]
+        soft += extraSoftPaths.map(Self.components)
+        softSubtrees = soft
+    }
+
+    private init(copying p: ProtectionPolicy, extraSoft: [[String]]) {
+        home = p.home
+        applicationsDirs = p.applicationsDirs
+        hardSubtrees = p.hardSubtrees
+        hardExact = p.hardExact
+        softSubtrees = p.softSubtrees + extraSoft
+    }
+
+    public func adding(softPaths: [URL]) -> ProtectionPolicy {
+        ProtectionPolicy(copying: self, extraSoft: softPaths.map(Self.components))
+    }
+
+    public func protection(of url: URL) -> Protection {
+        let target = Self.components(url)
+        if hardSubtrees.contains(where: { Self.matches(prefix: $0, target, exact: false) })
+            || hardExact.contains(where: { Self.matches(prefix: $0, target, exact: true) }) {
+            return .hard
+        }
+        if softSubtrees.contains(where: { Self.matches(prefix: $0, target, exact: false) }) {
+            return .soft
+        }
+        return .none
+    }
+
+    /// 在家目录或某个应用程序目录的里面（不能是这些根目录本身）。
+    public func isWithinAllowedRoots(_ url: URL) -> Bool {
+        let target = Self.components(url)
+        return ([home] + applicationsDirs).contains { root in
+            target.count > root.count && Self.matches(prefix: root, target, exact: false, literal: true)
+        }
+    }
+
+    public func permits(_ url: URL, origin: DeleteOrigin) -> Bool {
+        guard isWithinAllowedRoots(url) else { return false }
+        switch protection(of: url) {
+        case .hard: return false
+        case .soft: return origin != .rule
+        case .none: return true
+        }
+    }
+
+    // MARK: - 匹配
+
+    static func components(_ url: URL) -> [String] {
+        url.standardizedFileURL.pathComponents
+    }
+
+    /// prefix 的每一段都和 target 对应段匹配（`*` 等通配符按 fnmatch，大小写不敏感，`*` 也匹配点开头的名字）。
+    private static func matches(prefix: [String], _ target: [String], exact: Bool, literal: Bool = false) -> Bool {
+        guard exact ? target.count == prefix.count : target.count >= prefix.count else { return false }
+        for (p, t) in zip(prefix, target) {
+            if literal || !PathPattern.isWildcard(p) {
+                if p.caseInsensitiveCompare(t) != .orderedSame { return false }
+            } else if fnmatch(p, t, FNM_CASEFOLD) != 0 {
+                return false
+            }
+        }
+        return true
+    }
+}
