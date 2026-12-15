@@ -1,0 +1,202 @@
+import AppKit
+import DeepCleanCore
+import SwiftUI
+
+/// 智能扫描（categories 为 nil）、开发者垃圾、应用缓存三页共用。
+/// 后两页的"扫描"跑的也是完整智能扫描，只是只显示对应类别。
+struct ScanResultsView: View {
+    let categories: Set<CleanCategory>?
+    @Environment(AppModel.self) private var model
+    @State private var confirmIrreversible = false
+    @State private var cleaning = false
+    @State private var report: ReportBox?
+
+    private var visibleItems: [CleanItem] {
+        model.items.filter { categories?.contains($0.category) ?? true }
+    }
+
+    private var selectedItems: [CleanItem] {
+        visibleItems.filter { model.selection.contains($0.id) }
+    }
+
+    private var selectedBytes: Int64 { selectedItems.reduce(0) { $0 + $1.bytes } }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            Divider()
+            if model.lastResult == nil {
+                ContentUnavailableView {
+                    Label(model.isScanning ? "正在扫描…" : "还没有扫描", systemImage: "sparkles")
+                } description: {
+                    Text("扫描不会改动任何文件。")
+                } actions: {
+                    if !model.isScanning { Button("开始扫描") { model.startScan() }.buttonStyle(.borderedProminent) }
+                }
+            } else if visibleItems.isEmpty {
+                ContentUnavailableView("这一类没有可以清理的项目", systemImage: "checkmark.circle")
+            } else {
+                resultsList
+            }
+            Divider()
+            footer
+        }
+        .confirmationDialog("以下项目会被直接删除，无法恢复：", isPresented: $confirmIrreversible, titleVisibility: .visible) {
+            Button("继续清理", role: .destructive) { clean() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text(selectedItems.filter { !$0.isReversible }.map(\.title).joined(separator: "\n"))
+        }
+        .sheet(item: $report, onDismiss: { model.startScan() }) { box in
+            CleanReportSheet(report: box.report)
+        }
+    }
+
+    private var header: some View {
+        HStack {
+            if case .scanning(let p) = model.scanState {
+                ProgressView(value: Double(p.finished), total: Double(max(p.total, 1)))
+                    .frame(maxWidth: 260)
+                Text("正在扫描…").foregroundStyle(.secondary)
+                Spacer()
+                Button("取消") { model.cancelScan() }
+            } else if let result = model.lastResult {
+                let total = visibleItems.reduce(Int64(0)) { $0 + $1.bytes }
+                Text("找到 \(visibleItems.count) 项，共 \(formatBytes(total))")
+                Text("扫描耗时 \(result.duration.formatted(.units(allowed: [.seconds], width: .abbreviated)))")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("重新扫描") { model.startScan() }
+            } else {
+                Spacer()
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+
+    private var resultsList: some View {
+        List {
+            ForEach(CleanCategory.allCases.filter { c in visibleItems.contains { $0.category == c } }, id: \.self) { category in
+                let items = visibleItems.filter { $0.category == category }
+                Section {
+                    ForEach(items) { CleanItemRow(item: $0) }
+                } header: {
+                    HStack {
+                        Text(category.displayName)
+                        Spacer()
+                        Text(formatBytes(items.reduce(0) { $0 + $1.bytes })).monospacedDigit()
+                    }
+                }
+            }
+            if let skipped = model.lastResult?.skipped, !skipped.isEmpty {
+                Section {
+                    DisclosureGroup("\(skipped.count) 个位置无权限，已跳过") {
+                        ForEach(skipped, id: \.self) { s in
+                            Text("\(s.url.path)  —  \(s.reason)")
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var footer: some View {
+        HStack {
+            Text("ⓘ 移到废纸篓后，要清空废纸篓才会真正释放空间")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Text("已选 \(formatBytes(selectedBytes))").monospacedDigit()
+            Button {
+                if selectedItems.contains(where: { !$0.isReversible }) {
+                    confirmIrreversible = true
+                } else {
+                    clean()
+                }
+            } label: {
+                if cleaning { ProgressView().controlSize(.small) } else { Text("移到废纸篓") }
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(selectedItems.isEmpty || cleaning || model.isScanning)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+
+    private func clean() {
+        let items = selectedItems
+        cleaning = true
+        Task {
+            let r = await model.clean(items, origin: .rule)
+            model.selection.subtract(items.map(\.id))
+            cleaning = false
+            report = ReportBox(report: r)
+        }
+    }
+}
+
+struct ReportBox: Identifiable {
+    let id = UUID()
+    let report: CleanReport
+}
+
+struct CleanReportSheet: View {
+    let report: CleanReport
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("清理完成：处理了 \(formatBytes(report.bytes))").font(.title2.bold())
+            List {
+                section("已完成", report.outcomes.filter { if case .done = $0.status { true } else { false } })
+                section("已跳过", report.outcomes.filter { if case .skipped = $0.status { true } else { false } })
+                section("失败", report.outcomes.filter { if case .failed = $0.status { true } else { false } })
+            }
+            .frame(minHeight: 220)
+            Text("ⓘ 移到废纸篓后，要清空废纸篓才会真正释放空间")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            HStack {
+                Spacer()
+                Button("去废纸篓清空") {
+                    model.section = .trash
+                    dismiss()
+                }
+                Button("好") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 560, height: 440)
+    }
+
+    @ViewBuilder
+    private func section(_ title: String, _ outcomes: [CleanOutcome]) -> some View {
+        if !outcomes.isEmpty {
+            Section(title) {
+                ForEach(outcomes, id: \.item.id) { o in
+                    HStack {
+                        Text(o.item.title)
+                        Spacer()
+                        Text(detail(o.status)).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
+
+    private func detail(_ status: CleanStatus) -> String {
+        switch status {
+        case .done(let bytes): formatBytes(bytes)
+        case .skipped(.appRunning(let ids)): "需先退出 \(ids.map(model.appName(for:)).joined(separator: "、"))"
+        case .skipped(.protected): "受保护"
+        case .failed(let message): message
+        }
+    }
+}

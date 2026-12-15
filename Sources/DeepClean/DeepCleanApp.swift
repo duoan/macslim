@@ -62,6 +62,9 @@ struct ContentView: View {
     private func detail(for section: SidebarSection) -> some View {
         switch section {
         case .overview: OverviewView()
+        case .smartScan: ScanResultsView(categories: nil)
+        case .developer: ScanResultsView(categories: [.developer])
+        case .appCaches: ScanResultsView(categories: [.browser, .apps, .systemCache])
         default: ContentUnavailableView(section.title, systemImage: section.symbol, description: Text("即将推出"))
         }
     }

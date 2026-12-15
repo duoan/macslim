@@ -132,6 +132,17 @@ import Testing
     }
 }
 
+@Suite struct DirectoryTrasherTests {
+    @Test func collidingFoldersWithDotsKeepTheirName() throws {
+        let h = try TempHome()
+        let trasher = DirectoryTrasher(trashDirectory: h.url(".Trash"))
+        let a = try h.dir("Library/Caches/JetBrains/PyCharm2026.2")
+        let b = try h.dir("Library/Logs/JetBrains/PyCharm2026.2")
+        #expect(try trasher.trash(a).lastPathComponent == "PyCharm2026.2")
+        #expect(try trasher.trash(b).lastPathComponent == "PyCharm2026.2 2")
+    }
+}
+
 @Suite struct HistoryStoreTests {
     private func record(_ title: String, original: String? = nil) -> HistoryRecord {
         HistoryRecord(sessionID: UUID(), kind: .trashed, ruleID: "r", title: title,

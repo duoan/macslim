@@ -134,7 +134,9 @@ final class AppModel {
     }
 
     func appName(for bundleID: String) -> String {
-        installedApps.first { $0.bundleID.caseInsensitiveCompare(bundleID) == .orderedSame }?.name ?? bundleID
+        installedApps.first { $0.bundleID.caseInsensitiveCompare(bundleID) == .orderedSame }?.name
+            ?? NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.localizedName
+            ?? bundleID
     }
 
     /// 可清理部分按类别汇总（来自最近一次扫描）。

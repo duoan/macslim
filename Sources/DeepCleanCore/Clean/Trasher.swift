@@ -27,7 +27,8 @@ public struct DirectoryTrasher: Trasher {
     public func trash(_ url: URL) throws -> URL {
         try FileManager.default.createDirectory(at: trashDirectory, withIntermediateDirectories: true)
         let name = url.lastPathComponent
-        let ext = (name as NSString).pathExtension
+        // 文件夹（比如 PyCharm2026.2）不拆扩展名，只有文件才在扩展名前加编号。
+        let ext = FileSystem.isRealDirectory(url) ? "" : (name as NSString).pathExtension
         let stem = ext.isEmpty ? name : (name as NSString).deletingPathExtension
         var destination = trashDirectory.appending(path: name, directoryHint: .inferFromPath)
         var n = 2
