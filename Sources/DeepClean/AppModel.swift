@@ -58,7 +58,12 @@ final class AppModel {
     var deepCleanTrashBytes: Int64 = 0
     var lastClean: (date: Date, bytes: Int64)?
 
+    var largeFiles: [LargeFile]?
+    var largeFilesChecked = 0
+    var isScanningLargeFiles = false
+
     private var scanTask: Task<Void, Never>?
+    private var largeFileTask: Task<[LargeFile], Never>?
     private var observers: [NSObjectProtocol] = []
 
     init(env: AppEnvironment) {
@@ -110,6 +115,30 @@ final class AppModel {
             selection = Set(result.items.filter { $0.isDefaultSelected(running: runningBundleIDs) }.map(\.id))
             scanState = .done(result)
         }
+    }
+
+    func scanLargeFiles() {
+        guard !isScanningLargeFiles else { return }
+        isScanningLargeFiles = true
+        largeFilesChecked = 0
+        let env = env
+        // 遍历整个家目录要几十秒，放到主线程外面跑。
+        let task = Task.detached(priority: .userInitiated) {
+            await LargeFileScanner(criteria: env.largeFileCriteria, ubiquity: SystemUbiquity())
+                .scan(home: env.home, policy: env.policy, now: Date()) { checked in
+                    Task { @MainActor in self.largeFilesChecked = checked }
+                }
+        }
+        largeFileTask = task
+        Task {
+            let files = await task.value
+            if !task.isCancelled { largeFiles = files }
+            isScanningLargeFiles = false
+        }
+    }
+
+    func cancelLargeFileScan() {
+        largeFileTask?.cancel()
     }
 
     func cancelScan() {

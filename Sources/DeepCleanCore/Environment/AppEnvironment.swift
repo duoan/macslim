@@ -13,6 +13,8 @@ public struct AppEnvironment: Sendable {
     public var commandRunner: any CommandRunning
     public var runningApps: any RunningAppsProviding
     public var isFixture: Bool
+    /// 假家目录里的文件都很小，所以门槛降到 1 MB / 0.5 MB，免得为了测试写几百 MB 的文件。
+    public var largeFileCriteria: LargeFileCriteria
 
     public static func make(processEnvironment: [String: String] = ProcessInfo.processInfo.environment) -> AppEnvironment {
         let runner = ProcessCommandRunner()
@@ -27,7 +29,13 @@ public struct AppEnvironment: Sendable {
                                   policy: ProtectionPolicy(home: home, applicationsDirs: appDirs),
                                   scanner: .live(includeCommands: false), trasher: DirectoryTrasher(trashDirectory: trash),
                                   trashDirectory: trash, history: HistoryStore(fileURL: HistoryStore.defaultURL(home: home)),
-                                  commandRunner: runner, runningApps: WorkspaceRunningApps(), isFixture: true)
+                                  commandRunner: runner, runningApps: WorkspaceRunningApps(), isFixture: true,
+                                  largeFileCriteria: {
+                                      var c = LargeFileCriteria()
+                                      c.minBytes = 1_000_000
+                                      c.staleMinBytes = 500_000
+                                      return c
+                                  }())
         }
         let home = FileManager.default.homeDirectoryForCurrentUser
         let scanEnv = ScanEnvironment.live(home: home)
@@ -36,7 +44,8 @@ public struct AppEnvironment: Sendable {
                               scanner: .live(), trasher: SystemTrasher(),
                               trashDirectory: home.appending(path: ".Trash", directoryHint: .isDirectory),
                               history: HistoryStore(fileURL: HistoryStore.defaultURL(home: home)),
-                              commandRunner: runner, runningApps: WorkspaceRunningApps(), isFixture: false)
+                              commandRunner: runner, runningApps: WorkspaceRunningApps(), isFixture: false,
+                              largeFileCriteria: LargeFileCriteria())
     }
 
     /// 重新读取已安装应用、FDA 状态和当前时间（每次扫描前调用）。

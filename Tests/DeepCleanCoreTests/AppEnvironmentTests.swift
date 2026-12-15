@@ -15,6 +15,8 @@ import Testing
         #expect(!env.scanner.providerIDs.contains("simulators"))
         #expect(env.policy.permits(h.url("Applications/Foo.app"), origin: .uninstall))
         #expect(!env.policy.permits(URL(filePath: "/Applications/Safari.app"), origin: .uninstall))
+        #expect(env.largeFileCriteria.minBytes == 1_000_000)
+        #expect(env.largeFileCriteria.staleMinBytes == 500_000)
     }
 
     @Test func liveUsesRealHomeAndSystemTrash() async {
@@ -26,5 +28,6 @@ import Testing
         #expect(env.trasher is SystemTrasher)
         #expect(env.scanner.providerIDs.contains("simulators"))
         #expect(await env.history.fileURL.path == HistoryStore.defaultURL(home: home).path)
+        #expect(env.largeFileCriteria.minBytes == 500_000_000)
     }
 }

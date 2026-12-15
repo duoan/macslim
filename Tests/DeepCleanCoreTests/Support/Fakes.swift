@@ -50,3 +50,23 @@ func item(_ id: String, _ urls: [URL], category: CleanCategory = .apps, safety: 
     CleanItem(ruleID: id, title: id, category: category, safety: safety, action: .trash, paths: urls,
               ownerBundleIDs: owners, consequence: "")
 }
+
+final class FakeUbiquity: UbiquityInspecting, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _evicted: [URL] = []
+    var ubiquitousPaths: Set<String> = []
+    var failing = false
+
+    var evicted: [URL] { lock.withLock { _evicted } }
+
+    /// 比较时两边都解析符号链接（临时目录有 /var 和 /private/var 两种写法）。
+    func isUbiquitous(_ url: URL) -> Bool {
+        let resolved = Set(ubiquitousPaths.map { URL(filePath: $0).resolvingSymlinksInPath().path })
+        return resolved.contains(url.resolvingSymlinksInPath().path)
+    }
+
+    func evict(_ url: URL) throws {
+        if failing { throw FakeProvider.Boom() }
+        lock.withLock { _evicted.append(url) }
+    }
+}
