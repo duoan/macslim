@@ -33,8 +33,10 @@ struct ScanResultsView: View {
                 } actions: {
                     if !model.isScanning { Button("开始扫描") { model.startScan() }.buttonStyle(.borderedProminent) }
                 }
+                .frame(maxHeight: .infinity)
             } else if visibleItems.isEmpty {
                 ContentUnavailableView("这一类没有可以清理的项目", systemImage: "checkmark.circle")
+                    .frame(maxHeight: .infinity)
             } else {
                 resultsList
             }

@@ -65,6 +65,8 @@ struct ContentView: View {
         case .smartScan: ScanResultsView(categories: nil)
         case .developer: ScanResultsView(categories: [.developer])
         case .appCaches: ScanResultsView(categories: [.browser, .apps, .systemCache])
+        case .trash: TrashView()
+        case .history: HistoryView()
         default: ContentUnavailableView(section.title, systemImage: section.symbol, description: Text("即将推出"))
         }
     }

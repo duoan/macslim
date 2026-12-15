@@ -182,3 +182,31 @@ import Testing
         #expect(HistoryStore.defaultURL(home: home).path == "/Users/x/Library/Application Support/Deep Clean/history.jsonl")
     }
 }
+
+@Suite struct HistoryFateTests {
+    private func rec(_ kind: HistoryRecord.Kind, _ session: UUID, trash: String = "/T/PyCharm2026.2") -> HistoryRecord {
+        HistoryRecord(sessionID: session, kind: kind, ruleID: "r", title: "t",
+                      originalPath: "/home/x", trashPath: trash, bytes: 1)
+    }
+
+    @Test func restoredThenRetrashedAndPurgedKeepsFirstOutcome() {
+        let s1 = UUID(), s2 = UUID()
+        let first = rec(.trashed, s1)
+        let second = rec(.trashed, s2)
+        let records = [first, rec(.restored, UUID()), second, rec(.purged, UUID())]
+        #expect(HistoryRecord.fate(of: first, in: records) == .restored)
+        #expect(HistoryRecord.fate(of: second, in: records) == .purged)
+    }
+
+    @Test func pathReusedWithoutRecordedOutcomeIsUnknown() {
+        let first = rec(.trashed, UUID())
+        let records = [first, rec(.trashed, UUID()), rec(.purged, UUID())]
+        #expect(HistoryRecord.fate(of: first, in: records) == nil)
+    }
+
+    @Test func stillInTrashHasNoFate() {
+        let first = rec(.trashed, UUID())
+        let records = [first, rec(.purged, UUID(), trash: "/T/other")]
+        #expect(HistoryRecord.fate(of: first, in: records) == nil)
+    }
+}

@@ -31,6 +31,20 @@ public struct HistoryRecord: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+extension HistoryRecord {
+    /// 一条"移到废纸篓"记录之后紧接着的结局：.restored 或 .purged。
+    /// 还在废纸篓里，或者结局没有记下来（比如在 Finder 里清空了废纸篓），就是 nil。
+    /// 同一个废纸篓路径可能被以后的清理重复使用，所以遇到下一条同路径的 .trashed 就停。
+    public static func fate(of record: HistoryRecord, in records: [HistoryRecord]) -> Kind? {
+        guard let trashPath = record.trashPath,
+              let index = records.firstIndex(where: { $0.id == record.id }) else { return nil }
+        let next = records[(index + 1)...].first {
+            $0.trashPath == trashPath && [.restored, .purged, .trashed].contains($0.kind)
+        }
+        return next?.kind == .trashed ? nil : next?.kind
+    }
+}
+
 /// 只追加的 JSONL 日志。解析不了的行直接跳过。
 public actor HistoryStore {
     public let fileURL: URL
