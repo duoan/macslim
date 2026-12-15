@@ -1,0 +1,56 @@
+import Foundation
+
+/// 把 "~/Library/Application Support/Google/Chrome/*/Cache" 这样的模式展开成实际存在的路径。
+/// `*`、`?`、`[...]` 按单个路径段用 fnmatch(FNM_PERIOD) 匹配，不匹配隐藏名字，也不穿过符号链接目录。
+public enum PathPattern {
+    public static func expand(_ pattern: String, home: URL) -> [URL] {
+        var rest = pattern
+        var current: [URL]
+        if rest == "~" {
+            return FileSystem.lexists(home) ? [home] : []
+        } else if rest.hasPrefix("~/") {
+            current = [home]
+            rest.removeFirst(2)
+        } else if rest.hasPrefix("/") {
+            current = [URL(filePath: "/", directoryHint: .isDirectory)]
+            rest.removeFirst()
+        } else {
+            current = [home]
+        }
+
+        for component in rest.split(separator: "/").map(String.init) {
+            var next: [URL] = []
+            for dir in current where FileSystem.isRealDirectory(dir) {
+                if isWildcard(component) {
+                    let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+                    for name in names.sorted() where fnmatch(component, name, FNM_PERIOD) == 0 {
+                        next.append(dir.appending(path: name, directoryHint: .inferFromPath))
+                    }
+                } else {
+                    let u = dir.appending(path: component, directoryHint: .inferFromPath)
+                    if FileSystem.lexists(u) { next.append(u) }
+                }
+            }
+            current = next
+        }
+        return current.sorted { $0.path < $1.path }
+    }
+
+    static func isWildcard(_ component: String) -> Bool {
+        component.contains("*") || component.contains("?") || component.contains("[")
+    }
+}
+
+/// 不跟随符号链接的文件系统小工具。
+enum FileSystem {
+    static func lexists(_ url: URL) -> Bool {
+        var st = stat()
+        return lstat(url.path, &st) == 0
+    }
+
+    /// 是目录，而且不是指向目录的符号链接。
+    static func isRealDirectory(_ url: URL) -> Bool {
+        var st = stat()
+        return lstat(url.path, &st) == 0 && (st.st_mode & S_IFMT) == S_IFDIR
+    }
+}
