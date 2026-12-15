@@ -83,3 +83,19 @@ import Testing
         #expect(result.items.map(\.ruleID) == ["browser", "big", "small"])
     }
 }
+
+@Suite struct LiveScannerOrderTests {
+    @Test func jetBrainsClaimsItsLogsBeforeGenericLogsRule() async throws {
+        let h = try TempHome()
+        for v in ["PyCharm2026.2", "PyCharm2026.3"] {
+            try h.file("Library/Caches/JetBrains/\(v)/x", bytes: 10_000)
+            try h.file("Library/Logs/JetBrains/\(v)/idea.log", bytes: 10_000)
+        }
+        try h.file("Library/Logs/Other/x.log", bytes: 10_000)
+        let result = await Scanner.live(includeCommands: false).scan(env: testEnvironment(h), basePolicy: testPolicy(h))
+        let old = try #require(result.items.first { $0.ruleID == "jetbrains.old.PyCharm2026.2" })
+        #expect(paths(old.paths).contains(h.url("Library/Logs/JetBrains/PyCharm2026.2").path))
+        let logs = try #require(result.items.first { $0.ruleID == "user.logs" })
+        #expect(paths(logs.paths) == [h.url("Library/Logs/Other").path])
+    }
+}
