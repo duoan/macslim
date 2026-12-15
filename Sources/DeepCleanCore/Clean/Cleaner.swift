@@ -16,10 +16,13 @@ public enum CleanStatus: Hashable, Sendable {
 public struct CleanOutcome: Sendable {
     public var item: CleanItem
     public var status: CleanStatus
+    /// status 为 .failed 时的原始错误（卸载页用它判断是权限问题还是别的）。
+    public var error: (any Error)?
 
-    public init(item: CleanItem, status: CleanStatus) {
+    public init(item: CleanItem, status: CleanStatus, error: (any Error)? = nil) {
         self.item = item
         self.status = status
+        self.error = error
     }
 }
 
@@ -57,18 +60,19 @@ public struct Cleaner: Sendable {
         var outcomes: [CleanOutcome] = []
         for item in items {
             let running = item.runningOwners(in: runningApps.runningBundleIDs())
-            let status: CleanStatus
+            var status: CleanStatus
+            var error: (any Error)?
             if !running.isEmpty {
                 status = .skipped(.appRunning(running))
             } else {
                 switch item.action {
                 case .trash:
-                    status = await trash(item, origin: origin, sessionID: sessionID)
+                    (status, error) = await trash(item, origin: origin, sessionID: sessionID)
                 case .run(let command):
                     status = await run(command, item: item, sessionID: sessionID)
                 }
             }
-            outcomes.append(CleanOutcome(item: item, status: status))
+            outcomes.append(CleanOutcome(item: item, status: status, error: error))
         }
         let bytes = outcomes.reduce(Int64(0)) { total, outcome in
             if case .done(let b) = outcome.status { return total + b }
@@ -77,12 +81,12 @@ public struct Cleaner: Sendable {
         return CleanReport(sessionID: sessionID, outcomes: outcomes, bytes: bytes)
     }
 
-    private func trash(_ item: CleanItem, origin: DeleteOrigin, sessionID: UUID) async -> CleanStatus {
+    private func trash(_ item: CleanItem, origin: DeleteOrigin, sessionID: UUID) async -> (CleanStatus, (any Error)?) {
         var records: [HistoryRecord] = []
         var bytes: Int64 = 0
         var succeeded = 0
         var protected: [URL] = []
-        var failures: [String] = []
+        var failures: [any Error] = []
 
         for url in item.paths {
             guard FileSystem.lexists(url) else { continue }
@@ -98,7 +102,7 @@ public struct Cleaner: Sendable {
                 records.append(HistoryRecord(sessionID: sessionID, kind: .trashed, ruleID: item.ruleID, title: item.title,
                                              originalPath: url.path, trashPath: trashed.path, bytes: size))
             } catch {
-                failures.append(error.localizedDescription)
+                failures.append(error)
                 records.append(HistoryRecord(sessionID: sessionID, kind: .failed, ruleID: item.ruleID, title: item.title,
                                              originalPath: url.path, trashPath: nil, bytes: 0,
                                              message: error.localizedDescription))
@@ -106,10 +110,10 @@ public struct Cleaner: Sendable {
         }
         try? await history.append(records)
 
-        if succeeded > 0 { return .done(bytes: bytes) }
-        if let first = failures.first { return .failed(first) }
-        if let first = protected.first { return .skipped(.protected(first)) }
-        return .done(bytes: 0)
+        if succeeded > 0 { return (.done(bytes: bytes), nil) }
+        if let first = failures.first { return (.failed(first.localizedDescription), first) }
+        if let first = protected.first { return (.skipped(.protected(first)), nil) }
+        return (.done(bytes: 0), nil)
     }
 
     private func run(_ command: ShellCommand, item: CleanItem, sessionID: UUID) async -> CleanStatus {

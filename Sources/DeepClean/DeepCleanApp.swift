@@ -67,9 +67,9 @@ struct ContentView: View {
         case .appCaches: ScanResultsView(categories: [.browser, .apps, .systemCache])
         case .largeFiles: LargeFilesView()
         case .spaceLens: SpaceLensView()
+        case .uninstall: UninstallView()
         case .trash: TrashView()
         case .history: HistoryView()
-        default: ContentUnavailableView(section.title, systemImage: section.symbol, description: Text("即将推出"))
         }
     }
 }
