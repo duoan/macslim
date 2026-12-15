@@ -31,6 +31,11 @@ public struct SkippedPath: Hashable, Sendable {
 public struct ScanProgress: Sendable {
     public var finished: Int
     public var total: Int
+
+    public init(finished: Int, total: Int) {
+        self.finished = finished
+        self.total = total
+    }
 }
 
 public struct ScanResult: Sendable {
@@ -47,6 +52,8 @@ public struct Scanner: Sendable {
     public init(providers: [any ItemProvider]) {
         self.providers = providers
     }
+
+    public var providerIDs: [String] { providers.map(\.id) }
 
     public func scan(env: ScanEnvironment, basePolicy: ProtectionPolicy,
                      progress: @escaping @Sendable (ScanProgress) -> Void = { _ in }) async -> ScanResult {

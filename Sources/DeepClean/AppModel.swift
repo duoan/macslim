@@ -1,0 +1,177 @@
+import AppKit
+import DeepCleanCore
+import Observation
+import SwiftUI
+
+enum SidebarSection: Hashable, CaseIterable {
+    case overview, smartScan, developer, appCaches, largeFiles, uninstall, spaceLens, trash, history
+
+    var title: String {
+        switch self {
+        case .overview: "概览"
+        case .smartScan: "智能扫描"
+        case .developer: "开发者垃圾"
+        case .appCaches: "应用缓存"
+        case .largeFiles: "大文件与旧文件"
+        case .uninstall: "应用卸载"
+        case .spaceLens: "空间透视"
+        case .trash: "废纸篓"
+        case .history: "清理记录"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .overview: "internaldrive"
+        case .smartScan: "sparkles"
+        case .developer: "hammer"
+        case .appCaches: "square.stack.3d.up"
+        case .largeFiles: "doc.badge.ellipsis"
+        case .uninstall: "xmark.app"
+        case .spaceLens: "chart.pie"
+        case .trash: "trash"
+        case .history: "clock.arrow.circlepath"
+        }
+    }
+}
+
+enum ScanState {
+    case idle
+    case scanning(ScanProgress)
+    case done(ScanResult)
+}
+
+@MainActor @Observable
+final class AppModel {
+    let env: AppEnvironment
+    var section: SidebarSection = .overview
+    var volume: VolumeInfo?
+    var hasFullDiskAccess = false
+    var scanState: ScanState = .idle
+    /// 最近一次完成的扫描（重新扫描时保留旧结果）。
+    var lastResult: ScanResult?
+    var selection: Set<CleanItem.ID> = []
+    var runningBundleIDs: Set<String> = [] {
+        didSet { dropSelectionOfRunningApps() }
+    }
+    var installedApps: [InstalledApp] = []
+    var deepCleanTrashBytes: Int64 = 0
+    var lastClean: (date: Date, bytes: Int64)?
+
+    private var scanTask: Task<Void, Never>?
+    private var observers: [NSObjectProtocol] = []
+
+    init(env: AppEnvironment) {
+        self.env = env
+        installedApps = env.scanEnvironment.installedApps
+        runningBundleIDs = env.runningApps.runningBundleIDs()
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refreshRunningApps() }
+            })
+        }
+    }
+
+    var isScanning: Bool {
+        if case .scanning = scanState { return true }
+        return false
+    }
+
+    var items: [CleanItem] { lastResult?.items ?? [] }
+
+    func refreshRunningApps() {
+        runningBundleIDs = env.runningApps.runningBundleIDs()
+    }
+
+    func refreshOverview() async {
+        volume = try? VolumeInfo.current()
+        hasFullDiskAccess = Permissions.hasFullDiskAccess(probes: Permissions.liveProbes(home: env.home))
+        deepCleanTrashBytes = (try? await env.trashManager.deepCleanTrashSize()) ?? 0
+        lastClean = await Self.lastClean(from: env.history)
+    }
+
+    func startScan() {
+        guard !isScanning else { return }
+        scanState = .scanning(ScanProgress(finished: 0, total: 0))
+        scanTask = Task {
+            let scanEnv = env.refreshedScanEnvironment()
+            installedApps = scanEnv.installedApps
+            hasFullDiskAccess = scanEnv.hasFullDiskAccess
+            let result = await env.scanner.scan(env: scanEnv, basePolicy: env.policy) { progress in
+                Task { @MainActor in
+                    guard self.isScanning else { return }
+                    self.scanState = .scanning(progress)
+                }
+            }
+            guard !Task.isCancelled else { return }
+            lastResult = result
+            refreshRunningApps()
+            selection = Set(result.items.filter { $0.isDefaultSelected(running: runningBundleIDs) }.map(\.id))
+            scanState = .done(result)
+        }
+    }
+
+    func cancelScan() {
+        scanTask?.cancel()
+        scanTask = nil
+        scanState = lastResult.map { .done($0) } ?? .idle
+    }
+
+    func clean(_ items: [CleanItem], origin: DeleteOrigin) async -> CleanReport {
+        refreshRunningApps()
+        let report = await env.makeCleaner(extraSoftPaths: lastResult?.softPaths ?? []).clean(items, origin: origin)
+        await refreshOverview()
+        return report
+    }
+
+    func quitApps(_ bundleIDs: [String]) {
+        for id in bundleIDs {
+            for app in NSRunningApplication.runningApplications(withBundleIdentifier: id) {
+                app.terminate()
+            }
+        }
+    }
+
+    func appName(for bundleID: String) -> String {
+        installedApps.first { $0.bundleID.caseInsensitiveCompare(bundleID) == .orderedSame }?.name ?? bundleID
+    }
+
+    /// 可清理部分按类别汇总（来自最近一次扫描）。
+    var cleanableByCategory: [(CleanCategory, Int64)] {
+        CleanCategory.allCases.compactMap { category in
+            let bytes = items.filter { $0.category == category }.reduce(Int64(0)) { $0 + $1.bytes }
+            return bytes > 0 ? (category, bytes) : nil
+        }
+    }
+
+    private func dropSelectionOfRunningApps() {
+        let running = runningBundleIDs
+        let busy = Set(items.filter { !$0.runningOwners(in: running).isEmpty }.map(\.id))
+        if !busy.isDisjoint(with: selection) { selection.subtract(busy) }
+    }
+
+    /// 最近一次清理会话（有移到废纸篓或执行命令的记录）的时间和字节数。
+    static func lastClean(from history: HistoryStore) async -> (date: Date, bytes: Int64)? {
+        let records = ((try? await history.all()) ?? []).filter { $0.kind == .trashed || $0.kind == .commandRun }
+        guard let last = records.last else { return nil }
+        let session = records.filter { $0.sessionID == last.sessionID }
+        return (last.date, session.reduce(0) { $0 + $1.bytes })
+    }
+}
+
+extension CleanCategory {
+    var color: Color {
+        switch self {
+        case .browser: .blue
+        case .developer: .purple
+        case .apps: .orange
+        case .systemCache: .teal
+        case .logs: .brown
+        }
+    }
+}
+
+func formatBytes(_ bytes: Int64) -> String {
+    ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+}
