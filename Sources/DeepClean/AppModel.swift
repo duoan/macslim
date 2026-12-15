@@ -35,6 +35,11 @@ enum SidebarSection: Hashable, CaseIterable {
     }
 }
 
+struct SpaceLevel {
+    var nodes: [SpaceNode]
+    var unreadable: [URL]
+}
+
 enum ScanState {
     case idle
     case scanning(ScanProgress)
@@ -61,6 +66,9 @@ final class AppModel {
     var largeFiles: [LargeFile]?
     var largeFilesChecked = 0
     var isScanningLargeFiles = false
+
+    /// 空间透视里已经算过的层。
+    var spaceCache: [URL: SpaceLevel] = [:]
 
     private var scanTask: Task<Void, Never>?
     private var largeFileTask: Task<[LargeFile], Never>?
@@ -135,6 +143,19 @@ final class AppModel {
             if !task.isCancelled { largeFiles = files }
             isScanningLargeFiles = false
         }
+    }
+
+    func loadSpace(_ url: URL, force: Bool = false) async {
+        if !force, spaceCache[url] != nil { return }
+        if force { spaceCache[url] = nil }
+        // 测量整个目录树很慢，放到主线程外面。
+        let result = await Task.detached(priority: .userInitiated) { await SpaceLens.children(of: url) }.value
+        spaceCache[url] = SpaceLevel(nodes: result.nodes, unreadable: result.unreadable)
+    }
+
+    /// 删了东西之后，这一路上每一层的大小都变了。
+    func invalidateSpace(along urls: [URL]) {
+        for url in urls { spaceCache[url] = nil }
     }
 
     func cancelLargeFileScan() {
