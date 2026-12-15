@@ -1,0 +1,173 @@
+import Foundation
+import Testing
+@testable import DeepCleanCore
+
+@Suite struct CleanerTests {
+    let h: TempHome
+    let history: HistoryStore
+    let runner = FakeCommandRunner()
+
+    init() throws {
+        h = try TempHome()
+        history = HistoryStore(fileURL: h.url("history/history.jsonl"))
+    }
+
+    private func cleaner(running: Set<String> = []) -> Cleaner {
+        Cleaner(policy: testPolicy(h), trasher: DirectoryTrasher(trashDirectory: h.url(".Trash")), history: history,
+                runningApps: FakeRunningApps(ids: running), commandRunner: runner)
+    }
+
+    private func exists(_ rel: String) -> Bool { FileSystem.lexists(h.url(rel)) }
+
+    @Test func trashesPathsAndRecordsHistory() async throws {
+        let a = try h.file("Library/Caches/a/data", bytes: 10_000)
+        let b = try h.file("Library/Caches/b", bytes: 10_000)
+        let report = await cleaner().clean([item("c", [a.deletingLastPathComponent(), b])], origin: .rule)
+
+        #expect(!exists("Library/Caches/a") && !exists("Library/Caches/b"))
+        #expect(exists(".Trash/a/data") && exists(".Trash/b"))
+        guard case .done(let bytes) = report.outcomes.first?.status else { Issue.record("not done"); return }
+        #expect(bytes >= 20_000)
+        #expect(report.bytes == bytes)
+
+        let records = try await history.all()
+        #expect(records.map(\.kind) == [.trashed, .trashed])
+        #expect(records.map(\.originalPath) == [h.url("Library/Caches/a").path, b.path])
+        #expect(records.map(\.trashPath) == [h.url(".Trash/a").path, h.url(".Trash/b").path])
+        #expect(Set(records.map(\.sessionID)) == [report.sessionID])
+        #expect(records.allSatisfy { $0.ruleID == "c" && $0.bytes > 0 })
+    }
+
+    @Test func skipsItemWhenOwnerStartedAfterScan() async throws {
+        let f = try h.file("Library/Application Support/Google/Chrome/Default/Cache/x", bytes: 10_000)
+        let i = item("chrome.cache", [f.deletingLastPathComponent()], owners: ["com.google.Chrome"])
+        let report = await cleaner(running: ["com.google.chrome"]).clean([i], origin: .rule)
+        #expect(report.outcomes.first?.status == .skipped(.appRunning(["com.google.Chrome"])))
+        #expect(FileSystem.lexists(f))
+        #expect(try await history.all().isEmpty)
+    }
+
+    @Test func vanishedPathIsNotAFailure() async throws {
+        let a = try h.file("Library/Caches/a", bytes: 10_000)
+        let b = try h.file("Library/Caches/b", bytes: 10_000)
+        try FileManager.default.removeItem(at: a)
+        let report = await cleaner().clean([item("c", [a, b])], origin: .rule)
+        guard case .done(let bytes) = report.outcomes.first?.status else { Issue.record("not done"); return }
+        #expect(bytes >= 10_000)
+        #expect(!FileSystem.lexists(b))
+        #expect(try await history.all().map(\.kind) == [.trashed])
+    }
+
+    @Test func allPathsVanishedIsDoneWithZero() async throws {
+        let report = await cleaner().clean([item("c", [h.url("Library/Caches/gone")])], origin: .rule)
+        #expect(report.outcomes.first?.status == .done(bytes: 0))
+    }
+
+    @Test func hardProtectedRefusedEvenManual() async throws {
+        let k = try h.file("Library/Keychains/login.keychain-db")
+        let report = await cleaner().clean([item("manual", [k])], origin: .manual)
+        #expect(report.outcomes.first?.status == .skipped(.protected(k)))
+        #expect(FileSystem.lexists(k))
+    }
+
+    @Test func softRefusedForRuleAllowedForManual() async throws {
+        let doc = try h.file("Documents/a.txt")
+        let byRule = await cleaner().clean([item("r", [doc])], origin: .rule)
+        #expect(byRule.outcomes.first?.status == .skipped(.protected(doc)))
+        #expect(FileSystem.lexists(doc))
+        let byHand = await cleaner().clean([item("m", [doc])], origin: .manual)
+        guard case .done = byHand.outcomes.first?.status else { Issue.record("not done"); return }
+        #expect(!FileSystem.lexists(doc))
+    }
+
+    @Test func outsideAllowedRootsRefused() async throws {
+        let report = await cleaner().clean([item("x", [URL(filePath: "/usr/bin/true")])], origin: .manual)
+        #expect(report.outcomes.first?.status == .skipped(.protected(URL(filePath: "/usr/bin/true"))))
+    }
+
+    @Test func trashesSymlinkNotTarget() async throws {
+        let target = try h.file("Documents/a.txt")
+        let link = try h.symlink("Library/Caches/link", to: target)
+        let report = await cleaner().clean([item("c", [link])], origin: .rule)
+        guard case .done = report.outcomes.first?.status else { Issue.record("not done"); return }
+        #expect(!FileSystem.lexists(link))
+        #expect(FileSystem.lexists(target))
+    }
+
+    @Test func commandItemRunsAndRecords() async throws {
+        let cmd = ShellCommand(executable: "/usr/bin/xcrun", arguments: ["simctl", "delete", "unavailable"])
+        var i = item("simulator.unavailable", [h.url("Library/Developer/CoreSimulator/Devices/X")])
+        i.action = .run(cmd)
+        i.bytes = 1234
+        let report = await cleaner().clean([i], origin: .rule)
+        #expect(runner.calls == [cmd])
+        #expect(report.outcomes.first?.status == .done(bytes: 1234))
+        let records = try await history.all()
+        #expect(records.map(\.kind) == [.commandRun])
+        #expect(records.first?.trashPath == nil)
+    }
+
+    @Test func failedCommandReportsStderr() async throws {
+        runner.defaultResponse = CommandOutput(status: 1, stdout: Data(), stderr: Data("Invalid device\n".utf8))
+        var i = item("simulator.device.X", [])
+        i.action = .run(ShellCommand(executable: "/usr/bin/xcrun", arguments: ["simctl", "delete", "X"]))
+        let report = await cleaner().clean([i], origin: .rule)
+        #expect(report.outcomes.first?.status == .failed("Invalid device"))
+        #expect(try await history.all().map(\.kind) == [.failed])
+    }
+
+    @Test func trashNameCollisionsGetNumbered() async throws {
+        let chrome = "Library/Application Support/Google/Chrome"
+        try h.file("\(chrome)/Default/Cache/x", bytes: 100)
+        try h.file("\(chrome)/Profile 1/Cache/x", bytes: 100)
+        try h.file("Library/Caches/report.log", bytes: 100)
+        try h.file("Library/Logs/report.log", bytes: 100)
+        let report = await cleaner().clean([
+            item("chrome.cache", [h.url("\(chrome)/Default/Cache"), h.url("\(chrome)/Profile 1/Cache")]),
+            item("logs", [h.url("Library/Caches/report.log"), h.url("Library/Logs/report.log")]),
+        ], origin: .rule)
+        #expect(report.outcomes.count == 2)
+        #expect(exists(".Trash/Cache") && exists(".Trash/Cache 2"))
+        #expect(exists(".Trash/report.log") && exists(".Trash/report 2.log"))
+    }
+}
+
+@Suite struct HistoryStoreTests {
+    private func record(_ title: String, original: String? = nil) -> HistoryRecord {
+        HistoryRecord(sessionID: UUID(), kind: .trashed, ruleID: "r", title: title,
+                      originalPath: original, trashPath: nil, bytes: 1)
+    }
+
+    @Test func skipsCorruptLines() async throws {
+        let h = try TempHome()
+        let url = h.url("Deep Clean/history.jsonl")
+        let store = HistoryStore(fileURL: url)
+        try await store.append([record("one")])
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data("{not json at all\n".utf8))
+        try handle.close()
+        try await store.append([record("two")])
+        #expect(try await store.all().map(\.title) == ["one", "two"])
+    }
+
+    @Test func unicodePathsRoundTrip() async throws {
+        let h = try TempHome()
+        let store = HistoryStore(fileURL: h.url("history.jsonl"))
+        let path = "/Users/x/Library/Application Support/飞书 资料/缓存 1"
+        try await store.append([record("飞书更新包", original: path)])
+        let back = try await store.all()
+        #expect(back.first?.originalPath == path)
+        #expect(back.first?.title == "飞书更新包")
+    }
+
+    @Test func missingFileIsEmpty() async throws {
+        let h = try TempHome()
+        #expect(try await HistoryStore(fileURL: h.url("nope.jsonl")).all().isEmpty)
+    }
+
+    @Test func defaultLocation() {
+        let home = URL(filePath: "/Users/x")
+        #expect(HistoryStore.defaultURL(home: home).path == "/Users/x/Library/Application Support/Deep Clean/history.jsonl")
+    }
+}

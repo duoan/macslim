@@ -1,0 +1,140 @@
+import Foundation
+
+public enum SkipReason: Hashable, Sendable {
+    /// 这些关联应用正在运行（bundle ID 按 item 里写的原样给出）。
+    case appRunning([String])
+    /// 路径受保护，或不在允许的根目录下。
+    case protected(URL)
+}
+
+public enum CleanStatus: Hashable, Sendable {
+    case done(bytes: Int64)
+    case skipped(SkipReason)
+    case failed(String)
+}
+
+public struct CleanOutcome: Sendable {
+    public var item: CleanItem
+    public var status: CleanStatus
+
+    public init(item: CleanItem, status: CleanStatus) {
+        self.item = item
+        self.status = status
+    }
+}
+
+public struct CleanReport: Sendable {
+    public var sessionID: UUID
+    public var outcomes: [CleanOutcome]
+    public var bytes: Int64
+
+    public init(sessionID: UUID, outcomes: [CleanOutcome], bytes: Int64) {
+        self.sessionID = sessionID
+        self.outcomes = outcomes
+        self.bytes = bytes
+    }
+}
+
+/// 所有"移到废纸篓"和删除命令都从这里走。每条路径动手前都会重新检查：关联应用、保护策略、路径是否还在。
+public struct Cleaner: Sendable {
+    private let policy: ProtectionPolicy
+    private let trasher: any Trasher
+    private let history: HistoryStore
+    private let runningApps: any RunningAppsProviding
+    private let commandRunner: any CommandRunning
+
+    public init(policy: ProtectionPolicy, trasher: any Trasher, history: HistoryStore,
+                runningApps: any RunningAppsProviding, commandRunner: any CommandRunning) {
+        self.policy = policy
+        self.trasher = trasher
+        self.history = history
+        self.runningApps = runningApps
+        self.commandRunner = commandRunner
+    }
+
+    public func clean(_ items: [CleanItem], origin: DeleteOrigin) async -> CleanReport {
+        let sessionID = UUID()
+        var outcomes: [CleanOutcome] = []
+        for item in items {
+            let running = item.runningOwners(in: runningApps.runningBundleIDs())
+            let status: CleanStatus
+            if !running.isEmpty {
+                status = .skipped(.appRunning(running))
+            } else {
+                switch item.action {
+                case .trash:
+                    status = await trash(item, origin: origin, sessionID: sessionID)
+                case .run(let command):
+                    status = await run(command, item: item, sessionID: sessionID)
+                }
+            }
+            outcomes.append(CleanOutcome(item: item, status: status))
+        }
+        let bytes = outcomes.reduce(Int64(0)) { total, outcome in
+            if case .done(let b) = outcome.status { return total + b }
+            return total
+        }
+        return CleanReport(sessionID: sessionID, outcomes: outcomes, bytes: bytes)
+    }
+
+    private func trash(_ item: CleanItem, origin: DeleteOrigin, sessionID: UUID) async -> CleanStatus {
+        var records: [HistoryRecord] = []
+        var bytes: Int64 = 0
+        var succeeded = 0
+        var protected: [URL] = []
+        var failures: [String] = []
+
+        for url in item.paths {
+            guard FileSystem.lexists(url) else { continue }
+            guard policy.permits(url, origin: origin) else {
+                protected.append(url)
+                continue
+            }
+            let size = DiskUsage.allocatedSize(of: url).bytes
+            do {
+                let trashed = try trasher.trash(url)
+                bytes += size
+                succeeded += 1
+                records.append(HistoryRecord(sessionID: sessionID, kind: .trashed, ruleID: item.ruleID, title: item.title,
+                                             originalPath: url.path, trashPath: trashed.path, bytes: size))
+            } catch {
+                failures.append(error.localizedDescription)
+                records.append(HistoryRecord(sessionID: sessionID, kind: .failed, ruleID: item.ruleID, title: item.title,
+                                             originalPath: url.path, trashPath: nil, bytes: 0,
+                                             message: error.localizedDescription))
+            }
+        }
+        try? await history.append(records)
+
+        if succeeded > 0 { return .done(bytes: bytes) }
+        if let first = failures.first { return .failed(first) }
+        if let first = protected.first { return .skipped(.protected(first)) }
+        return .done(bytes: 0)
+    }
+
+    private func run(_ command: ShellCommand, item: CleanItem, sessionID: UUID) async -> CleanStatus {
+        let status: CleanStatus
+        let record: HistoryRecord
+        do {
+            let output = try await commandRunner.run(command)
+            if output.status == 0 {
+                status = .done(bytes: item.bytes)
+                record = HistoryRecord(sessionID: sessionID, kind: .commandRun, ruleID: item.ruleID, title: item.title,
+                                       originalPath: item.paths.first?.path, trashPath: nil, bytes: item.bytes,
+                                       message: ([command.executable] + command.arguments).joined(separator: " "))
+            } else {
+                let message = String(decoding: output.stderr, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                status = .failed(message.isEmpty ? "命令退出码 \(output.status)" : message)
+                record = HistoryRecord(sessionID: sessionID, kind: .failed, ruleID: item.ruleID, title: item.title,
+                                       originalPath: item.paths.first?.path, trashPath: nil, bytes: 0, message: message)
+            }
+        } catch {
+            status = .failed(error.localizedDescription)
+            record = HistoryRecord(sessionID: sessionID, kind: .failed, ruleID: item.ruleID, title: item.title,
+                                   originalPath: item.paths.first?.path, trashPath: nil, bytes: 0,
+                                   message: error.localizedDescription)
+        }
+        try? await history.append([record])
+        return status
+    }
+}
