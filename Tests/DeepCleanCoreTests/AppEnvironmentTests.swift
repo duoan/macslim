@@ -33,6 +33,8 @@ import Testing
         #expect(await env.history.fileURL.path.hasPrefix(h.root.path))
         #expect(paths(env.scanEnvironment.applicationsDirs) == [h.url("Applications").path])
         #expect(!env.scanner.providerIDs.contains("simulators"))
+        // 测试家目录里绝不跑 brew / conda / docker：它们清的是真实系统
+        #expect(!env.scanner.providerIDs.contains("devToolCommands"))
         #expect(env.policy.permits(h.url("Applications/Foo.app"), origin: .uninstall))
         #expect(!env.policy.permits(URL(filePath: "/Applications/Safari.app"), origin: .uninstall))
         #expect(env.largeFileCriteria.minBytes == 1_000_000)

@@ -6,9 +6,16 @@ import Foundation
 public struct ProjectArtifactsProvider: ItemProvider {
     public let id = "projectArtifacts"
     let minimumBytes: Int64
+    let isUbiquitous: @Sendable (URL) -> Bool
 
-    public init(minimumBytes: Int64 = 10_000_000) {
+    /// isUbiquitous：这个文件夹在 iCloud 云盘里（"桌面与文稿"同步时 ~/Documents 就是），删了会从所有设备上删掉。
+    public init(minimumBytes: Int64 = 10_000_000, isUbiquitous: @escaping @Sendable (URL) -> Bool = ProjectArtifactsProvider.inICloud) {
         self.minimumBytes = minimumBytes
+        self.isUbiquitous = isUbiquitous
+    }
+
+    public static func inICloud(_ url: URL) -> Bool {
+        (try? url.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true
     }
 
     /// 放代码的地方（相对家目录）。
@@ -19,13 +26,20 @@ public struct ProjectArtifactsProvider: ItemProvider {
         "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".tox", ".nox", ".next", ".nuxt",
         ".turbo", ".parcel-cache", ".svelte-kit", ".angular", ".dart_tool", ".gradle", "DerivedData", ".cxx", ".expo",
     ]
-    /// 要看旁边的标记才算：名字 → 旁边（或里面）要有的文件之一。
-    static let byMarker: [String: [String]] = [
-        "target": ["../Cargo.toml", "../pom.xml"],
-        ".build": ["../Package.swift"],
-        "build": ["../build.gradle", "../build.gradle.kts", "../CMakeLists.txt", "../setup.py", "../pyproject.toml"],
-        ".venv": ["pyvenv.cfg"], "venv": ["pyvenv.cfg"], "env": ["pyvenv.cfg"],
+    /// 要看标记才算：名字 → (旁边要有的文件之一, 里面要有的编译系统留下的东西之一；"xxx*" 表示前缀)。
+    /// 两个都要有：同名的文件夹可能是用户自己建的（有的仓库把脚本放在 build/ 里提交）。
+    static let byMarker: [String: (beside: [String], inside: [String])] = [
+        "target": (["Cargo.toml", "pom.xml"],
+                   ["CACHEDIR.TAG", ".rustc_info.json", "debug", "release", "classes", "maven-status", "maven-archiver"]),
+        ".build": (["Package.swift"], ["workspace-state.json", "checkouts", "repositories", "debug", "release", "artifacts"]),
+        "build": (["build.gradle", "build.gradle.kts", "CMakeLists.txt", "setup.py", "pyproject.toml"],
+                  ["CMakeCache.txt", "CMakeFiles", "intermediates", "tmp", "classes", "generated", "kotlin", "libs",
+                   "bdist.*", "lib.*", "temp.*"]),
+        ".venv": ([], ["pyvenv.cfg"]), "venv": ([], ["pyvenv.cfg"]), "env": ([], ["pyvenv.cfg"]),
     ]
+    /// 虚拟环境的标准结构：除了这些还有别的（用户自己的脚本），就不当成能删的。
+    static let venvLayout: Set<String> = ["bin", "lib", "lib64", "include", "Include", "Lib", "Scripts", "share", "etc", "man",
+                                          "pyvenv.cfg", ".gitignore", "CACHEDIR.TAG", ".lock", ".DS_Store"]
     static let idleDays = 30
     static let maxDepth = 6
 
@@ -33,7 +47,29 @@ public struct ProjectArtifactsProvider: ItemProvider {
         let name = url.lastPathComponent
         if byName.contains(name) { return FileSystem.isRealDirectory(url) }
         guard let markers = byMarker[name], FileSystem.isRealDirectory(url) else { return false }
-        return markers.contains { FileSystem.lexists(url.appending(path: $0).standardizedFileURL) }
+        let parent = url.deletingLastPathComponent()
+        guard markers.beside.isEmpty || markers.beside.contains(where: { FileSystem.lexists(parent.appending(path: $0)) }) else { return false }
+        let inside = entries(of: url)
+        guard markers.inside.contains(where: { marker in
+            marker.hasSuffix("*") ? inside.contains { $0.hasPrefix(String(marker.dropLast())) } : inside.contains(marker)
+        }) else { return false }
+        if inside.contains("pyvenv.cfg") { return inside.allSatisfy { venvLayout.contains($0) } }
+        return true
+    }
+
+    /// git 管着里面的文件（仓库把 build/ 或者 node_modules 提交了）：git 的索引里有 "<相对路径>/" 就算。
+    /// 只是在索引文件里找这串字，宁可多认几个（不删）也不漏。
+    static func isTracked(_ artifact: URL, within top: URL) -> Bool {
+        var repo = artifact.deletingLastPathComponent()
+        while repo.path.count >= top.path.count {
+            let index = repo.appending(path: ".git/index", directoryHint: .notDirectory)
+            if let data = try? Data(contentsOf: index, options: .mappedIfSafe) {
+                let rel = String(artifact.path.dropFirst(repo.path.count + 1)) + "/"
+                return data.range(of: Data(rel.utf8)) != nil
+            }
+            repo = repo.deletingLastPathComponent()
+        }
+        return false
     }
 
     public func items(in env: ScanEnvironment) async throws -> ProviderOutput {
@@ -48,11 +84,11 @@ public struct ProjectArtifactsProvider: ItemProvider {
                     ?? Self.entries(of: parent).first(where: { $0.lowercased() == last.lowercased() }) else { continue }
             let root = parentPath.isEmpty ? actual : "\(parentPath)/\(actual)"
             let dir = env.home.appending(path: root, directoryHint: .isDirectory)
-            guard FileSystem.isRealDirectory(dir), seen.insert(Self.identity(dir)).inserted else { continue }
+            guard FileSystem.isRealDirectory(dir), !isUbiquitous(dir), seen.insert(Self.identity(dir)).inserted else { continue }
             for project in LibraryCachesProvider.children(of: dir) where !project.hasPrefix(".") {
                 let url = dir.appending(path: project, directoryHint: .isDirectory)
                 guard FileSystem.isRealDirectory(url) else { continue }
-                let found = Self.artifacts(in: url)
+                let found = Self.artifacts(in: url).filter { !Self.isTracked($0, within: url) }
                 guard !found.isEmpty else { continue }
                 let bytes = found.reduce(Int64(0)) { $0 + DiskUsage.allocatedSize(of: $1).bytes }
                 guard bytes >= minimumBytes else { continue }
@@ -103,7 +139,7 @@ public struct ProjectArtifactsProvider: ItemProvider {
                     for f in ["index", "HEAD", "FETCH_HEAD", "logs/HEAD"] { note(url.appending(path: f)) }
                     continue
                 }
-                if byName.contains(name) || byMarker[name] != nil { continue }
+                if isArtifact(url) { continue }
                 if FileSystem.isRealDirectory(url) { walk(url, depth + 1) } else { note(url) }
             }
         }

@@ -54,33 +54,48 @@ public struct LeftoverFinder: Sendable {
         found += jetBrainsFolders(for: app, otherApps: otherApps, policy: policy)
             .filter { url in !found.contains { $0.url == url } }
             .map { url in
-                // 扫描时给正在用的版本加的软保护，在卸载这个 IDE 时不算数；硬保护照旧
+                // 缓存和日志预勾；设置、插件和用户自己写的草稿（scratches、数据库控制台）在 Application Support 里：列出来不预勾
                 let protection = policy.protection(of: url)
+                let isSettings = url.path.contains("/Library/Application Support/")
                 return Leftover(url: url, bytes: DiskUsage.allocatedSize(of: url).bytes, match: .bundleID,
-                                protection: protection == .hard ? .hard : .none)
+                                protection: protection == .hard ? .hard : (isSettings ? .soft : .none))
             }
         return found.sorted { $0.bytes > $1.bytes }
     }
 
     /// JetBrains 的 IDE 把设置、插件、缓存、日志放在 JetBrains/<产品><版本>（PyCharm2026.3）里，不按 bundle ID 起名。
-    /// 卸载最后一个 JetBrains IDE 时，连同共用的文件夹（Daemon 等）整个拿走。
+    /// 卸载最后一个 JetBrains IDE 时，连同共用的文件夹（Daemon 等）一起拿走；Toolbox 和别的 IDE（包括同一个 IDE
+    /// 装的另一份）正在用的文件夹永远不动。
     func jetBrainsFolders(for app: InstalledApp, otherApps: [InstalledApp], policy: ProtectionPolicy) -> [URL] {
         guard app.bundleID.lowercased().hasPrefix("com.jetbrains.") else { return [] }
         let roots = ["Application Support", "Caches", "Logs"].map {
             home.appending(path: "Library/\($0)/JetBrains", directoryHint: .isDirectory)
         }.filter { FileSystem.isRealDirectory($0) }
-        let others = otherApps.filter { $0.bundleID.lowercased().hasPrefix("com.jetbrains.") && $0.bundleID != app.bundleID }
-        if others.isEmpty { return roots }
-        let info = app.url.appending(path: "Contents/Resources/product-info.json", directoryHint: .notDirectory)
-        guard let data = try? Data(contentsOf: info),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let dir = json["dataDirectoryName"] as? String,
-              let product = JetBrainsProvider.Version(folderName: dir)?.product else { return [] }
+        let others = otherApps.filter {
+            $0.bundleID.lowercased().hasPrefix("com.jetbrains.") && $0.url.standardizedFileURL != app.url.standardizedFileURL
+        }
+        let keep = Set(others.compactMap { Self.dataDirectoryName(of: $0) }.map { $0.lowercased() } + ["toolbox"])
+        if others.isEmpty {
+            // 最后一个 IDE：整个 JetBrains 文件夹；里面有 Toolbox 的话只拿 Toolbox 以外的
+            return roots.flatMap { root -> [URL] in
+                let children = LibraryCachesProvider.children(of: root)
+                guard children.contains(where: { keep.contains($0.lowercased()) }) else { return [root] }
+                return children.filter { !keep.contains($0.lowercased()) }.map { root.appending(path: $0, directoryHint: .isDirectory) }
+            }
+        }
+        guard let dir = Self.dataDirectoryName(of: app), let product = JetBrainsProvider.Version(folderName: dir)?.product else { return [] }
         return roots.flatMap { root in
             LibraryCachesProvider.children(of: root)
-                .filter { JetBrainsProvider.Version(folderName: $0)?.product == product }
+                .filter { JetBrainsProvider.Version(folderName: $0)?.product == product && !keep.contains($0.lowercased()) }
                 .map { root.appending(path: $0, directoryHint: .isDirectory) }
         }
+    }
+
+    static func dataDirectoryName(of app: InstalledApp) -> String? {
+        let info = app.url.appending(path: "Contents/Resources/product-info.json", directoryHint: .notDirectory)
+        guard let data = try? Data(contentsOf: info),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return json["dataDirectoryName"] as? String
     }
 
     static func match(name: String, dir: String, app: InstalledApp) -> Leftover.Match? {

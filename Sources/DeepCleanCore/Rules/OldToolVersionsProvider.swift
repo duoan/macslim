@@ -29,6 +29,23 @@ public struct OldToolVersionsProvider: ItemProvider {
                                    safety: .safe, action: .trash, paths: old,
                                    consequence: tr("现在用的是 \(current)，旧版本不会再用")))
         }
+        // 自己更新时把旧的可执行文件改名留着：agy.1796916553437748000.old，旁边还有新的 agy
+        var backups: [URL] = []
+        for dirPath in [".local/bin", "bin"] {
+            let dir = env.home.appending(path: dirPath, directoryHint: .isDirectory)
+            let names = Set(LibraryCachesProvider.children(of: dir))
+            for name in names.sorted() where name.hasSuffix(".old") || name.hasSuffix(".bak") {
+                let tool = String(name.prefix { $0 != "." })
+                guard !tool.isEmpty, names.contains(tool) else { continue }
+                backups.append(dir.appending(path: name, directoryHint: .notDirectory))
+            }
+        }
+        if !backups.isEmpty {
+            let tools = Set(backups.map { String($0.lastPathComponent.prefix { $0 != "." }) }).sorted().joined(separator: tr("、"))
+            items.append(CleanItem(ruleID: "oldversions.backups", title: tr("命令行工具更新后留下的旧文件"), category: .developer,
+                                   safety: .safe, action: .trash, paths: backups,
+                                   consequence: tr("\(tools) 自己更新时把旧版本改名留着，现在用的是旁边的新版本")))
+        }
         return ProviderOutput(items: items, softPaths: [])
     }
 }

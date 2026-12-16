@@ -38,7 +38,10 @@ extension Scanner {
         var providers: [any ItemProvider] = [JetBrainsProvider(), StaticRuleProvider(rules: BuiltInRules.all)]
         if includeCommands { providers.append(SimulatorProvider()) }
         providers += [DeviceSupportProvider(), DownloadsInstallersProvider(), LibraryCachesProvider(), AppDataCachesProvider(), UninstalledLeftoversProvider(),
-                      ProjectArtifactsProvider(), DevToolCommandsProvider(), OldToolVersionsProvider()]
+                      ProjectArtifactsProvider()]
+        // brew / conda / docker 清的是整台机器，测试家目录里不能有
+        if includeCommands { providers.append(DevToolCommandsProvider()) }
+        providers.append(OldToolVersionsProvider())
         return Scanner(providers: providers)
     }
 }

@@ -30,7 +30,7 @@ import Testing
         let dev = BuiltInRules.all.filter { $0.id.hasPrefix("dev.") }
         #expect(dev.count >= 25)
         for rule in dev {
-            let sample = try #require(rule.patterns.first { !$0.contains("*") }, "\(rule.id)")
+            let sample = rule.patterns[0].replacingOccurrences(of: "*", with: "x")
             try h.file(String(sample.dropFirst(2)) + "/x", bytes: 1_000)
         }
         let result = await scan(h)
@@ -38,7 +38,26 @@ import Testing
         for rule in dev {
             #expect(found.contains(rule.id), "\(rule.id)")
         }
-        #expect(result.items.filter { $0.ruleID.hasPrefix("dev.") }.allSatisfy { $0.safety == .safe && $0.category == .developer })
+        // 审查 I6：Maven 本地仓库里有 mvn install 装的自己的包、Yarn PnP 项目直接从全局缓存加载：不默认勾
+        let notTicked: Set<String> = ["dev.maven", "dev.yarnBerry"]
+        #expect(result.items.filter { $0.ruleID.hasPrefix("dev.") }
+            .allSatisfy { $0.safety == (notTicked.contains($0.ruleID) ? .review : .safe) && $0.category == .developer })
+    }
+
+    /// 审查 小问题 5：Deno 的 location_data 里是 localStorage 和 Deno KV 数据库；Playwright MCP 的浏览器资料里是登录状态。
+    @Test func developerDataInsideCachesStays() async throws {
+        let h = try TempHome()
+        try h.file("Library/Caches/deno/location_data/abc/local_storage", bytes: 1_000)
+        try h.file("Library/Caches/deno/remote/https/x", bytes: 1_000)
+        try h.file("Library/Caches/ms-playwright/mcp-chrome-profile/Cookies", bytes: 1_000)
+        try h.file("Library/Caches/ms-playwright/chromium-1140/x", bytes: 1_000)
+        // 用完整的扫描（包括按文件夹兜底的缓存规则），确认没有别的规则把整个文件夹拿走
+        let result = await Scanner.live(includeCommands: false).scan(env: testEnvironment(h, fda: true), basePolicy: testPolicy(h))
+        let paths = result.items.flatMap(\.paths).map { $0.path }
+        #expect(paths.contains { $0.hasSuffix("deno/remote") })
+        #expect(paths.contains { $0.hasSuffix("ms-playwright/chromium-1140") })
+        #expect(!paths.contains { $0.contains("location_data") || $0.contains("mcp-chrome-profile") || $0.hasSuffix("/deno")
+                                   || $0.hasSuffix("/ms-playwright") })
     }
 
     /// 邮件里打开过的附件副本、播客下载的节目：都能重新得到；邮件本身、聊天记录、自己导入的歌不碰。
@@ -55,7 +74,8 @@ import Testing
         let result = await scan(h)
         let m = try #require(result.items.first { $0.ruleID == "mail.downloads" })
         #expect(m.paths.map(\.lastPathComponent) == ["A1B2"])
-        #expect(m.safety == .safe)
+        // 审查 I4：在邮件里打开附件、改了再存，改过的版本只在这里：不默认勾
+        #expect(m.safety == .review)
         #expect(m.ownerBundleIDs == ["com.apple.mail"])
         let p = try #require(result.items.first { $0.ruleID == "podcasts.downloads" })
         #expect(p.paths.map(\.lastPathComponent).sorted() == ["E1.mp3", "E2.m4a"])

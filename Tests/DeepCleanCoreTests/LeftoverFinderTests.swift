@@ -145,7 +145,38 @@ struct FailingTrasher: Trasher {
         let paths = found.map { String($0.url.path.dropFirst(h.url("Library").path.count + 1)) }.sorted()
         #expect(paths == ["Application Support/JetBrains/PyCharm2025.2", "Application Support/JetBrains/PyCharm2026.3",
                           "Caches/JetBrains/PyCharm2026.3", "Logs/JetBrains/PyCharm2026.3"])
-        #expect(found.allSatisfy { $0.isDefaultSelected })
+        // 审查 I1：缓存和日志预勾；设置、插件和自己写的草稿（scratches）列出来但不预勾
+        let ticked = found.filter(\.isDefaultSelected).map { String($0.url.path.dropFirst(h.url("Library").path.count + 1)) }.sorted()
+        #expect(ticked == ["Caches/JetBrains/PyCharm2026.3", "Logs/JetBrains/PyCharm2026.3"])
+    }
+
+    /// 审查 I1：同一个 IDE 装了两份（PyCharm 2026.1 和 PyCharm 2025.3，bundle ID 一样），卸载其中一份不能拿走另一份正在用的。
+    @Test func secondCopyOfTheSameIDEKeepsItsData() throws {
+        let h = try TempHome()
+        let old = try pycharm(h)  // dataDirectoryName PyCharm2026.3
+        try h.file("Applications/PyCharm 2026.1.app/Contents/Resources/product-info.json")
+        try Data(#"{"dataDirectoryName":"PyCharm2026.1"}"#.utf8)
+            .write(to: h.url("Applications/PyCharm 2026.1.app/Contents/Resources/product-info.json"))
+        try h.file("Library/Application Support/JetBrains/PyCharm2026.1/options/x", bytes: 100)
+        try h.file("Library/Caches/JetBrains/PyCharm2026.1/x", bytes: 100)
+        let other = InstalledApp(url: h.url("Applications/PyCharm 2026.1.app"), bundleID: "com.jetbrains.pycharm", name: "PyCharm")
+        let found = LeftoverFinder(home: h.root).leftovers(for: old, otherApps: [old, other], policy: testPolicy(h))
+        let paths = found.map { String($0.url.path.dropFirst(h.url("Library").path.count + 1)) }
+        #expect(!paths.contains { $0.contains("PyCharm2026.1") })
+        #expect(!paths.contains("Application Support/JetBrains"))
+        #expect(paths.contains("Caches/JetBrains/PyCharm2026.3"))
+    }
+
+    /// 最后一个 IDE，但 JetBrains Toolbox 还在（老版本的 Toolbox 把 IDE 装在 JetBrains/Toolbox 里）：Toolbox 不动。
+    @Test func toolboxFolderIsNeverTaken() throws {
+        let h = try TempHome()
+        let app = try pycharm(h)
+        try h.file("Library/Application Support/JetBrains/Toolbox/apps/x", bytes: 100)
+        let found = LeftoverFinder(home: h.root).leftovers(for: app, otherApps: [app], policy: testPolicy(h))
+        let paths = found.map { String($0.url.path.dropFirst(h.url("Library").path.count + 1)) }
+        #expect(!paths.contains { $0.hasPrefix("Application Support/JetBrains/Toolbox") || $0 == "Application Support/JetBrains" })
+        #expect(paths.contains("Application Support/JetBrains/Daemon"))
+        #expect(paths.contains("Caches/JetBrains"))
     }
 
     /// 最后一个 JetBrains IDE：共用的文件夹（Daemon、已卸载的 CLion 留下的）也一起清。

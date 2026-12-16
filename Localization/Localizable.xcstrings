@@ -333,6 +333,22 @@
         }
       }
     },
+    "%@ 自己更新时把旧版本改名留着，现在用的是旁边的新版本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ kept a renamed copy of the old version when it updated itself; the new version next to it is the one in use"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 自己更新时把旧版本改名留着，现在用的是旁边的新版本"
+          }
+        }
+      }
+    },
     "%@%@\n\n共 %@，之后可以在\"清理记录\"里恢复。": {
       "localizations": {
         "en": {
@@ -949,18 +965,34 @@
         }
       }
     },
-    "Docker 停止的容器和构建缓存": {
+    "Docker 停止的容器": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Docker stopped containers and build cache"
+            "value": "Docker stopped containers"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Docker 停止的容器和构建缓存"
+            "value": "Docker 停止的容器"
+          }
+        }
+      }
+    },
+    "Docker 构建缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker build cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker 构建缓存"
           }
         }
       }
@@ -1429,6 +1461,22 @@
         }
       }
     },
+    "Yarn 全局缓存（Yarn 2 以上）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yarn global cache (Yarn 2+)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yarn 全局缓存（Yarn 2 以上）"
+          }
+        }
+      }
+    },
     "Yarn 缓存": {
       "localizations": {
         "en": {
@@ -1445,18 +1493,18 @@
         }
       }
     },
-    "conda 用不上的包": {
+    "conda 下载的安装包": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unused conda packages"
+            "value": "conda downloaded packages"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "conda 用不上的包"
+            "value": "conda 下载的安装包"
           }
         }
       }
@@ -1829,22 +1877,6 @@
         }
       }
     },
-    "下载的安装包和没有环境在用的包，由 conda 自己清理；你的环境不受影响": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Downloaded tarballs and packages no environment uses, cleaned by conda itself; your environments aren't affected"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下载的安装包和没有环境在用的包，由 conda 自己清理；你的环境不受影响"
-          }
-        }
-      }
-    },
     "不建议清理": {
       "localizations": {
         "en": {
@@ -2149,22 +2181,6 @@
         }
       }
     },
-    "删停止的容器、没用的网络、没标签的镜像和构建缓存；数据卷和有标签的镜像不动。删了不能恢复": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Removes stopped containers, unused networks, untagged images and build cache; volumes and tagged images stay. Can't be undone"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "删停止的容器、没用的网络、没标签的镜像和构建缓存；数据卷和有标签的镜像不动。删了不能恢复"
-          }
-        }
-      }
-    },
     "删除": {
       "localizations": {
         "en": {
@@ -2229,18 +2245,18 @@
         }
       }
     },
-    "升级后留下的旧版本和安装包，由 Homebrew 自己清理；装着的软件不受影响": {
+    "升级后留下的旧版本和安装包，由 Homebrew 自己清理。指向旧版本 Python 的虚拟环境（venv）会失效。删了不能恢复": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Old versions and downloads left after upgrades, cleaned by Homebrew itself; installed software isn't affected"
+            "value": "Old versions and downloads left after upgrades, cleaned by Homebrew itself. Virtual environments (venv) pointing at an old Python version stop working. Can't be undone"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "升级后留下的旧版本和安装包，由 Homebrew 自己清理；装着的软件不受影响"
+            "value": "升级后留下的旧版本和安装包，由 Homebrew 自己清理。指向旧版本 Python 的虚拟环境（venv）会失效。删了不能恢复"
           }
         }
       }
@@ -2613,6 +2629,22 @@
         }
       }
     },
+    "命令行工具更新后留下的旧文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Old files left by command-line tool updates"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "命令行工具更新后留下的旧文件"
+          }
+        }
+      }
+    },
     "命令行工具的小缓存。有的工具把登录信息或命令历史也放在这里，所以不替你勾": {
       "localizations": {
         "en": {
@@ -2741,18 +2773,18 @@
         }
       }
     },
-    "在邮件里点开附件时存的副本，附件本身还在邮件里，邮件不受影响": {
+    "在邮件里点开附件时存的副本，附件本身还在邮件里。但打开附件改过再存的，改过的版本只在这里": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copies saved when you opened attachments in Mail. The attachments stay in your email; mail isn't affected"
+            "value": "Copies saved when you open attachments in Mail; the attachments are still in your mail. But if you edited and saved an attachment, the edited version exists only here"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在邮件里点开附件时存的副本，附件本身还在邮件里，邮件不受影响"
+            "value": "在邮件里点开附件时存的副本，附件本身还在邮件里。但打开附件改过再存的，改过的版本只在这里"
           }
         }
       }
@@ -2785,6 +2817,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "大文件与旧文件"
+          }
+        }
+      }
+    },
+    "大部分能重新下载；但 mvn install 装的自己的模块、手动装进来的 jar（比如数据库驱动）只在这里": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostly re-downloadable, but your own modules installed with mvn install and jars added by hand (such as database drivers) exist only here"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大部分能重新下载；但 mvn install 装的自己的模块、手动装进来的 jar（比如数据库驱动）只在这里"
           }
         }
       }
@@ -3821,6 +3869,22 @@
         }
       }
     },
+    "所有停止了的容器（包括 Dev Container、docker compose stop 的服务）连同里面没存到数据卷的数据一起删掉。删了不能恢复": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removes every stopped container (including Dev Containers and services stopped with docker compose stop), along with any data not saved to a volume. Can't be undone"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有停止了的容器（包括 Dev Container、docker compose stop 的服务）连同里面没存到数据卷的数据一起删掉。删了不能恢复"
+          }
+        }
+      }
+    },
     "手动选择的文件": {
       "localizations": {
         "en": {
@@ -4393,6 +4457,22 @@
         }
       }
     },
+    "构建镜像时留下的缓存，下次构建会重新生成；容器、镜像和数据卷不动。删了不能恢复": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cache left by image builds, regenerated on the next build; containers, images and volumes stay. Can't be undone"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "构建镜像时留下的缓存，下次构建会重新生成；容器、镜像和数据卷不动。删了不能恢复"
+          }
+        }
+      }
+    },
     "概览": {
       "localizations": {
         "en": {
@@ -4597,6 +4677,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "没找到 %@ 这个应用，像是已经卸载了，留下的缓存没用了"
+          }
+        }
+      }
+    },
+    "没找到 %@，但最近几天还有程序在改这些文件，可能还在用（比如装在外接磁盘上）。确定不用了再勾上": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wasn't found, but something changed these files in the last few days, so it may still be in use (for example, installed on an external disk). Tick it only if you're sure"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没找到 %@，但最近几天还有程序在改这些文件，可能还在用（比如装在外接磁盘上）。确定不用了再勾上"
           }
         }
       }
@@ -5081,6 +5177,22 @@
         }
       }
     },
+    "用 Plug'n'Play 的项目直接从这里加载依赖，删了以后要在每个项目里重新 yarn install": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plug'n'Play projects load their dependencies straight from here; after deleting, run yarn install again in each project"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 Plug'n'Play 的项目直接从这里加载依赖，删了以后要在每个项目里重新 yarn install"
+          }
+        }
+      }
+    },
     "用到本地 agent 时会重新下载": {
       "localizations": {
         "en": {
@@ -5493,6 +5605,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "网页会重新缓存，首次打开稍慢"
+          }
+        }
+      }
+    },
+    "装包时下载的压缩包，装好以后就用不上了，由 conda 自己清理；你的环境不受影响": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archives downloaded while installing packages, no longer needed once installed; cleaned by conda itself, your environments aren't affected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "装包时下载的压缩包，装好以后就用不上了，由 conda 自己清理；你的环境不受影响"
           }
         }
       }

@@ -14,12 +14,26 @@ public struct CommandOutput: Sendable {
 
 public protocol CommandRunning: Sendable {
     func run(_ c: ShellCommand) async throws -> CommandOutput
+    /// 超过 timeout 秒还没结束就结束它（扫描时用：卡住的命令不能让扫描一直等）。
+    func run(_ c: ShellCommand, timeout: TimeInterval) async throws -> CommandOutput
+}
+
+extension CommandRunning {
+    public func run(_ c: ShellCommand, timeout: TimeInterval) async throws -> CommandOutput { try await run(c) }
 }
 
 public struct ProcessCommandRunner: CommandRunning {
     public init() {}
 
     public func run(_ c: ShellCommand) async throws -> CommandOutput {
+        try await run(c, timeout: nil)
+    }
+
+    public func run(_ c: ShellCommand, timeout: TimeInterval) async throws -> CommandOutput {
+        try await run(c, timeout: Optional(timeout))
+    }
+
+    private func run(_ c: ShellCommand, timeout: TimeInterval?) async throws -> CommandOutput {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 let process = Process()
@@ -34,6 +48,11 @@ public struct ProcessCommandRunner: CommandRunning {
                 } catch {
                     continuation.resume(throwing: error)
                     return
+                }
+                if let timeout {
+                    DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+                        if process.isRunning { process.terminate() }
+                    }
                 }
                 // 两个管道并行读完，避免某一个写满缓冲区导致死锁。
                 let errBox = DataBox()
