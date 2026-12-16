@@ -1,0 +1,258 @@
+import AppKit
+import DeepCleanCore
+import SwiftUI
+
+/// "系统数据"页：一键关掉占空间的功能，再把系统数据拆开说清楚是什么。
+struct SystemDataView: View {
+    @Environment(AppModel.self) private var model
+
+    @State private var parts: [SystemDataPart]?
+    @State private var change: SystemDataHistory.Change?
+    @State private var chrome = ChromeState()
+    @State private var runtimes: [SimulatorRuntime] = []
+    @State private var appleAI: Bool?
+    @State private var busy: String?
+    @State private var message: String?
+    @State private var confirmChrome = false
+    @State private var confirmRuntime: SimulatorRuntime?
+
+    struct ChromeState {
+        var present = false
+        var disabled = false
+        var modelBytes: Int64 = 0
+    }
+
+    var body: some View {
+        List {
+            Section {
+                Text("系统设置里的\"系统数据\"是个杂项：不属于应用、文稿、照片的都算在里面，所以一直在涨。下面先把能关的占空间功能一键关掉，再把剩下的拆开说清楚。")
+                    .foregroundStyle(.secondary)
+                if let message {
+                    Label(message, systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                }
+                if let change, change.total != 0 {
+                    growthBanner(change)
+                }
+            }
+            Section("一键关掉占空间的功能") {
+                chromeRow
+                simulatorRows
+                appleIntelligenceRow
+            }
+            Section("系统数据里都有什么") {
+                if let parts {
+                    ForEach(parts.sorted { ($0.bytes ?? -1) > ($1.bytes ?? -1) }) { partRow($0) }
+                } else {
+                    HStack {
+                        ProgressView().controlSize(.small)
+                        Text("正在测量（要十几秒）…").foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .toolbar {
+            Button("重新测量", systemImage: "arrow.clockwise") { Task { await load() } }
+                .disabled(parts == nil || busy != nil)
+        }
+        .task { await load() }
+        .confirmationDialog("关掉 Chrome 端侧 AI？", isPresented: $confirmChrome, titleVisibility: .visible) {
+            Button("关闭并删除") { Task { await disableChromeAI() } }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text(chromeConfirmText)
+        }
+        .confirmationDialog("删除这个模拟器系统？", isPresented: Binding(get: { confirmRuntime != nil },
+                                                                 set: { if !$0 { confirmRuntime = nil } }),
+                            titleVisibility: .visible, presenting: confirmRuntime) { runtime in
+            Button("删除 \(formatBytes(runtime.bytes))", role: .destructive) { Task { await delete(runtime) } }
+            Button("取消", role: .cancel) {}
+        } message: { runtime in
+            Text("\(runtime.name) 模拟器系统会被直接删除，不进废纸篓。以后要在模拟器里跑 App，Xcode 会重新下载（约 \(formatBytes(runtime.bytes))）。")
+        }
+    }
+
+    // MARK: - 功能
+
+    private var chromeConfirmText: String {
+        var steps = ["关掉 Chrome 设置里的\"端侧 AI\"，以后不再下载模型"]
+        if chrome.modelBytes > 0 { steps.append("把已经下载的模型（\(formatBytes(chrome.modelBytes))）移到废纸篓") }
+        if model.env.appQuitter.isRunning(ChromeOnDeviceAI.bundleID) {
+            steps.insert("先退出 Chrome，改完再打开（标签页没恢复的话按 ⌘⇧T 找回）", at: 0)
+        }
+        return steps.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n")
+            + "\n\nChrome 的设置文件会先备份。以后想用，可以在 Chrome 设置 › 系统 › 端侧 AI 里再打开。"
+    }
+
+    private var chromeRow: some View {
+        featureRow(icon: "globe", title: "Chrome 端侧 AI（Gemini Nano）",
+                   detail: !chrome.present ? "没有装 Chrome"
+                       : chrome.disabled ? (chrome.modelBytes > 0 ? "已经关掉，但模型文件还在" : "已经关掉，模型已删除")
+                       : "开着。Chrome 会在后台下载约 4 GB 的模型，只删文件会再下载回来",
+                   bytes: chrome.modelBytes) {
+            if chrome.present && !(chrome.disabled && chrome.modelBytes == 0) {
+                actionButton(id: "chrome", title: chrome.disabled ? "删除模型" : "关闭并删除") { confirmChrome = true }
+            } else if chrome.present {
+                Badge(text: "已关闭", color: .green)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var simulatorRows: some View {
+        if model.env.isFixture {
+            featureRow(icon: "iphone", title: "iOS 模拟器系统", detail: "测试家目录里不列（不会跑真实的 simctl）", bytes: 0) {}
+        } else if runtimes.isEmpty {
+            featureRow(icon: "iphone", title: "iOS 模拟器系统", detail: "没有下载的模拟器系统", bytes: 0) {
+                Badge(text: "没有", color: .green)
+            }
+        } else {
+            ForEach(runtimes) { runtime in
+                featureRow(icon: "iphone", title: "\(runtime.name) 模拟器系统",
+                           detail: "Xcode 下载的，模拟器跑 App 用。" + (runtime.lastUsed.map { "上次使用：\($0.formatted(.relative(presentation: .named)))" } ?? "没用过"),
+                           bytes: runtime.bytes) {
+                    actionButton(id: runtime.id, title: "删除") { confirmRuntime = runtime }
+                }
+            }
+        }
+    }
+
+    private var appleIntelligenceRow: some View {
+        let locked = parts?.first { $0.id == "appleAssets" }?.bytes ?? 0
+        return featureRow(icon: "apple.intelligence", title: "Apple 智能、Siri、听写和翻译",
+                          detail: appleAI == true
+                              ? "开着。macOS 不允许其他应用替你关，点右边直接跳到那个开关"
+                              : "已经关了。剩下的模型文件在系统保护区（SIP），任何应用都删不了，macOS 需要空间时会自己删",
+                          bytes: locked) {
+            if appleAI == true {
+                Button("打开设置") { NSWorkspace.shared.open(AppleIntelligence.settingsURL) }
+            } else {
+                Badge(text: appleAI == false ? "已关闭" : "系统锁定", color: appleAI == false ? .green : .gray)
+            }
+        }
+    }
+
+    private func featureRow(icon: String, title: String, detail: String, bytes: Int64,
+                            @ViewBuilder action: () -> some View) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: icon).font(.title2).frame(width: 30).foregroundStyle(.tint)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline)
+                Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            if bytes > 0 { Text(formatBytes(bytes)).monospacedDigit().foregroundStyle(.secondary) }
+            action()
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func actionButton(id: String, title: String, _ perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            if busy == id { ProgressView().controlSize(.small) } else { Text(title) }
+        }
+        .buttonStyle(.borderedProminent)
+        .disabled(busy != nil)
+    }
+
+    // MARK: - 拆分
+
+    private func partRow(_ part: SystemDataPart) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(part.title).font(.headline)
+                verdictBadge(part.verdict)
+                Spacer()
+                Text(part.bytes.map(formatBytes) ?? "没权限读").monospacedDigit().foregroundStyle(.secondary)
+            }
+            Text(part.explanation).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if !part.top.isEmpty {
+                Text(part.top.map { "\($0.name) \(formatBytes($0.bytes))" }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func verdictBadge(_ verdict: SystemDataPart.Verdict) -> some View {
+        switch verdict {
+        case .removable: Badge(text: "可以清", color: .green)
+        case .keep: Badge(text: "有用的数据", color: .blue)
+        case .locked: Badge(text: "系统管理", color: .gray)
+        }
+    }
+
+    private func growthBanner(_ change: SystemDataHistory.Change) -> some View {
+        let growers = change.growers.prefix(3).map { "\($0.title) +\(formatBytes($0.bytes))" }.joined(separator: "，")
+        let when = change.since.formatted(date: .abbreviated, time: .shortened)
+        let text = change.total > 0
+            ? "和 \(when) 比多了 \(formatBytes(change.total))" + (growers.isEmpty ? "" : "，主要是：\(growers)")
+            : "和 \(when) 比少了 \(formatBytes(-change.total))"
+        return Label(text, systemImage: change.total > 0 ? "arrow.up.right" : "arrow.down.right")
+            .foregroundStyle(change.total > 0 ? .orange : .green)
+    }
+
+    // MARK: - 动作
+
+    private func load() async {
+        let env = model.env
+        let ai = ChromeOnDeviceAI(home: env.home)
+        chrome = ChromeState(present: ai.isPresent, disabled: ai.isDisabled,
+                             modelBytes: await Task.detached { DiskUsage.allocatedSize(of: ai.modelDir).bytes }.value)
+        appleAI = AppleIntelligence.isEnabled(home: env.home)
+        if !env.isFixture { runtimes = await SimulatorRuntimes.list(runner: env.commandRunner) }
+
+        let scanner = SystemDataScanner(home: env.home, installedApps: model.installedApps,
+                                        tempDirs: env.isFixture ? [] : SystemDataScanner.userTempDirs(),
+                                        runner: env.isFixture ? nil : env.commandRunner)
+        let measured = await Task.detached(priority: .userInitiated) { await scanner.measure() }.value
+        parts = measured
+        let sizes = Dictionary(uniqueKeysWithValues: measured.compactMap { p in p.bytes.map { (p.id, $0) } })
+        let titles = Dictionary(uniqueKeysWithValues: measured.map { ($0.id, $0.title) })
+        change = try? SystemDataHistory(fileURL: SystemDataHistory.defaultURL(home: env.home)).record(sizes, titles: titles)
+    }
+
+    private func disableChromeAI() async {
+        busy = "chrome"
+        message = nil
+        let env = model.env
+        model.refreshRunningApps()
+        let toggle = ChromeAISwitch(ai: ChromeOnDeviceAI(home: env.home), quitter: env.appQuitter,
+                                    cleaner: env.makeCleaner(extraSoftPaths: []),
+                                    backupDir: env.supportDirectory.appending(path: "备份", directoryHint: .isDirectory))
+        switch await toggle.disableAndRemove() {
+        case .done(let freed):
+            message = freed > 0
+                ? "Chrome 端侧 AI 已关闭，模型（\(formatBytes(freed))）已移到废纸篓。到\"废纸篓\"页清空就能腾出空间"
+                : "Chrome 端侧 AI 已关闭，以后不会再下载模型"
+        case .chromeStillRunning:
+            message = nil
+            showAlert("Chrome 没有退出", "可能有没保存的网页内容。退出 Chrome 后再点一次，什么都还没改。")
+        case .failed(let why):
+            showAlert("没能完成", why)
+        }
+        busy = nil
+        await model.refreshOverview()
+        await load()
+    }
+
+    private func delete(_ runtime: SimulatorRuntime) async {
+        busy = runtime.id
+        message = nil
+        let report = await model.clean([runtime.deleteItem], origin: .manual)
+        switch report.outcomes.first?.status {
+        case .done: message = "已删除 \(runtime.name) 模拟器系统，腾出 \(formatBytes(runtime.bytes))"
+        case .failed(let why): showAlert("没能删除", why)
+        case .skipped, .none: showAlert("没能删除", "模拟器正在使用，先退出 Simulator 和 Xcode 再试")
+        }
+        busy = nil
+        await load()
+    }
+
+    private func showAlert(_ title: String, _ text: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = text
+        alert.runModal()
+    }
+}

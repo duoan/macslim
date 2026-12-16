@@ -24,6 +24,8 @@ for profile in "Default" "Profile 1"; do
     blob "$CHROME/$profile/History" 20000
 done
 blob "$CHROME/OptGuideOnDeviceModel/weights.bin" 120000
+# Chrome 的设置：端侧 AI 开着（"系统数据"页的一键关闭会把它改成 false）
+printf '%s' '{"browser":{"enabled_labs_experiments":[]},"optimization_guide":{"on_device_foundational_model_user_settings":true}}' > "$CHROME/Local State"
 
 JB="JetBrains"
 for v in PyCharm2025.2 PyCharm2026.2 PyCharm2026.3; do

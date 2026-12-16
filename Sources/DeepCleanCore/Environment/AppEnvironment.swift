@@ -15,6 +15,13 @@ public struct AppEnvironment: Sendable {
     public var isFixture: Bool
     /// 假家目录里的文件都很小，所以门槛降到 1 MB / 0.5 MB，免得为了测试写几百 MB 的文件。
     public var largeFileCriteria: LargeFileCriteria
+    /// 一键关功能时退出、重开应用。测试家目录里是假的：绝不退出真实的应用。
+    public var appQuitter: any AppQuitting = NoAppQuitter()
+
+    /// Deep Clean 自己的数据目录（清理记录、备份、系统数据快照）。
+    public var supportDirectory: URL {
+        home.appending(path: "Library/Application Support/Deep Clean", directoryHint: .isDirectory)
+    }
 
     public static func make(processEnvironment: [String: String] = ProcessInfo.processInfo.environment) -> AppEnvironment {
         let runner = ProcessCommandRunner()
@@ -39,13 +46,15 @@ public struct AppEnvironment: Sendable {
         }
         let home = FileManager.default.homeDirectoryForCurrentUser
         let scanEnv = ScanEnvironment.live(home: home)
-        return AppEnvironment(home: home, scanEnvironment: scanEnv,
+        var env = AppEnvironment(home: home, scanEnvironment: scanEnv,
                               policy: ProtectionPolicy(home: home, applicationsDirs: scanEnv.applicationsDirs),
                               scanner: .live(), trasher: SystemTrasher(),
                               trashDirectory: home.appending(path: ".Trash", directoryHint: .isDirectory),
                               history: HistoryStore(fileURL: HistoryStore.defaultURL(home: home)),
                               commandRunner: runner, runningApps: WorkspaceRunningApps(), isFixture: false,
                               largeFileCriteria: LargeFileCriteria())
+        env.appQuitter = WorkspaceQuitter()
+        return env
     }
 
     /// 重新读取已安装应用、FDA 状态和当前时间（每次扫描前调用）。

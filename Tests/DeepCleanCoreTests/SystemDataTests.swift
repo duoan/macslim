@@ -1,0 +1,157 @@
+import Foundation
+import Testing
+@testable import DeepCleanCore
+
+final class FakeQuitter: AppQuitting, @unchecked Sendable {
+    var running: Bool
+    var quits: Bool
+    var relaunched: [String] = []
+    init(running: Bool, quits: Bool = true) {
+        self.running = running
+        self.quits = quits
+    }
+    func isRunning(_ bundleID: String) -> Bool { running }
+    func quit(_ bundleID: String) async -> Bool {
+        if quits { running = false }
+        return !running
+    }
+    func relaunch(_ bundleID: String) { relaunched.append(bundleID) }
+}
+
+@Suite struct ChromeAISwitchTests {
+    let h: TempHome
+    let chrome = "Library/Application Support/Google/Chrome"
+
+    init() throws {
+        h = try TempHome()
+        try h.file("\(chrome)/OptGuideOnDeviceModel/weights.bin", bytes: 50_000)
+        try Data(#"{"browser":{"x":1},"optimization_guide":{"on_device_foundational_model_user_settings":true,"keep":2}}"#.utf8)
+            .write(to: h.url("\(chrome)/Local State"))
+    }
+
+    private func toggle(_ quitter: FakeQuitter) -> ChromeAISwitch {
+        let cleaner = Cleaner(policy: testPolicy(h), trasher: DirectoryTrasher(trashDirectory: h.url(".Trash")),
+                              history: HistoryStore(fileURL: h.url("h.jsonl")), runningApps: FakeRunningApps(),
+                              commandRunner: FakeCommandRunner())
+        return ChromeAISwitch(ai: ChromeOnDeviceAI(home: h.root), quitter: quitter, cleaner: cleaner,
+                              backupDir: h.url("backups"))
+    }
+
+    private func localState() throws -> [String: Any] {
+        try JSONSerialization.jsonObject(with: Data(contentsOf: h.url("\(chrome)/Local State"))) as! [String: Any]
+    }
+
+    @Test func quitsDisablesRemovesAndReopens() async throws {
+        let quitter = FakeQuitter(running: true)
+        let result = await toggle(quitter).disableAndRemove()
+        guard case .done(let freed) = result else { Issue.record("\(result)"); return }
+        #expect(freed >= 50_000)
+        #expect(ChromeOnDeviceAI(home: h.root).isDisabled)
+        let og = try localState()["optimization_guide"] as! [String: Any]
+        #expect(og["keep"] as? Int == 2)
+        #expect((try localState()["browser"] as! [String: Any])["x"] as? Int == 1)
+        #expect(!FileSystem.lexists(h.url("\(chrome)/OptGuideOnDeviceModel")))
+        #expect(FileSystem.lexists(h.url(".Trash/OptGuideOnDeviceModel")))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: h.url("backups").path).count == 1)
+        #expect(quitter.relaunched == ["com.google.Chrome"])
+    }
+
+    @Test func doesNotReopenChromeThatWasClosed() async throws {
+        let quitter = FakeQuitter(running: false)
+        _ = await toggle(quitter).disableAndRemove()
+        #expect(quitter.relaunched.isEmpty)
+    }
+
+    @Test func changesNothingWhenChromeWontQuit() async throws {
+        let quitter = FakeQuitter(running: true, quits: false)
+        let result = await toggle(quitter).disableAndRemove()
+        guard case .chromeStillRunning = result else { Issue.record("\(result)"); return }
+        #expect(!ChromeOnDeviceAI(home: h.root).isDisabled)
+        #expect(FileSystem.lexists(h.url("\(chrome)/OptGuideOnDeviceModel/weights.bin")))
+    }
+}
+
+@Suite struct AppleIntelligenceTests {
+    private func status(_ plist: [String: Any]?) throws -> Bool? {
+        let h = try TempHome()
+        if let plist {
+            let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)
+            try h.dir("Library/Preferences")
+            try data.write(to: h.url("Library/Preferences/com.apple.CloudSubscriptionFeatures.optIn.plist"))
+        }
+        return AppleIntelligence.isEnabled(home: h.root)
+    }
+
+    @Test func readsOptInFlag() throws {
+        #expect(try status(["16513302774": 0, "auto_opt_in": 1]) == false)
+        #expect(try status(["16513302774": 1]) == true)
+        #expect(try status(nil) == nil)
+    }
+}
+
+@Suite struct SimulatorRuntimeTests {
+    @Test func listsRuntimesAndDeletesWithSimctl() async throws {
+        let json = """
+        {"783B":{"identifier":"783B","version":"27.0","platformIdentifier":"com.apple.platform.iphonesimulator",
+                 "sizeBytes":8067000161,"lastUsedAt":"2026-12-14T05:25:42Z","deletable":true,"state":"Ready"}}
+        """
+        let runner = FakeCommandRunner()
+        runner.responses[["simctl", "runtime", "list", "-j"]] = CommandOutput(status: 0, stdout: Data(json.utf8), stderr: Data())
+        let runtimes = await SimulatorRuntimes.list(runner: runner)
+        let r = try #require(runtimes.first)
+        #expect(r.name == "iOS 27.0")
+        #expect(r.bytes == 8_067_000_161)
+        #expect(r.lastUsed == ISO8601DateFormatter().date(from: "2026-12-14T05:25:42Z"))
+        #expect(r.deleteItem.action == .run(ShellCommand(executable: "/usr/bin/xcrun",
+                                                        arguments: ["simctl", "runtime", "delete", "783B"])))
+        #expect(!r.deleteItem.isReversible)
+    }
+}
+
+@Suite struct SystemDataScannerTests {
+    @Test func measuresPartsWithFriendlyNames() async throws {
+        let h = try TempHome()
+        try h.file("Library/Application Support/Claude/vm_bundles/x", bytes: 300_000)
+        try h.file("Library/Application Support/LarkShell/aha/x", bytes: 200_000)
+        try h.file("assets/com_apple_MobileAsset_UAF_Siri_Understanding/x", bytes: 100_000)
+        try h.file("assets/com_apple_MobileAsset_MacSoftwareUpdate/x", bytes: 50_000)
+        try h.file("assets/com_apple_MobileAsset_iOSSimulatorRuntime/x", bytes: 70_000)
+        try h.file("vm/sleepimage", bytes: 40_000)
+        let scanner = SystemDataScanner(home: h.root, installedApps: [], assetsDir: h.url("assets"), vmDir: h.url("vm"),
+                                        tempDirs: [])
+        let parts = Dictionary(uniqueKeysWithValues: await scanner.measure().map { ($0.id, $0) })
+        let appData = try #require(parts["appData"])
+        #expect((appData.bytes ?? 0) >= 500_000)
+        #expect(appData.top.map(\.name) == ["Claude", "飞书"])
+        #expect((parts["appleAssets"]?.bytes ?? 0) >= 100_000)
+        #expect((parts["appleAssets"]?.bytes ?? 0) < 150_000)
+        #expect(parts["appleAssets"]?.verdict == .locked)
+        #expect((parts["macUpdate"]?.bytes ?? 0) >= 50_000)
+        #expect((parts["vm"]?.bytes ?? 0) >= 40_000)
+    }
+
+    @Test func readsPrebootUsageFromDiskutil() async throws {
+        let h = try TempHome()
+        let plist = try PropertyListSerialization.data(fromPropertyList: ["CapacityInUse": 18_783_850_496], format: .xml, options: 0)
+        let runner = FakeCommandRunner()
+        runner.responses[["info", "-plist", "/System/Volumes/Preboot"]] = CommandOutput(status: 0, stdout: plist, stderr: Data())
+        let scanner = SystemDataScanner(home: h.root, installedApps: [], assetsDir: h.url("none"), vmDir: h.url("none"),
+                                        tempDirs: [], runner: runner)
+        let part = try #require(await scanner.measure().first { $0.id == "preboot" })
+        #expect(part.bytes == 18_783_850_496)
+        #expect(part.verdict == .locked)
+    }
+
+    @Test func historyReportsWhatGrew() throws {
+        let h = try TempHome()
+        let store = SystemDataHistory(fileURL: h.url("history.json"))
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        #expect(try store.record(["appData": 10, "vm": 5], titles: [:], now: t0) == nil)
+        let change = try #require(try store.record(["appData": 30, "vm": 4], titles: ["appData": "应用数据", "vm": "虚拟内存"],
+                                                  now: t0 + 2 * 86_400))
+        #expect(change.since == t0)
+        #expect(change.total == 19)
+        #expect(change.growers.first?.title == "应用数据")
+        #expect(change.growers.first?.bytes == 20)
+    }
+}

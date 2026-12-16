@@ -4,12 +4,13 @@ import Observation
 import SwiftUI
 
 enum SidebarSection: Hashable, CaseIterable {
-    case overview, smartScan, developer, appCaches, largeFiles, uninstall, spaceLens, trash, history
+    case overview, smartScan, systemData, developer, appCaches, largeFiles, uninstall, spaceLens, trash, history
 
     var title: String {
         switch self {
         case .overview: "概览"
         case .smartScan: "智能扫描"
+        case .systemData: "系统数据"
         case .developer: "开发者垃圾"
         case .appCaches: "应用缓存"
         case .largeFiles: "大文件与旧文件"
@@ -24,6 +25,7 @@ enum SidebarSection: Hashable, CaseIterable {
         switch self {
         case .overview: "internaldrive"
         case .smartScan: "sparkles"
+        case .systemData: "gearshape.2"
         case .developer: "hammer"
         case .appCaches: "square.stack.3d.up"
         case .largeFiles: "doc.badge.ellipsis"

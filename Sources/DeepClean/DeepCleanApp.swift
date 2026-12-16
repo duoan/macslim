@@ -24,6 +24,7 @@ struct ContentView: View {
                 Section {
                     row(.overview)
                     row(.smartScan)
+                    row(.systemData)
                 }
                 Section {
                     row(.developer)
@@ -63,6 +64,7 @@ struct ContentView: View {
         switch section {
         case .overview: OverviewView()
         case .smartScan: ScanResultsView(categories: nil)
+        case .systemData: SystemDataView()
         case .developer: ScanResultsView(categories: [.developer])
         case .appCaches: ScanResultsView(categories: [.browser, .apps, .systemCache])
         case .largeFiles: LargeFilesView()
