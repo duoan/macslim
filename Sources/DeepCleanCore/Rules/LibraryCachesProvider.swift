@@ -39,13 +39,14 @@ public struct LibraryCachesProvider: ItemProvider {
         let caches = env.home.appending(path: "Library/Caches", directoryHint: .isDirectory)
         for name in Self.children(of: caches)
         where !running.contains(name.lowercased()) && !Self.stateful.contains(name.lowercased()) {
-            let url = caches.appending(path: name, directoryHint: .inferFromPath)
+            let paths = Self.withoutIDEHistory(caches.appending(path: name, directoryHint: .inferFromPath))
             guard let app = apps[name.lowercased()] else {
-                other.append(url)
+                other += paths
                 continue
             }
+            guard !paths.isEmpty else { continue }
             items.append(CleanItem(ruleID: "caches.\(name)", title: app.name, category: .systemCache, safety: .safe,
-                                   action: .trash, paths: [url], ownerBundleIDs: [name],
+                                   action: .trash, paths: paths, ownerBundleIDs: [name],
                                    consequence: Self.safeConsequence))
         }
 
@@ -103,6 +104,18 @@ public struct LibraryCachesProvider: ItemProvider {
                                    consequence: tr("命令行工具的小缓存。有的工具把登录信息或命令历史也放在这里，所以不替你勾")))
         }
         return ProviderOutput(items: items, softPaths: [])
+    }
+
+    /// 装着 IntelliJ 系 IDE 缓存目录的文件夹：JetBrains/PyCharm2026.3、Google/AndroidStudio2025.1。
+    static let ideVendors: Set<String> = ["jetbrains", "google"]
+
+    /// IDE 把 Local History（代码的修改记录，没有别的备份）和 workspace（项目窗口状态）放在缓存目录里，但它们不是缓存：
+    /// 拆开装着它们的文件夹，只拿其他的。老版本的 IDE 直接放在 Caches 下（IntelliJIdea2019.3、AndroidStudio4.0）。
+    static func withoutIDEHistory(_ url: URL) -> [URL] {
+        guard ideVendors.contains(url.lastPathComponent.lowercased()) else { return JetBrainsProvider.withoutKept(url) }
+        let subs = children(of: url).map { url.appending(path: $0, directoryHint: .inferFromPath) }
+        guard subs.contains(where: JetBrainsProvider.holdsKept) else { return [url] }
+        return subs.flatMap(JetBrainsProvider.withoutKept)
     }
 
     /// 目录里不以点开头的名字，排好序；目录不存在或读不了时返回空。

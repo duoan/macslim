@@ -29,19 +29,21 @@ public struct OldToolVersionsProvider: ItemProvider {
                                    safety: .safe, action: .trash, paths: old,
                                    consequence: tr("现在用的是 \(current)，旧版本不会再用")))
         }
-        // 自己更新时把旧的可执行文件改名留着：agy.1796916553437748000.old，旁边还有新的 agy
+        // 自己更新时把旧的可执行文件改名留着：agy.1796916553437748000.old（Unix 时间戳），旁边还有新的 agy。
+        // 只认这种带时间戳的：deploy.bak、deploy.old、deploy.20240101.old 是用户自己做的备份
         var backups: [URL] = []
+        var tools: Set<String> = []
         for dirPath in [".local/bin", "bin"] {
             let dir = env.home.appending(path: dirPath, directoryHint: .isDirectory)
             let names = Set(LibraryCachesProvider.children(of: dir))
-            for name in names.sorted() where name.hasSuffix(".old") || name.hasSuffix(".bak") {
-                let tool = String(name.prefix { $0 != "." })
-                guard !tool.isEmpty, names.contains(tool) else { continue }
+            for name in names.sorted() {
+                guard let m = name.wholeMatch(of: /(.+)\.\d{10,19}\.old/), names.contains(String(m.1)) else { continue }
                 backups.append(dir.appending(path: name, directoryHint: .notDirectory))
+                tools.insert(String(m.1))
             }
         }
         if !backups.isEmpty {
-            let tools = Set(backups.map { String($0.lastPathComponent.prefix { $0 != "." }) }).sorted().joined(separator: tr("、"))
+            let tools = tools.sorted().joined(separator: tr("、"))
             items.append(CleanItem(ruleID: "oldversions.backups", title: tr("命令行工具更新后留下的旧文件"), category: .developer,
                                    safety: .safe, action: .trash, paths: backups,
                                    consequence: tr("\(tools) 自己更新时把旧版本改名留着，现在用的是旁边的新版本")))

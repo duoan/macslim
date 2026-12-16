@@ -111,6 +111,24 @@ struct FailingTrasher: Trasher {
         #expect(found.map(\.url.lastPathComponent) == ["com.google.Chrome.plist"])
     }
 
+    /// QA #2：同一个应用装了两份（Slack.app 和 Slack 2.app，bundle ID 一样），卸载一份时两份共用的 ~/Library 数据不列出来。
+    @Test func otherCopyOfTheSameAppKeepsItsData() throws {
+        let h = try TempHome()
+        try h.file("Library/Containers/com.tinyspeck.slackmacgap/Data/Library/x", bytes: 10_000)
+        try h.file("Library/Application Support/com.tinyspeck.slackmacgap/state.db", bytes: 10_000)
+        try h.file("Library/Preferences/com.tinyspeck.slackmacgap.plist", bytes: 100)
+        try h.file("Library/Application Support/Slack/Cookies", bytes: 100)
+        let copy1 = InstalledApp(url: h.url("Applications/Slack.app"), bundleID: "com.tinyspeck.slackmacgap", name: "Slack")
+        let copy2 = InstalledApp(url: h.url("Applications/Slack 2.app"), bundleID: "com.tinyspeck.slackmacgap", name: "Slack")
+        let finder = LeftoverFinder(home: h.root)
+        let found = finder.leftovers(for: copy1, otherApps: [copy1, copy2], policy: testPolicy(h))
+        #expect(found.isEmpty, "data still used by the other installed copy: \(found.map(\.url.lastPathComponent))")
+        #expect(LeftoverFinder.otherCopies(of: copy1, among: [copy1, copy2]) == [copy2])
+        // 只装了一份：照常列出来
+        #expect(LeftoverFinder.otherCopies(of: copy1, among: [copy1]).isEmpty)
+        #expect(finder.leftovers(for: copy1, otherApps: [copy1], policy: testPolicy(h)).filter(\.isDefaultSelected).count == 3)
+    }
+
     @Test func launchAgentWithoutDotIsOnlyAGuess() throws {
         let h = try TempHome()
         try h.file("Library/LaunchAgents/com.foo.AppOther.plist", bytes: 100)

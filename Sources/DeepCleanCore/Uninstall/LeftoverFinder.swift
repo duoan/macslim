@@ -38,8 +38,10 @@ public struct LeftoverFinder: Sendable {
         // 比这个应用的 bundle ID 更长的其他应用（比如 Chrome 之于 Chrome Canary），它们的数据不是残留。
         let own = app.bundleID.lowercased()
         let siblings = otherApps.map { $0.bundleID.lowercased() }.filter { !own.isEmpty && $0.hasPrefix(own + ".") }
+        // 同一个应用的另一份还装着：按 bundle ID、按名字找到的都是两份共用的数据，一个都不列（界面上说明原因）
+        let shared = !Self.otherCopies(of: app, among: otherApps).isEmpty
         var found: [Leftover] = []
-        for dir in Self.libraryDirs {
+        for dir in Self.libraryDirs where !shared {
             let parent = library.appending(path: dir, directoryHint: .isDirectory)
             let names = (try? FileManager.default.contentsOfDirectory(atPath: parent.path)) ?? []
             for name in names.sorted() where !name.hasPrefix(".") {
@@ -88,6 +90,15 @@ public struct LeftoverFinder: Sendable {
             LibraryCachesProvider.children(of: root)
                 .filter { JetBrainsProvider.Version(folderName: $0)?.product == product && !keep.contains($0.lowercased()) }
                 .map { root.appending(path: $0, directoryHint: .isDirectory) }
+        }
+    }
+
+    /// 同一个应用（bundle ID 一样）装着的其他几份：/Applications 和 ~/Applications 各一份、Slack 2.app。
+    /// 它们共用 ~/Library 里的设置和数据，卸载其中一份时这些不是残留。
+    public static func otherCopies(of app: InstalledApp, among apps: [InstalledApp]) -> [InstalledApp] {
+        guard !app.bundleID.isEmpty else { return [] }
+        return apps.filter {
+            $0.bundleID.caseInsensitiveCompare(app.bundleID) == .orderedSame && $0.url.standardizedFileURL != app.url.standardizedFileURL
         }
     }
 

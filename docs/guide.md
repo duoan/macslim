@@ -75,7 +75,7 @@ Things to know:
 
 - **"Quit X first"**: an app that's running keeps its caches open, so MacSlim skips them. Click **Quit** next to the row, or quit the app yourself, then scan again.
 - **Items cleaned by the tool itself** (Homebrew, conda, Docker) run that tool's own cleanup command. They can't be undone, and the row says so. Only pure caches among them (conda's downloaded packages, Docker's build cache) are ticked.
-- **Leftovers of uninstalled apps** are found by bundle ID and by known folder names, including hidden folders in your home folder (`~/.codex`, `~/.cursor`, `~/.config/zed`…). If MacSlim can still find the app, any app with that name, or its command-line tool, the folder isn't listed. Anything that changed in the last 3 days stays unticked, in case the app lives on an external disk.
+- **Leftovers of uninstalled apps** are found by bundle ID and by known folder names, including hidden folders in your home folder (`~/.codex`, `~/.cursor`, `~/.config/zed`…). If MacSlim can still find the app, any app with that name, or its command-line tool (also when installed through pyenv, mise, asdf, fnm or `pip install --user`), the folder isn't listed. Anything that changed in the last 3 days stays unticked, in case the app lives on an external disk. Browser data (saved passwords, bookmarks, history) and hidden tool folders in your home folder (settings, logins, history) are listed but never ticked.
 - **Projects**: `node_modules`, `.venv`, `target`, `.build`, `build`, `__pycache__` and similar folders are grouped per project. Projects untouched for 30 days are ticked; projects you're working on are listed but unticked. Folders tracked by git, projects in iCloud, and virtual environments holding your own files are never listed.
 - **Apple apps**: Podcasts episodes you downloaded, Messages preview thumbnails, old iTunes library backups and iPhone/iPad software updates are ticked. Photos, videos and files from Messages chats, Apple Music downloads, iPhone/iPad backups and attachment copies Mail saved are listed unticked, because each one says what you would lose. Your mail itself and your Messages chat history are never touched.
 
@@ -104,7 +104,7 @@ Space is freed when the Trash is emptied (see [Trash](#trash)).
 These pages show the Slim Down results for one category. **Developer Junk** includes:
 
 - Xcode DerivedData, Archives, old device symbols, simulator caches;
-- old JetBrains IDE versions (PyCharm 2025.2 when you use 2026.3), and the current version's caches if you haven't opened the IDE for a while;
+- old JetBrains IDE versions (PyCharm 2025.2 when you use 2026.3), and the current version's caches if you haven't opened the IDE for a while. Local History (the IDE's record of your edits) is always kept, for Android Studio too;
 - package-manager caches: npm, pnpm, yarn, bun, deno, pip, uv, poetry, conda, Cargo, Go, Gradle, Maven, CocoaPods, Composer, Bundler, NuGet and more;
 - old versions of command-line tools (Claude Code, Cursor Agent) and the backups tools leave next to themselves when they update;
 - project build output (see [Slim Down](#slim-down));
@@ -124,6 +124,8 @@ Select an app to see:
 
 - **The app itself**: always removed;
 - **Leftover files** in `~/Library`: files that match the app's bundle ID are ticked; files that only match its name are marked **Guessed by name** and unticked.
+
+If another copy of the same app is installed (same bundle ID, for example `Slack 2.app`), the files in `~/Library` that both copies share aren't listed, and the page says why.
 
 Click **Uninstall**. The app and the ticked files go to the Trash; you can restore them from History. If the app is running, quit it first.
 

@@ -23,15 +23,47 @@ public struct UninstalledLeftoversProvider: ItemProvider {
 
     /// 在常见的安装位置找这个命令（坏掉的链接不算）。
     public static func commandInstalled(_ name: String, home: URL) -> Bool {
-        var dirs = ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin", "/usr/bin", "/bin"]
-        dirs += [".local/bin", "bin", ".cargo/bin", "go/bin", ".bun/bin", ".deno/bin", ".npm-global/bin", ".volta/bin",
-                 "Library/pnpm", ".orbstack/bin", ".lmstudio/bin", ".pixi/bin", "miniforge3/bin", "miniconda3/bin", "anaconda3/bin"]
-            .map { home.appending(path: $0, directoryHint: .isDirectory).path }
-        dirs += ["~/.nvm/versions/node/*/bin", "/opt/homebrew/Caskroom/*/*/bin", "~/miniforge3/envs/*/bin", "~/miniconda3/envs/*/bin",
-                 "/opt/homebrew/Caskroom/*/base/envs/*/bin"]
-            .flatMap { PathPattern.expand($0, home: home).map(\.path) }
-        dirs += (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init)
+        commandInstalled(name, home: home, systemDirs: systemCommandDirs())
+    }
+
+    /// systemDirs：家目录以外要找的文件夹。测试传空的，结果只看测试家目录，不受这台 Mac 装了什么影响。
+    static func commandInstalled(_ name: String, home: URL, systemDirs: [String]) -> Bool {
+        let dirs = homeCommandDirs.flatMap { rel in
+            PathPattern.isWildcard(rel) ? PathPattern.expand("~/" + rel, home: home).map(\.path)
+                                        : [home.appending(path: rel, directoryHint: .isDirectory).path]
+        } + systemDirs
         return dirs.contains { FileManager.default.isExecutableFile(atPath: "\($0)/\(name)") }
+    }
+
+    /// 家目录里装命令的地方（可以带 *）。从 Finder 打开的应用 PATH 很短，看不到 shell 配置里加的这些：
+    /// 包管理器的 bin、pyenv / rbenv / mise / asdf 的 shim、版本管理器装的每个版本、`pip install --user`。
+    static let homeCommandDirs = [
+        ".local/bin", "bin", ".cargo/bin", "go/bin", ".bun/bin", ".deno/bin", ".npm-global/bin", ".npm-packages/bin", ".volta/bin",
+        ".yarn/bin", "Library/pnpm", ".local/share/pnpm", ".orbstack/bin", ".lmstudio/bin", ".pixi/bin", ".rye/shims",
+        ".proto/shims", ".proto/bin", ".pyenv/shims", ".rbenv/shims", ".nodenv/shims", ".goenv/shims", ".jenv/shims",
+        ".local/share/mise/shims", ".asdf/shims", ".nix-profile/bin", ".dotnet/tools", ".juliaup/bin", ".rvm/bin",
+        ".claude/local",  // Claude Code 早期的"本地安装"
+        "miniforge3/bin", "miniconda3/bin", "anaconda3/bin", "mambaforge/bin", "micromamba/bin",
+        ".nvm/versions/node/*/bin", ".pyenv/versions/*/bin", ".rbenv/versions/*/bin", ".nodenv/versions/*/bin",
+        ".local/share/mise/installs/*/*/bin", ".asdf/installs/*/*/bin", ".local/share/fnm/node-versions/*/installation/bin",
+        ".fnm/node-versions/*/installation/bin", "Library/Application Support/fnm/node-versions/*/installation/bin",
+        "Library/Python/*/bin", ".gem/ruby/*/bin", ".sdkman/candidates/*/current/bin",
+        "miniforge3/envs/*/bin", "miniconda3/envs/*/bin", "anaconda3/envs/*/bin", "mambaforge/envs/*/bin", ".conda/envs/*/bin",
+    ]
+
+    /// 家目录以外的：Homebrew、MacPorts、Nix、系统自带的，终端的 PATH 里还有 /etc/paths 和 /etc/paths.d 写的，再加上自己的 PATH。
+    static func systemCommandDirs() -> [String] {
+        var dirs = ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin", "/usr/local/sbin", "/opt/local/bin", "/opt/local/sbin",
+                    "/usr/bin", "/bin", "/nix/var/nix/profiles/default/bin", "/run/current-system/sw/bin"]
+        dirs += ["/opt/homebrew/Caskroom/*/*/bin", "/opt/homebrew/Caskroom/*/base/envs/*/bin", "/etc/profiles/per-user/*/bin"]
+            .flatMap { PathPattern.expand($0, home: URL(filePath: "/")).map(\.path) }
+        let pathsD = ((try? FileManager.default.contentsOfDirectory(atPath: "/etc/paths.d")) ?? []).map { "/etc/paths.d/\($0)" }
+        for file in ["/etc/paths"] + pathsD {
+            let text = (try? String(contentsOfFile: file, encoding: .utf8)) ?? ""
+            dirs += text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.hasPrefix("/") }
+        }
+        dirs += (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init)
+        return dirs
     }
 
     public static func launchServicesKnows(_ bundleID: String) -> Bool {
@@ -75,7 +107,8 @@ public struct UninstalledLeftoversProvider: ItemProvider {
         (".orbstack", "OrbStack", ["dev.kdrag0n.MacVirt"], ["orb", "orbctl"], ["OrbStack"]),
         (".rd", "Rancher Desktop", ["io.rancherdesktop.app"], ["rdctl"], ["Rancher Desktop"]),
         (".zoomus", "Zoom", ["us.zoom.xos"], [], ["zoom.us"]),
-        (".claude", "Claude Code", [], ["claude"], []),
+        // Claude 桌面应用里也有 Claude Code，一样用 ~/.claude
+        (".claude", "Claude Code", ["com.anthropic.claudefordesktop"], ["claude"], ["Claude"]),
         (".aider", "Aider", [], ["aider"], []),
     ]
     /// 按应用名起名的应用支持文件夹：文件夹名 → (显示名, 这个应用可能的 bundle ID)。只认清单里的。
@@ -118,6 +151,19 @@ public struct UninstalledLeftoversProvider: ItemProvider {
         ("LarkShell", tr("飞书"), ["com.electron.lark", "com.bytedance.lark", "com.larksuite.larkApp"]),
         ("Sogou", tr("搜狗输入法"), ["com.sogou.inputmethod.sogou"]),
     ]
+    /// 浏览器的 bundle ID（前缀）。资料里有保存的密码、书签和浏览记录：卸载了也不替用户勾。
+    static let browserIDs = ["company.thebrowser", "com.brave.browser", "org.chromium", "com.vivaldi", "com.microsoft.edgemac",
+                             "org.mozilla", "com.duckduckgo.macos", "com.operasoftware", "com.kagi.kagimacos", "app.zen-browser",
+                             "com.google.chrome", "org.torproject", "io.gitlab.librewolf-community", "net.waterfox",
+                             "ru.yandex.desktop.yandex-browser", "com.naver.whale", "com.sigmaos"]
+    /// 只有浏览器资料里才有的文件（Chromium 系的密码库和书签，Firefox 系的密码库、密钥和浏览记录）：不在清单里的浏览器靠它认。
+    static let browserProfileFiles: Set<String> = ["Login Data", "Bookmarks", "logins.json", "key4.db", "places.sqlite"]
+
+    static func isBrowser(_ id: String) -> Bool {
+        let l = id.lowercased()
+        return browserIDs.contains { l == $0 || l.hasPrefix($0 + ".") }
+    }
+
     /// 不在"应用程序"里、但也算装着的东西：输入法、系统设置面板。
     static let extraBundleDirs = ["/Library/Input Methods", "Library/Input Methods", "/Library/PreferencePanes",
                                   "Library/PreferencePanes", "/Applications/Utilities"]
@@ -188,6 +234,7 @@ public struct UninstalledLeftoversProvider: ItemProvider {
         var titles: [String: String] = [:]
         var allIDs: [String: [String]] = [:]  // 小写 key → 这个应用所有可能的 bundle ID（小写）
         var owners: [String: [String]] = [:]  // 小写 key → 原样的 bundle ID（清理前检查是不是在运行）
+        var homeDirs: [String: [String]] = [:]  // 小写 key → 家目录里的工具文件夹（~/.claude）
         func add(_ url: URL, key: String) {
             let l = key.lowercased()
             if keys[l] == nil { keys[l] = key; order.append(l) }
@@ -248,6 +295,7 @@ public struct UninstalledLeftoversProvider: ItemProvider {
                   !entry.commands.contains(where: { commandExists($0, env.home) }) else { continue }
             let key = entry.ids.first ?? "cli.\(entry.commands[0])"
             add(url, key: key)
+            homeDirs[key.lowercased(), default: []].append("~/" + entry.path)
             titles[key.lowercased()] = titles[key.lowercased()] ?? entry.name
             allIDs[key.lowercased()] = Array(Set((allIDs[key.lowercased()] ?? [key.lowercased()]) + entry.ids.map { $0.lowercased() }))
             owners[key.lowercased()] = Array(Set((owners[key.lowercased()] ?? []) + entry.ids))
@@ -281,19 +329,32 @@ public struct UninstalledLeftoversProvider: ItemProvider {
             let name = titles[l] ?? Self.displayNames[l] ?? key
             // 最近几天还有程序在写：可能还在用（装在外接盘上、自己编的、命令行版），列出来但不默认勾选
             let recent = Self.modified(found, since: recentCutoff)
+            // 浏览器资料（密码、书签、浏览记录）和家目录里的工具文件夹（设置、登录信息、历史记录）是用户自己的东西，
+            // 而且工具可能装在我们找不到的地方：都不替用户勾
+            let dotDirs = homeDirs[l] ?? []
+            let browser = ([l] + (allIDs[l] ?? [])).contains(where: Self.isBrowser) || Self.holdsBrowserProfile(found)
             guard bytes >= minimumBytes else {
-                if !recent { small.append((name, found)) }
+                // 合成的那一项是预勾的，不放这些；这么小也不值得单独列
+                if !recent && !browser && dotDirs.isEmpty { small.append((name, found)) }
                 continue
             }
             let ownerIDs = (owners[l] ?? [key]).filter { !$0.hasPrefix("cli.") }.sorted()
+            let dirs = dotDirs.joined(separator: tr("、"))
+            let consequence = if browser {
+                tr("没找到 \(name)，但这里有它保存的密码、书签和浏览记录，所以不替你勾。确定不要了再勾上")
+            } else if !dotDirs.isEmpty {
+                tr("没找到 \(name)，但它可能装在 Mac瘦身找不到的地方。\(dirs) 里有它的设置、登录信息和历史记录，可能还有你自己写的配置，所以不替你勾")
+            } else if recent {
+                tr("没找到 \(name)，但最近几天还有程序在改这些文件，可能还在用（比如装在外接磁盘上）。确定不用了再勾上")
+            } else {
+                tr("\(name) 已经卸载了，这是它留下的数据（包括聊天记录和设置）。先移到废纸篓，清空前都能找回")
+            }
             items.append(CleanItem(
                 ruleID: "leftover.\(key)", title: tr("\(name)（已卸载）留下的数据"), category: .apps,
-                safety: recent ? .review : .safe, action: .trash, paths: found, ownerBundleIDs: ownerIDs,
-                consequence: recent
-                    ? tr("没找到 \(name)，但最近几天还有程序在改这些文件，可能还在用（比如装在外接磁盘上）。确定不用了再勾上")
-                    : tr("\(name) 已经卸载了，这是它留下的数据（包括聊天记录和设置）。先移到废纸篓，清空前都能找回")))
+                safety: recent || browser || !dotDirs.isEmpty ? .review : .safe, action: .trash, paths: found,
+                ownerBundleIDs: ownerIDs, consequence: consequence))
         }
-        // 几 KB 的残留（卸载了的浏览器留下的空文件夹、设置文件）合成一项
+        // 几 KB 的残留（卸载了的应用留下的空文件夹、设置文件）合成一项
         if !small.isEmpty {
             items.append(CleanItem(
                 ruleID: "leftover.small", title: tr("其他已卸载应用的残留"), category: .apps, safety: .safe, action: .trash,
@@ -318,6 +379,22 @@ public struct UninstalledLeftoversProvider: ItemProvider {
                 if seen > 5_000 { break }
                 if e.level > 3 { e.skipDescendants(); continue }
                 if let d = try? child.resourceValues(forKeys: Set(keys)).contentModificationDate, d > since { return true }
+            }
+        }
+        return false
+    }
+
+    /// 这些文件夹里（看四层、最多几千项）有没有浏览器资料。
+    static func holdsBrowserProfile(_ urls: [URL]) -> Bool {
+        for url in urls {
+            guard let e = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil, options: [],
+                                                         errorHandler: { _, _ in true }) else { continue }
+            var seen = 0
+            for case let child as URL in e {
+                seen += 1
+                if seen > 5_000 { break }
+                if browserProfileFiles.contains(child.lastPathComponent) { return true }
+                if e.level >= 4 { e.skipDescendants() }
             }
         }
         return false

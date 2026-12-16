@@ -75,7 +75,7 @@ brew install --cask duoan/tap/macslim
 
 - **"需先退出 X"**：正在运行的应用会占着它的缓存，所以跳过。点旁边的"**退出**"，或者自己退出那个应用，再重新扫描。
 - **由工具自己清理的项**（Homebrew、conda、Docker）会运行工具自己的清理命令，删了不能恢复，界面上会写明。其中只有纯缓存（conda 下载的安装包、Docker 构建缓存）默认勾选。
-- **已卸载应用的残留**按 bundle ID 和已知的文件夹名找，包括家目录里的隐藏文件夹（`~/.codex`、`~/.cursor`、`~/.config/zed`……）。只要还能找到这个应用、同名的应用或者它的命令行工具，就不列出来。最近 3 天内有变化的不默认勾选，以防应用装在外接磁盘上。
+- **已卸载应用的残留**按 bundle ID 和已知的文件夹名找，包括家目录里的隐藏文件夹（`~/.codex`、`~/.cursor`、`~/.config/zed`……）。只要还能找到这个应用、同名的应用或者它的命令行工具（用 pyenv、mise、asdf、fnm 或 `pip install --user` 装的也算），就不列出来。最近 3 天内有变化的不默认勾选，以防应用装在外接磁盘上。浏览器的资料（保存的密码、书签、浏览记录）和家目录里工具的隐藏文件夹（设置、登录信息、历史记录）只列出来，永远不默认勾选。
 - **项目**：`node_modules`、`.venv`、`target`、`.build`、`build`、`__pycache__` 等按项目合成一项。30 天没动过的项目默认勾选；正在做的项目列出来不勾。git 管着的文件夹、放在 iCloud 里的项目、里面有你自己文件的虚拟环境，永远不会列出来。
 - **苹果自带应用**：播客下载的节目、信息的预览缩略图、iTunes 的旧资料库备份、iPhone/iPad 系统更新包，默认勾选。信息聊天里的图片视频和文件、Apple Music 离线下载的歌、iPhone/iPad 本地备份、邮件存下的附件副本，列出来但不勾，每一项都写着删了会丢什么。邮件本身和信息的聊天记录永远不碰。
 
@@ -104,7 +104,7 @@ brew install --cask duoan/tap/macslim
 这两个页面是一键瘦身结果中某一类的筛选。**开发者垃圾**包括：
 
 - Xcode 的 DerivedData、Archives、旧设备的调试符号、模拟器缓存；
-- JetBrains IDE 的旧版本（你用 2026.3，2025.2 就是旧的），以及很久没打开的 IDE 的当前版本缓存；
+- JetBrains IDE 的旧版本（你用 2026.3，2025.2 就是旧的），以及很久没打开的 IDE 的当前版本缓存。Local History（IDE 记下的代码修改记录）永远留着，Android Studio 的也一样；
 - 包管理器缓存：npm、pnpm、yarn、bun、deno、pip、uv、poetry、conda、Cargo、Go、Gradle、Maven、CocoaPods、Composer、Bundler、NuGet 等；
 - 命令行工具的旧版本（Claude Code、Cursor Agent），以及工具自己更新时在旁边留下的旧文件；
 - 项目的依赖和编译产物（见[一键瘦身](#一键瘦身)）；
@@ -124,6 +124,8 @@ brew install --cask duoan/tap/macslim
 
 - **应用本身**：一定会删；
 - **残留文件**（`~/Library` 里的）：和应用 bundle ID 对得上的默认勾选；只是名字像的标着"**按名字猜的**"，不勾。
+
+同一个应用还装着另一份（bundle ID 一样，比如 `Slack 2.app`）时，`~/Library` 里两份共用的文件不列出来，页面上会说明原因。
 
 点"**卸载**"，应用和勾选的文件移到废纸篓，可以在清理记录里恢复。应用开着的话先退出。
 

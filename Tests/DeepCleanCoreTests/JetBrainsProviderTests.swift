@@ -66,6 +66,49 @@ import Testing
     }
 }
 
+/// QA #2：Local History（代码的修改记录，没有别的备份）和 workspace 在缓存目录里，但哪一项都不能带上它们。
+@Suite struct JetBrainsLocalHistoryTests {
+    let caches = "Library/Caches/JetBrains"
+
+    /// 和 Scanner.live 一样：JetBrains 先认领，按文件夹兜底的缓存规则在后。
+    private func scan(_ h: TempHome, apps: [InstalledApp] = []) async -> ScanResult {
+        await Scanner(providers: [JetBrainsProvider(isRegistered: { _ in true }), LibraryCachesProvider()])
+            .scan(env: testEnvironment(h, apps: apps), basePolicy: testPolicy(h))
+    }
+
+    /// QA #2：清过一次后当前版本的缓存目录只剩 Local History 和 workspace，不能被"系统和其他程序的缓存"整个拿走。
+    @Test func localHistoryOfCurrentVersionIsNeverSweptIntoOtherCaches() async throws {
+        let h = try TempHome()
+        try h.file("Applications/PyCharm.app/Contents/Resources/product-info.json")
+        try Data(#"{"dataDirectoryName":"PyCharm2026.3"}"#.utf8)
+            .write(to: h.url("Applications/PyCharm.app/Contents/Resources/product-info.json"))
+        let pycharm = InstalledApp(url: h.url("Applications/PyCharm.app"), bundleID: "com.jetbrains.pycharm", name: "PyCharm")
+        let history = try h.file("\(caches)/PyCharm2026.3/LocalHistory/changes.storageData", bytes: 50_000)
+        let workspace = try h.file("\(caches)/PyCharm2026.3/workspace/2abc.xml")
+        try h.file("Library/Application Support/JetBrains/PyCharm2026.3/options/ide.general.xml")
+        let result = await scan(h, apps: [pycharm])
+        for kept in [history, workspace] {
+            let offenders = result.items.filter { $0.paths.contains { kept.path.hasPrefix($0.path + "/") } }
+            #expect(offenders.isEmpty, "\(kept.lastPathComponent) would be trashed by: \(offenders.map(\.ruleID))")
+        }
+    }
+
+    /// 旧版本、已卸载的 IDE 也一样：缓存、日志、设置照清，Local History 和 workspace 留着。
+    @Test func localHistoryOfOldVersionsIsKept() async throws {
+        let h = try TempHome()
+        let history = try h.file("\(caches)/PyCharm2025.2/LocalHistory/changes.storageData", bytes: 50_000)
+        try h.file("\(caches)/PyCharm2025.2/workspace/2abc.xml")
+        try h.file("\(caches)/PyCharm2025.2/caches/x", bytes: 50_000)
+        try h.file("\(caches)/PyCharm2026.3/caches/x")
+        try h.file("Library/Logs/JetBrains/PyCharm2025.2/idea.log")
+        let result = await scan(h)
+        let old = try #require(result.items.first { $0.ruleID == "jetbrains.old.PyCharm2025.2" })
+        #expect(old.paths.map { String($0.path.dropFirst(h.url("Library").path.count + 1)) }.sorted()
+                == ["Caches/JetBrains/PyCharm2025.2/caches", "Logs/JetBrains/PyCharm2025.2"])
+        #expect(!result.items.contains { $0.paths.contains { history.path.hasPrefix($0.path + "/") } })
+    }
+}
+
 /// 审查 I5：当前版本看装着的 IDE，不看文件夹名字。
 @Suite struct JetBrainsInstalledVersionTests {
     let caches = "Library/Caches/JetBrains"
