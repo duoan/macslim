@@ -29,6 +29,15 @@ import Testing
         #expect(result.items.isEmpty)
     }
 
+    @Test func pathsContainingProtectedDataDropped() async throws {
+        let h = try TempHome()
+        let lark = try h.file("Library/Application Support/LarkShell/sdk_storage/chat.db", bytes: 10_000)
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let p = FakeProvider(id: "p", output: ProviderOutput(items: [item("p", [lark])], softPaths: []))
+        let result = await Scanner(providers: [p]).scan(env: testEnvironment(h), basePolicy: testPolicy(h))
+        #expect(result.items.isEmpty)
+    }
+
     @Test func providerSoftPathsRespected() async throws {
         let h = try TempHome()
         let x = try h.file("Library/Application Support/JetBrains/PyCharm2026.3/options/ide.xml", bytes: 10_000)

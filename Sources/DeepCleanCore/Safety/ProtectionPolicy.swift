@@ -85,6 +85,38 @@ public struct ProtectionPolicy: Sendable {
         return .none
     }
 
+    /// 删掉 url 等于删掉它里面的一切：返回它自己的保护级别，和它里面任何受保护路径的级别中最高的那个。
+    public func protection(within url: URL) -> Protection {
+        let target = Self.components(url)
+        let own = protection(of: url)
+        guard own != .hard else { return .hard }
+        if (hardSubtrees + hardExact).contains(where: { Self.holds($0, target, url) }) { return .hard }
+        if own == .soft || softSubtrees.contains(where: { Self.holds($0, target, url) }) { return .soft }
+        return .none
+    }
+
+    /// url 里面受保护内容所在的下一级名字（比如对 Google 文件夹返回 ["Chrome"]），用来在确认框里说清楚。
+    public func protectedChildren(within url: URL) -> [String] {
+        let target = Self.components(url)
+        var names: [String] = []
+        for entry in hardSubtrees + hardExact + softSubtrees where Self.holds(entry, target, url) {
+            let next = entry[target.count]
+            if !PathPattern.isWildcard(next), !names.contains(where: { $0.caseInsensitiveCompare(next) == .orderedSame }) {
+                names.append(next)
+            }
+        }
+        return names
+    }
+
+    /// target 里面真的有符合保护名单 entry 的东西：entry 比 target 长、前面几段对得上，
+    /// 而且剩下的部分在 target 下面展开后确实存在（`Chrome/*/Cookies` 的 `*` 不会让任何 Chrome 子文件夹都算受保护）。
+    private static func holds(_ entry: [String], _ target: [String], _ url: URL) -> Bool {
+        guard entry.count > target.count,
+              matches(prefix: Array(entry.prefix(target.count)), target, exact: true) else { return false }
+        let rest = entry[target.count...].joined(separator: "/")
+        return !PathPattern.expand(rest, home: url.standardizedFileURL).isEmpty
+    }
+
     /// 在家目录或某个应用程序目录的里面（不能是这些根目录本身）。
     public func isWithinAllowedRoots(_ url: URL) -> Bool {
         let target = Self.components(url)
@@ -95,7 +127,7 @@ public struct ProtectionPolicy: Sendable {
 
     public func permits(_ url: URL, origin: DeleteOrigin) -> Bool {
         guard isWithinAllowedRoots(url) else { return false }
-        switch protection(of: url) {
+        switch protection(within: url) {
         case .hard: return false
         case .soft: return origin != .rule
         case .none: return true

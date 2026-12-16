@@ -70,3 +70,28 @@ import Testing
         #expect(String(decoding: out.stderr, as: UTF8.self) == "oops\n")
     }
 }
+
+/// 审查 I6：造测试家目录的脚本不能把随便一个文件夹整个删掉。
+@Suite struct FixtureScriptTests {
+    private let script = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().appending(path: "scripts/make-fixture-home.sh").path
+
+    private func run(_ dir: URL) async throws -> Int32 {
+        try await ProcessCommandRunner().run(ShellCommand(executable: "/bin/bash", arguments: [script, dir.path])).status
+    }
+
+    @Test func refusesFolderItDidNotMake() async throws {
+        let h = try TempHome()
+        let precious = try h.file("Desktop/precious.txt", bytes: 100)
+        #expect(try await run(h.url("Desktop")) != 0)
+        #expect(FileSystem.lexists(precious))
+    }
+
+    @Test func rebuildsItsOwnFixture() async throws {
+        let h = try TempHome()
+        let dir = h.url("fixture")
+        #expect(try await run(dir) == 0)
+        #expect(try await run(dir) == 0)
+        #expect(FileSystem.lexists(dir.appending(path: "Library")))
+    }
+}

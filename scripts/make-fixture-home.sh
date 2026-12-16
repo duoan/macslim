@@ -2,10 +2,17 @@
 # 造一个小号的假家目录，用来在应用里安全地测试清理流程：
 #   DEEPCLEAN_HOME=<目录> "/Applications/Deep Clean.app/Contents/MacOS/DeepClean"
 set -euo pipefail
-ROOT="${1:?用法：make-fixture-home.sh <目录>}"
+ROOT="${1:?用法：make-fixture-home.sh <新目录>（目录必须不存在，或者是这个脚本以前造的）}"
+MARKER=".deepclean-fixture"
+# 只重建自己造过的目录：目录已经存在、又没有标记文件，就拒绝（防止把桌面之类的真实文件夹整个删掉）。
+if [ -e "$ROOT" ] && [ ! -e "$ROOT/$MARKER" ]; then
+    echo "拒绝：$ROOT 已经存在，而且不是这个脚本造的测试目录。请换一个不存在的路径。" >&2
+    exit 1
+fi
 rm -rf "$ROOT"
 mkdir -p "$ROOT"
 cd "$ROOT"
+touch "$MARKER"
 
 blob() { mkdir -p "$(dirname "$1")"; head -c "${2:-40000}" /dev/urandom > "$1"; }
 

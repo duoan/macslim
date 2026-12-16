@@ -89,7 +89,8 @@ public struct Scanner: Sendable {
         for output in outputs.compactMap({ $0 }) {
             for var item in output.items {
                 item.paths = item.paths.filter { url in
-                    guard policy.protection(of: url) == .none else { return false }
+                    // 自己受保护，或者里面装着受保护的东西（比如整个飞书文件夹里有聊天记录），都不让规则碰。
+                    guard policy.protection(within: url) == .none else { return false }
                     let parts = ProtectionPolicy.components(url)
                     guard !claimed.contains(where: { Self.overlaps($0, parts) }) else { return false }
                     claimed.append(parts)

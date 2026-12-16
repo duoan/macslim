@@ -8,6 +8,8 @@ struct ManualDeleteTarget: Hashable {
     var bytes: Int64
     var protection: Protection
     var isUbiquitous: Bool
+    /// 这个文件夹里装着的受保护内容（下一级名字），比如 ["Chrome"]。
+    var protectedInside: [String] = []
 }
 
 /// 确认框的种类，按优先级：受保护 > iCloud > 个人文件 > 其他。
@@ -71,7 +73,11 @@ struct ManualDeleteConfirm: ViewModifier {
                 + urls.prefix(8).map(\.lastPathComponent).joined(separator: "\n")
         case .iCloud:
             return "其中有 iCloud 文件，移到废纸篓会从你所有设备的 iCloud 中删除。只想腾出这台 Mac 的空间，请用\"移除下载\"。\n\n\(names)\n\n共 \(total)"
-        case .personal, .plain:
+        case .personal:
+            let inside = Array(Set(targets.flatMap(\.protectedInside))).sorted()
+            let note = inside.isEmpty ? "" : "里面有个人数据或应用数据（\(inside.prefix(5).joined(separator: "、"))），对应的应用最好先退出。\n\n"
+            return "\(note)\(names)\n\n共 \(total)，之后可以在\"清理记录\"里恢复。"
+        case .plain:
             return "\(names)\n\n共 \(total)，之后可以在\"清理记录\"里恢复。"
         }
     }

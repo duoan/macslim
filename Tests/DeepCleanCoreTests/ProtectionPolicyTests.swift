@@ -88,3 +88,47 @@ import Testing
         #expect(!policy.permits(h.url("Library/Caches/../../Library"), origin: .manual))
     }
 }
+
+/// 审查 I2：一个文件夹里有受保护的东西，删这个文件夹就等于删了它们。
+@Suite struct ContainedProtectionTests {
+    let h: TempHome
+    let policy: ProtectionPolicy
+    init() throws {
+        h = try TempHome()
+        policy = testPolicy(h)
+        try h.file("Library/Application Support/Google/Chrome/Default/Cookies", bytes: 100)
+        try h.file("Library/Application Support/Google/Chrome/Default/Service Worker/x", bytes: 100)
+        try h.file("Library/Application Support/Google/Chrome/OptGuideOnDeviceModel/weights.bin", bytes: 100)
+        try h.file("Library/Application Support/LarkShell/sdk_storage/chat.db", bytes: 100)
+        try h.file("Projects/app/main.swift", bytes: 100)
+        try h.file("Library/Caches/foo/x", bytes: 100)
+    }
+
+    @Test func wildcardEntriesOnlyCountWhenTheyExist() {
+        #expect(policy.protection(within: h.url("Library/Application Support/Google/Chrome/OptGuideOnDeviceModel")) == .none)
+    }
+
+    @Test func parentsOfProtectedDataAreProtected() {
+        #expect(policy.protection(within: h.url("Library/Application Support/Google")) == .soft)
+        #expect(policy.protection(within: h.url("Library/Application Support/Google/Chrome/Default")) == .soft)
+        #expect(policy.protection(within: h.url("Library/Application Support/LarkShell")) == .soft)
+        #expect(policy.protection(within: h.url("Projects")) == .soft)
+    }
+
+    @Test func foldersWithoutProtectedDataStayUnprotected() {
+        #expect(policy.protection(within: h.url("Library/Caches/foo")) == .none)
+        #expect(policy.protection(within: h.url("Library/Application Support/Google/Chrome/Default/Service Worker")) == .none)
+        #expect(policy.protection(within: h.url("Library/Application Support/Google/Chrome/Default/Cookies")) == .soft)
+    }
+
+    @Test func permitsLooksInside() {
+        let lark = h.url("Library/Application Support/LarkShell")
+        #expect(!policy.permits(lark, origin: .rule))
+        #expect(policy.permits(lark, origin: .manual))
+    }
+
+    @Test func namesWhatIsInside() {
+        #expect(policy.protectedChildren(within: h.url("Library/Application Support/Google")) == ["Chrome"])
+        #expect(policy.protectedChildren(within: h.url("Library/Caches")) == [])
+    }
+}

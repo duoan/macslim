@@ -151,7 +151,7 @@ struct SpaceLensView: View {
         if SystemUbiquity().isUbiquitous(node.url) {
             Button("移除下载") {
                 let file = LargeFile(url: node.url, bytes: node.bytes, lastUsed: Date(), isPackage: node.isPackage,
-                                     isUbiquitous: true, protection: model.env.policy.protection(of: node.url))
+                                     isUbiquitous: true, protection: model.env.policy.protection(within: node.url))
                 run { await Evictor(ubiquity: SystemUbiquity(), history: model.env.history).evict([file]) }
             }
         }
@@ -178,8 +178,9 @@ struct SpaceLensView: View {
     // MARK: - 动作
 
     private func target(_ node: SpaceNode) -> ManualDeleteTarget {
-        ManualDeleteTarget(url: node.url, bytes: node.bytes, protection: model.env.policy.protection(of: node.url),
-                           isUbiquitous: SystemUbiquity().isUbiquitous(node.url))
+        ManualDeleteTarget(url: node.url, bytes: node.bytes, protection: model.env.policy.protection(within: node.url),
+                           isUbiquitous: SystemUbiquity().isUbiquitous(node.url),
+                           protectedInside: model.env.policy.protectedChildren(within: node.url))
     }
 
     private func run(_ action: @escaping @MainActor () async -> CleanReport) {
