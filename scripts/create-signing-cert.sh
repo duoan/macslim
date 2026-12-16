@@ -1,12 +1,12 @@
 #!/bin/bash
-# 在登录钥匙串里创建一个自签名的代码签名证书 "Deep Clean Local Signing"，只给这台 Mac 自己用。
+# 在登录钥匙串里创建一个自签名的代码签名证书 "MacSlim Local Signing"，只给这台 Mac 自己用。
 # 有了它，每次重新编译后签名身份不变，"完全磁盘访问权限"和"App 管理"不用重新授权。
 # 证书已经存在时什么都不做。
 set -euo pipefail
 
-NAME="Deep Clean Local Signing"
+NAME="MacSlim Local Signing"
 KEYCHAIN="$HOME/Library/Keychains/login.keychain-db"
-OUT_DIR="$HOME/Library/Application Support/Deep Clean"
+OUT_DIR="$HOME/Library/Application Support/MacSlim"
 # 明确用系统自带的 LibreSSL：Homebrew 的 OpenSSL 3 导出的 p12 用的算法，security import 读不了。
 OPENSSL=/usr/bin/openssl
 

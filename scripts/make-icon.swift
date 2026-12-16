@@ -1,4 +1,4 @@
-// 画 Deep Clean 的应用图标，输出 AppIcon.icns。
+// 画 MacSlim 的应用图标，输出 AppIcon.icns。
 // 用法：swift scripts/make-icon.swift scripts/AppIcon.icns [预览.png]
 // 全部用代码画（不用 SF Symbols：它的许可不允许用在应用图标里）。
 // 画满整个 1024×1024 正方形，由 macOS 26 自己套上圆角外形和玻璃边；

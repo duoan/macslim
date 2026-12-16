@@ -14,7 +14,7 @@ public struct PurgeResult: Sendable, Equatable {
     public var failures: [String]
 }
 
-/// 废纸篓：恢复、清空 Deep Clean 的项目、清空整个废纸篓、统计大小。
+/// 废纸篓：恢复、清空 MacSlim 的项目、清空整个废纸篓、统计大小。
 public struct TrashManager: Sendable {
     private let history: HistoryStore
     public let trashDirectory: URL
@@ -39,7 +39,7 @@ public struct TrashManager: Sendable {
         }.reversed()
     }
 
-    /// 废纸篓里这个位置上的，确实还是 Deep Clean 当初放进去的那一个：
+    /// 废纸篓里这个位置上的，确实还是 MacSlim 当初放进去的那一个：
     /// 直接在废纸篓目录下，而且文件身份和记录的一致。用户在 Finder 里清空废纸篓后自己又扔进同名文件，
     /// 或者记录指向废纸篓以外的地方，都不算。没记身份的旧记录也不算。
     private func isOurs(_ r: HistoryRecord) -> Bool {
@@ -87,7 +87,7 @@ public struct TrashManager: Sendable {
         return outcomes
     }
 
-    /// 只永久删除 Deep Clean 放进废纸篓的项目。
+    /// 只永久删除 MacSlim 放进废纸篓的项目。
     public func purgeDeepCleanItems(sessionID: UUID) async throws -> PurgeResult {
         let items = try await deepCleanItemsInTrash()
         return await remove(items.map { URL(filePath: $0.trashPath!) }, deepClean: items, sessionID: sessionID)
@@ -99,7 +99,7 @@ public struct TrashManager: Sendable {
         return DiskUsage.allocatedSize(of: trashDirectory).bytes
     }
 
-    /// 永久删除废纸篓里的全部内容（包括不是 Deep Clean 放进去的）。
+    /// 永久删除废纸篓里的全部内容（包括不是 MacSlim 放进去的）。
     public func emptyEntireTrash(sessionID: UUID) async throws -> PurgeResult {
         let names = try FileManager.default.contentsOfDirectory(atPath: trashDirectory.path)
         let urls = names.map { trashDirectory.appending(path: $0, directoryHint: .inferFromPath) }

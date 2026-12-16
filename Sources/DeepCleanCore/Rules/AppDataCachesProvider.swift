@@ -19,7 +19,7 @@ public struct AppDataCachesProvider: ItemProvider {
     /// VS Code 一家（Cursor、Antigravity 等）在应用文件夹第一层放的缓存。
     static let topLevelNames: Set<String> = ["CachedData", "CachedExtensionVSIXs"]
     /// 不看的文件夹：Chrome 有自己的规则，JetBrains 有自己的规则，我们自己的不动。
-    static let skippedApps: Set<String> = ["Google", "JetBrains", "Deep Clean"]
+    static let skippedApps: Set<String> = ["Google", "JetBrains", "Deep Clean", "MacSlim"]
     /// 不往里走的文件夹：里面都是代码包，不会有缓存，走进去很慢。
     static let prunedNames: Set<String> = ["node_modules", ".git", "site-packages", "IndexedDB", "Local Storage",
                                           "vm_bundles", "envs", ".prepared_packages"]

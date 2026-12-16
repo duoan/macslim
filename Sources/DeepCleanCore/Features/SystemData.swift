@@ -4,7 +4,7 @@ import Foundation
 /// 每一部分说清楚是什么、能不能清。
 public struct SystemDataPart: Identifiable, Hashable, Sendable {
     public enum Verdict: Sendable {
-        /// 可以在 Deep Clean 里清（按钮在页面上）。
+        /// 可以在 MacSlim 里清（按钮在页面上）。
         case removable
         /// 是有用的数据，不建议整个删。
         case keep
@@ -226,7 +226,7 @@ public struct SystemDataHistory: Sendable {
     }
 
     public static func defaultURL(home: URL) -> URL {
-        home.appending(path: "Library/Application Support/Deep Clean/system-data.json", directoryHint: .notDirectory)
+        AppEnvironment.supportDirectory(home: home).appending(path: "system-data.json", directoryHint: .notDirectory)
     }
 
     /// 最近一次记下的各部分大小（打开页面时先显示它）。

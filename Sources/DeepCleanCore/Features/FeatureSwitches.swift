@@ -160,9 +160,9 @@ public enum SimulatorRuntimes {
 }
 
 /// 一键清理应用内缓存：先退出用到这些缓存的应用，清完再把它们打开。
-/// Claude 和 Deep Clean 自己绝不退出：它们的缓存这次跳过。
+/// Claude 和 MacSlim 自己绝不退出：它们的缓存这次跳过。
 public struct AppCacheCleanup: Sendable {
-    public static let neverQuit: Set<String> = ["com.anthropic.claudefordesktop", "local.deepclean.app", "local.deepclean.test"]
+    public static let neverQuit: Set<String> = ["com.anthropic.claudefordesktop", "io.github.duoan.MacSlim", "local.deepclean.app", "local.deepclean.test"]
 
     public struct Result: Sendable {
         public var freed: Int64

@@ -1,6 +1,6 @@
 #!/bin/bash
 # 造一个小号的假家目录，用来在应用里安全地测试清理流程：
-#   DEEPCLEAN_HOME=<目录> "/Applications/Deep Clean.app/Contents/MacOS/DeepClean"
+#   DEEPCLEAN_HOME=<目录> "/Applications/MacSlim.app/Contents/MacOS/MacSlim"
 set -euo pipefail
 ROOT="${1:?用法：make-fixture-home.sh <新目录>（目录必须不存在，或者是这个脚本以前造的）}"
 MARKER=".deepclean-fixture"

@@ -3,6 +3,26 @@ import Testing
 @testable import DeepCleanCore
 
 @Suite struct AppEnvironmentTests {
+    /// 改名成 MacSlim 以后：旧的"Deep Clean"数据文件夹（清理记录、备份）原样搬过来，恢复功能还能用。
+    @Test func oldDataFolderMovesToNewName() throws {
+        let h = try TempHome()
+        try h.file("Library/Application Support/Deep Clean/history.jsonl", bytes: 10)
+        AppEnvironment.migrateSupportDirectory(home: h.root)
+        #expect(FileManager.default.fileExists(atPath: h.url("Library/Application Support/MacSlim/history.jsonl").path))
+        #expect(!FileManager.default.fileExists(atPath: h.url("Library/Application Support/Deep Clean").path))
+        #expect(AppEnvironment.make(processEnvironment: ["DEEPCLEAN_HOME": h.root.path]).supportDirectory.lastPathComponent == "MacSlim")
+    }
+
+    /// 新文件夹已经有了：旧的不动，绝不覆盖。
+    @Test func existingNewDataFolderIsNeverOverwritten() throws {
+        let h = try TempHome()
+        try h.file("Library/Application Support/Deep Clean/history.jsonl", bytes: 10)
+        try h.file("Library/Application Support/MacSlim/history.jsonl", bytes: 20)
+        AppEnvironment.migrateSupportDirectory(home: h.root)
+        #expect(FileManager.default.fileExists(atPath: h.url("Library/Application Support/Deep Clean/history.jsonl").path))
+        #expect((try? Data(contentsOf: h.url("Library/Application Support/MacSlim/history.jsonl")))?.count == 20)
+    }
+
     @Test func fixtureHomeUsesDirectoryTrasherAndNoCommands() async throws {
         let h = try TempHome()
         let env = AppEnvironment.make(processEnvironment: ["DEEPCLEAN_HOME": h.root.path])

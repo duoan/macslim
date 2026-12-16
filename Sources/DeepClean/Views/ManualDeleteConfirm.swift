@@ -69,7 +69,7 @@ struct ManualDeleteConfirm: ViewModifier {
             + (targets.count > 8 ? tr("\n……等 \(targets.count) 项") : "")
         switch ManualDeleteKind(targets) {
         case .forbidden(let urls):
-            return tr("照片图库、钥匙串、邮件这类资料库和系统文件夹，Deep Clean 不会删除：\n")
+            return tr("照片图库、钥匙串、邮件这类资料库和系统文件夹，Mac瘦身不会删除：\n")
                 + urls.prefix(8).map(\.lastPathComponent).joined(separator: "\n")
         case .iCloud:
             return tr("其中有 iCloud 文件，移到废纸篓会从你所有设备的 iCloud 中删除。只想腾出这台 Mac 的空间，请用\"移除下载\"。\n\n\(names)\n\n共 \(total)")

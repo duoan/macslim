@@ -101,7 +101,7 @@ public struct LeftoverFinder: Sendable {
 public enum UninstallFailureHint: Equatable, Sendable {
     /// 属于 root（通常是 App Store 装的），要在 Finder 或启动台里删。
     case ownedByRoot
-    /// 需要在"系统设置 › 隐私与安全性 › App 管理"里允许 Deep Clean。
+    /// 需要在"系统设置 › 隐私与安全性 › App 管理"里允许 MacSlim。
     case needsAppManagement
     case other(String)
 

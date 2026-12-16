@@ -179,7 +179,7 @@ import Testing
 
     @Test func defaultLocation() {
         let home = URL(filePath: "/Users/x")
-        #expect(HistoryStore.defaultURL(home: home).path == "/Users/x/Library/Application Support/Deep Clean/history.jsonl")
+        #expect(HistoryStore.defaultURL(home: home).path == "/Users/x/Library/Application Support/MacSlim/history.jsonl")
     }
 }
 

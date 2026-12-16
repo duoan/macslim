@@ -109,7 +109,7 @@ public struct UninstalledLeftoversProvider: ItemProvider {
         func inUse(_ id: String) -> Bool {
             let l = id.lowercased()
             // Apple 的（快捷指令还用着旧名字 is.workflow）、我们自己的、用户自己编的应用都不算
-            if l.contains("com.apple") || l.hasPrefix("is.workflow") || l.contains("deepclean") { return true }
+            if l.contains("com.apple") || l.hasPrefix("is.workflow") || l.contains("deepclean") || l.contains("macslim") { return true }
             if ownName.count >= 3, l.contains(ownName) { return true }
             // 同一家还有应用装着：扩展、辅助程序常换名字，宁可不动
             if let vendor = Self.components(l, 2), vendors.contains(vendor) { return true }

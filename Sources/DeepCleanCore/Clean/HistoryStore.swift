@@ -58,7 +58,7 @@ public actor HistoryStore {
     }
 
     public static func defaultURL(home: URL) -> URL {
-        home.appending(path: "Library/Application Support/Deep Clean/history.jsonl", directoryHint: .notDirectory)
+        AppEnvironment.supportDirectory(home: home).appending(path: "history.jsonl", directoryHint: .notDirectory)
     }
 
     public func append(_ records: [HistoryRecord]) throws {

@@ -5,7 +5,7 @@ import SwiftUI
 struct TrashView: View {
     @Environment(AppModel.self) private var model
     @State private var deepCleanBytes: Int64 = 0
-    /// Deep Clean 放进废纸篓、现在还在的项目名称（去重），清空前列给用户看。
+    /// MacSlim 放进废纸篓、现在还在的项目名称（去重），清空前列给用户看。
     @State private var deepCleanTitles: [String] = []
     @State private var entireBytes: Int64?
     @State private var busy = false
@@ -18,14 +18,14 @@ struct TrashView: View {
         VStack(alignment: .leading, spacing: 20) {
             GroupBox {
                 VStack(alignment: .leading, spacing: 10) {
-                    row(tr("Deep Clean 放进去的"), formatBytes(deepCleanBytes))
+                    row(tr("Mac瘦身放进去的"), formatBytes(deepCleanBytes))
                     Divider()
                     row(tr("整个废纸篓"), entireBytes.map(formatBytes) ?? tr("需要完全磁盘访问权限才能查看"))
                 }
                 .padding(8)
             }
             HStack(spacing: 12) {
-                Button("清空 Deep Clean 的项目") { confirmPurge = true }
+                Button("清空 Mac瘦身的项目") { confirmPurge = true }
                     .buttonStyle(.borderedProminent)
                     .disabled(busy || deepCleanBytes == 0)
                 Button("清空整个废纸篓") { confirmEmptyAll = true }
@@ -51,7 +51,7 @@ struct TrashView: View {
         .padding(28)
         .frame(maxWidth: 720, alignment: .leading)
         .task { await load() }
-        .alert("清空 Deep Clean 的项目？", isPresented: $confirmPurge) {
+        .alert("清空 Mac瘦身的项目？", isPresented: $confirmPurge) {
             Button("永久删除", role: .destructive) { Task { await purge(all: false) } }
             Button("取消", role: .cancel) {}
         } message: {
@@ -61,7 +61,7 @@ struct TrashView: View {
             Button("永久删除", role: .destructive) { Task { await purge(all: true) } }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("将永久删除废纸篓里的全部 \(formatBytes(entireBytes ?? 0))（包括不是 Deep Clean 放进去的文件），无法恢复。")
+            Text("将永久删除废纸篓里的全部 \(formatBytes(entireBytes ?? 0))（包括不是 Mac瘦身放进去的文件），无法恢复。")
         }
     }
 

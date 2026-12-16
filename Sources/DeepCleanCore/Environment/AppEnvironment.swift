@@ -18,15 +18,31 @@ public struct AppEnvironment: Sendable {
     /// 一键关功能时退出、重开应用。测试家目录里是假的：绝不退出真实的应用。
     public var appQuitter: any AppQuitting = NoAppQuitter()
 
-    /// Deep Clean 自己的数据目录（清理记录、备份、系统数据快照）。
-    public var supportDirectory: URL {
-        home.appending(path: "Library/Application Support/Deep Clean", directoryHint: .isDirectory)
+    /// MacSlim 自己的数据目录（清理记录、备份、系统数据快照）。
+    public var supportDirectory: URL { Self.supportDirectory(home: home) }
+
+    public static let supportFolderName = "MacSlim"
+    /// 改名前的文件夹名。
+    static let legacySupportFolderName = "Deep Clean"
+
+    public static func supportDirectory(home: URL) -> URL {
+        home.appending(path: "Library/Application Support/\(supportFolderName)", directoryHint: .isDirectory)
+    }
+
+    /// 改名前的数据（清理记录、备份）搬到新文件夹；新文件夹已经有了就什么都不做。
+    public static func migrateSupportDirectory(home: URL) {
+        let fm = FileManager.default
+        let old = home.appending(path: "Library/Application Support/\(legacySupportFolderName)", directoryHint: .isDirectory)
+        let new = supportDirectory(home: home)
+        guard FileSystem.isRealDirectory(old), !FileSystem.lexists(new) else { return }
+        try? fm.moveItem(at: old, to: new)
     }
 
     public static func make(processEnvironment: [String: String] = ProcessInfo.processInfo.environment) -> AppEnvironment {
         let runner = ProcessCommandRunner()
         if let fixture = processEnvironment["DEEPCLEAN_HOME"], !fixture.isEmpty {
             let home = URL(filePath: fixture, directoryHint: .isDirectory).resolvingSymlinksInPath()
+            migrateSupportDirectory(home: home)
             let appDirs = [home.appending(path: "Applications", directoryHint: .isDirectory)]
             let trash = home.appending(path: ".Trash", directoryHint: .isDirectory)
             let scanEnv = ScanEnvironment(home: home, applicationsDirs: appDirs, installedApps: InstalledApps.scan(dirs: appDirs),
@@ -45,6 +61,7 @@ public struct AppEnvironment: Sendable {
                                   }())
         }
         let home = FileManager.default.homeDirectoryForCurrentUser
+        migrateSupportDirectory(home: home)
         let scanEnv = ScanEnvironment.live(home: home)
         var env = AppEnvironment(home: home, scanEnvironment: scanEnv,
                               policy: ProtectionPolicy(home: home, applicationsDirs: scanEnv.applicationsDirs),

@@ -2,7 +2,7 @@ import AppKit
 import DeepCleanCore
 import SwiftUI
 
-/// 设置（Deep Clean › 设置…，⌘,）。现在只有界面语言。
+/// 设置（MacSlim › 设置…，⌘,）。现在只有界面语言。
 struct SettingsView: View {
     @State private var language = AppLanguage.current()
     @State private var changed = false
@@ -20,7 +20,7 @@ struct SettingsView: View {
             }
             if changed {
                 HStack {
-                    Text("重新打开 Deep Clean 后生效").foregroundStyle(.secondary)
+                    Text("重新打开 Mac瘦身后生效").foregroundStyle(.secondary)
                     Spacer()
                     Button("现在重新打开") { Self.relaunch() }
                 }

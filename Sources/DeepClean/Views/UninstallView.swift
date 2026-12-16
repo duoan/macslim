@@ -191,7 +191,7 @@ struct UninstallView: View {
     private var hintText: String {
         switch hint {
         case .ownedByRoot: tr("这个应用属于系统管理员（通常是 App Store 安装的），请在 Finder 或启动台里删除")
-        case .needsAppManagement: tr("需要在\"系统设置 › 隐私与安全性 › App 管理\"里允许 Deep Clean")
+        case .needsAppManagement: tr("需要在\"系统设置 › 隐私与安全性 › App 管理\"里允许 Mac瘦身")
         case .other(let message): message
         case nil: ""
         }

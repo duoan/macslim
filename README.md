@@ -1,44 +1,32 @@
-# Deep Clean
+# MacSlim · Mac瘦身
 
-个人用的 macOS 磁盘清理应用，类似 CleanMyMac，只给这台 Mac 自己用（不分发、不公证、不进沙盒）。
+A free, open-source disk cleaner for macOS. It finds what quietly fills your disk — app caches, data left behind by apps you already deleted, `node_modules` and `.venv` in projects you stopped touching, old tool versions, Docker/Homebrew/conda leftovers, the mysterious "System Data" — and moves it to the Trash only when you say so.
 
-清理默认**移到废纸篓**，可以在应用的"清理记录"里按次恢复；只有"清空废纸篓"和少数系统命令（比如删除模拟器）是真正删除，界面上会标"无法恢复"并单独确认。
+免费开源的 Mac 磁盘清理工具：应用缓存、已卸载应用的残留、项目里的依赖和编译产物、开发工具的缓存和旧版本、"系统数据"，一次找出来，你点了才清。
 
-设计文档：`docs/superpowers/specs/2026-12-15-macos-deep-clean-design.md`
-实施计划：`docs/superpowers/plans/2026-12-15-deep-clean.md`
-
-## 需要什么
-
-- macOS 26、Apple 芯片（只编 arm64）
-- Xcode 27 或同版本的命令行工具（Swift 6.4）
-
-## 构建和安装
+## Install · 安装
 
 ```bash
-scripts/build-app.sh
+brew install --cask duoan/tap/macslim
 ```
 
-它会 release 编译、组装成 `build/Deep Clean.app`、签名，再装到 `/Applications/Deep Clean.app`。
+Or download `MacSlim-*.zip` from [Releases](https://github.com/duoan/macslim/releases), unzip, and move **MacSlim.app** to Applications. MacSlim isn't notarized by Apple, so the first time you open a downloaded copy macOS blocks it: open **System Settings › Privacy & Security**, scroll down, click **Open Anyway**. Homebrew installs skip this step.
 
-### 固定签名（只需要做一次）
+也可以在 [Releases](https://github.com/duoan/macslim/releases) 下载 zip，解压后把 **MacSlim.app** 拖进"应用程序"。第一次打开会被系统拦下：到"系统设置 › 隐私与安全性"最下面点**仍要打开**。用 Homebrew 装不需要这一步。
 
-没有证书时，`build-app.sh` 用 ad-hoc 签名，**每次重新编译后都要重新授予权限**。先创建一个本机用的自签名证书，之后签名身份就固定了：
+Requires macOS 26 or later, Apple silicon or Intel. · 需要 macOS 26 或更新。
 
-```bash
-scripts/create-signing-cert.sh
-```
+## Safe by design · 安全
 
-- 会在登录钥匙串里加一个叫 `Deep Clean Local Signing` 的代码签名证书，证书副本放在 `~/Library/Application Support/Deep Clean/signing-cert.pem`
-- 证书已经存在时什么都不做
-- 如果之后 `codesign` 因为证书不受信任而拒绝签名，执行下面这句（会要求输入密码），再重新跑 `build-app.sh`：
-
-```bash
-security add-trusted-cert -p codeSign -k ~/Library/Keychains/login.keychain-db ~/Library/Application\ Support/Deep\ Clean/signing-cert.pem
-```
+- **Everything goes to the Trash** and can be restored from the app's history, per cleanup. Only a few things are truly deleted (emptying the Trash, `docker system prune`, simulator removal); those are marked and confirmed separately.
+- **Recommended items are pre-selected; everything else you tick yourself.** Data of apps that are running is skipped.
+- **Hard-protected data is never touched**: Keychains, Mail, Photos libraries, Messages, browser cookies and history, and more.
+- 清理默认**移到废纸篓**，可以在"清理记录"里按次恢复；真正删除的只有少数几项，界面上单独标出、单独确认。
+- "建议清理"的默认勾选，其余的要你自己勾；正在运行的应用，它的数据跳过不动。
 
 ## 授权
 
-在"系统设置 › 隐私与安全性"里给 **Deep Clean** 打开：
+在"系统设置 › 隐私与安全性"里给 **MacSlim** 打开：
 
 - **完全磁盘访问权限**：不开也能用，但读不了 `~/Library/Containers` 等位置，也看不到整个废纸篓的大小
 - **App 管理**：卸载应用时要用
@@ -50,15 +38,25 @@ security add-trusted-cert -p codeSign -k ~/Library/Keychains/login.keychain-db ~
 | 页面 | 做什么 |
 |---|---|
 | 概览 | 磁盘用量；扫描后显示能清理多少 |
-| 智能扫描 | 按规则找缓存和垃圾。"安全"的默认勾选，"需判断"的要自己勾；关联应用在运行的会提示先退出 |
+| 智能扫描 | 按规则找缓存和垃圾。"建议清理"的默认勾选，"不建议清理"的要自己勾；关联应用在运行的会提示先退出 |
 | 开发者垃圾 / 应用缓存 | 智能扫描结果按类别筛选 |
 | 大文件与旧文件 | 500 MB 以上，或 100 MB 以上且半年没用的文件；从不自动勾选；iCloud 文件可以"移除下载" |
 | 空间透视 | 环形图逐层看空间去哪了；右键可在 Finder 中显示或删除 |
 | 应用卸载 | 删除应用和它在 `~/Library` 里的残留（按 bundle ID 匹配的预勾，按名字猜的不勾） |
-| 废纸篓 | "清空 Deep Clean 的项目"只删 Deep Clean 放进去的；"清空整个废纸篓"需要完全磁盘访问权限 |
+| 废纸篓 | "清空 MacSlim 的项目"只删 MacSlim 放进去的；"清空整个废纸篓"需要完全磁盘访问权限 |
 | 清理记录 | 每次清理的明细，按次恢复 |
 
-清理记录存在 `~/Library/Application Support/Deep Clean/history.jsonl`。
+清理记录存在 `~/Library/Application Support/MacSlim/history.jsonl`。
+
+## Build from source · 从源码构建
+
+需要 Xcode 27（Swift 6.4）。
+
+```bash
+scripts/build-app.sh
+```
+
+release 编译、组装成 `build/MacSlim.app`、签名，再装到 `/Applications/MacSlim.app`。没有证书时用 ad-hoc 签名，每次重新编译后都要重新授予权限；先跑一次 `scripts/create-signing-cert.sh`，在登录钥匙串里建一个本机用的自签名证书 `MacSlim Local Signing`，签名身份就固定了。
 
 ## 规则和保护在哪里
 
@@ -89,7 +87,26 @@ swift test
 
 ```bash
 scripts/make-fixture-home.sh /tmp/dc-fixture
-DEEPCLEAN_HOME=/tmp/dc-fixture "/Applications/Deep Clean.app/Contents/MacOS/DeepClean"
+DEEPCLEAN_HOME=/tmp/dc-fixture "/Applications/MacSlim.app/Contents/MacOS/MacSlim"
 ```
 
 这时窗口标题下面会显示"（测试家目录）"，废纸篓是 `/tmp/dc-fixture/.Trash`，不会运行 `simctl` 之类的命令。
+
+## Releasing · 发布
+
+推一个 `v` 开头的 tag，GitHub Actions 会跑测试、编 Apple 芯片 + Intel 通用版、打 zip、建 Release，并更新 Homebrew tap：
+
+```bash
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+仓库需要这几个 secret（没有也能发布，只是少了对应的步骤）：
+
+| Secret | 用途 |
+|---|---|
+| `SIGNING_P12` / `SIGNING_P12_PASSWORD` | 固定的自签名证书（base64 的 p12）。签名固定，用户更新后不用重新授予完全磁盘访问权限 |
+| `TAP_DEPLOY_KEY` | `homebrew-tap` 仓库的部署密钥（可写），用来更新 `Casks/macslim.rb` |
+
+## License
+
+MIT

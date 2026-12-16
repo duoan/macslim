@@ -933,54 +933,6 @@
         }
       }
     },
-    "Deep Clean": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deep Clean"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deep Clean"
-          }
-        }
-      }
-    },
-    "Deep Clean 放进去的": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Put there by Deep Clean"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deep Clean 放进去的"
-          }
-        }
-      }
-    },
-    "Deep Clean（测试家目录）": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deep Clean (test home folder)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deep Clean（测试家目录）"
-          }
-        }
-      }
-    },
     "Deno 缓存": {
       "localizations": {
         "en": {
@@ -1153,6 +1105,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Macintosh HD"
+          }
+        }
+      }
+    },
+    "Mac瘦身": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MacSlim"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac瘦身"
+          }
+        }
+      }
+    },
+    "Mac瘦身放进去的": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Put there by MacSlim"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac瘦身放进去的"
+          }
+        }
+      }
+    },
+    "Mac瘦身（测试家目录）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MacSlim (test home folder)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac瘦身（测试家目录）"
           }
         }
       }
@@ -2901,18 +2901,18 @@
         }
       }
     },
-    "将永久删除废纸篓里的全部 %@（包括不是 Deep Clean 放进去的文件），无法恢复。": {
+    "将永久删除废纸篓里的全部 %@（包括不是 Mac瘦身放进去的文件），无法恢复。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This permanently deletes everything in the Trash, %@ (including files Deep Clean didn't put there), and can't be undone."
+            "value": "This permanently deletes everything in the Trash, %@ (including files MacSlim didn't put there), and can't be undone."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "将永久删除废纸篓里的全部 %@（包括不是 Deep Clean 放进去的文件），无法恢复。"
+            "value": "将永久删除废纸篓里的全部 %@（包括不是 Mac瘦身放进去的文件），无法恢复。"
           }
         }
       }
@@ -4921,34 +4921,34 @@
         }
       }
     },
-    "清空 Deep Clean 的项目": {
+    "清空 Mac瘦身的项目": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Empty Deep Clean's Items"
+            "value": "Empty MacSlim's Items"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "清空 Deep Clean 的项目"
+            "value": "清空 Mac瘦身的项目"
           }
         }
       }
     },
-    "清空 Deep Clean 的项目？": {
+    "清空 Mac瘦身的项目？": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Empty Deep Clean's items?"
+            "value": "Empty MacSlim's items?"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "清空 Deep Clean 的项目？"
+            "value": "清空 Mac瘦身的项目？"
           }
         }
       }
@@ -5033,18 +5033,18 @@
         }
       }
     },
-    "照片图库、钥匙串、邮件这类资料库和系统文件夹，Deep Clean 不会删除：\n": {
+    "照片图库、钥匙串、邮件这类资料库和系统文件夹，Mac瘦身不会删除：\n": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deep Clean doesn't delete libraries like Photos, Keychains and Mail, or system folders:\n"
+            "value": "MacSlim doesn't delete libraries like Photos, Keychains and Mail, or system folders:\n"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "照片图库、钥匙串、邮件这类资料库和系统文件夹，Deep Clean 不会删除：\n"
+            "value": "照片图库、钥匙串、邮件这类资料库和系统文件夹，Mac瘦身不会删除：\n"
           }
         }
       }
@@ -5817,18 +5817,18 @@
         }
       }
     },
-    "重新打开 Deep Clean 后生效": {
+    "重新打开 Mac瘦身后生效": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Takes effect after Deep Clean reopens"
+            "value": "Takes effect after MacSlim reopens"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重新打开 Deep Clean 后生效"
+            "value": "重新打开 Mac瘦身后生效"
           }
         }
       }
@@ -5897,18 +5897,18 @@
         }
       }
     },
-    "需要在\"系统设置 › 隐私与安全性 › App 管理\"里允许 Deep Clean": {
+    "需要在\"系统设置 › 隐私与安全性 › App 管理\"里允许 Mac瘦身": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Allow Deep Clean in System Settings › Privacy & Security › App Management"
+            "value": "Allow MacSlim in System Settings › Privacy & Security › App Management"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "需要在\"系统设置 › 隐私与安全性 › App 管理\"里允许 Deep Clean"
+            "value": "需要在\"系统设置 › 隐私与安全性 › App 管理\"里允许 Mac瘦身"
           }
         }
       }
