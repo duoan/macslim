@@ -3,7 +3,7 @@ import DeepCleanCore
 import SwiftUI
 
 /// 用户手动挑出来要删的东西（大文件页、空间地图页共用）。
-struct ManualDeleteTarget: Hashable {
+struct ManualDeleteTarget: Hashable, Sendable {
     var url: URL
     var bytes: Int64
     var protection: Protection

@@ -76,6 +76,8 @@ final class AppModel {
 
     /// 空间地图里已经算过的层。
     var spaceCache: [URL: SpaceLevel] = [:]
+    /// 磁盘每变一次加一：变之前开始量的结果不再写回 spaceCache。
+    private var spaceGeneration = 0
 
     private var scanTask: Task<Void, Never>?
     /// 每开始一次扫描加一：取消掉的旧扫描还在回报进度、或者晚一步扫完时，不让它盖掉新的。
@@ -149,6 +151,7 @@ final class AppModel {
     ///   不换页、旧结果一直显示着，扫完换上新的；扫描期间"移到废纸篓"按钮是灰的，不会去清过时的项目；
     /// - 空间地图：整个重新量；大文件：已经不在的拿掉；概览：磁盘空间、废纸篓大小。
     func diskChanged() async {
+        spaceGeneration += 1
         spaceCache = [:]
         largeFiles?.removeAll { !FileSystem.lexists($0.url) }
         if let result = lastResult {
@@ -192,11 +195,17 @@ final class AppModel {
         let isDiskRoot = !env.isFixture && url.standardizedFileURL.path == "/"
         // 整个磁盘的地图每一层都要跳过：点进 /System 时 /System/Volumes 会把数据卷再量一遍（设备号和 / 一样）
         let skips = SpaceLens.skips(mapRoot: env.diskMapRoot)
+        let generation = spaceGeneration
         let result = await Task.detached(priority: .userInitiated) {
             await SpaceLens.children(of: url, skipping: skips) { done, pending in
-                await self.showPartialSpace(url, nodes: done, pending: pending)
+                await self.showPartialSpace(url, nodes: done, pending: pending, generation: generation)
             }
         }.value
+        // 量的时候在别的页面删了东西：这次的结果可能是删之前的，不要。没有别人在重新量的话自己再量一次。
+        guard generation == spaceGeneration else {
+            if spaceCache[url] == nil { await loadSpace(url) }
+            return
+        }
         var level = SpaceLevel(nodes: result.nodes, unreadable: result.unreadable)
         if isDiskRoot, let volume = try? VolumeInfo.current() {
             level.hidden = max(0, volume.used - result.nodes.reduce(0) { $0 + $1.bytes })
@@ -205,14 +214,10 @@ final class AppModel {
     }
 
     /// 量完一个先显示一个；这一层已经量完（或者被重新计算清掉了）就不再用半成品覆盖。
-    private func showPartialSpace(_ url: URL, nodes: [SpaceNode], pending: [String]) {
+    private func showPartialSpace(_ url: URL, nodes: [SpaceNode], pending: [String], generation: Int) {
+        guard generation == spaceGeneration else { return }
         if let level = spaceCache[url], level.pending.isEmpty { return }
         spaceCache[url] = SpaceLevel(nodes: nodes, unreadable: [], pending: pending)
-    }
-
-    /// 删了东西之后，这一路上每一层的大小都变了。
-    func invalidateSpace(along urls: [URL]) {
-        for url in urls { spaceCache[url] = nil }
     }
 
     func cancelLargeFileScan() {

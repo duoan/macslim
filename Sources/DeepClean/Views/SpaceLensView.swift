@@ -224,7 +224,7 @@ struct SpaceLensView: View {
         // 家目录和应用程序文件夹以外的（系统文件）只能看，不能删
         if model.env.policy.isWithinAllowedRoots(node.url) {
             Divider()
-            Button("移到废纸篓…") { deleteRequest = [target(node)] }
+            Button("移到废纸篓…") { Task { deleteRequest = [await target(node)] } }
         }
         if SystemUbiquity().isUbiquitous(node.url) {
             Button("移除下载") {
@@ -255,18 +255,21 @@ struct SpaceLensView: View {
 
     // MARK: - 动作
 
-    private func target(_ node: SpaceNode) -> ManualDeleteTarget {
-        ManualDeleteTarget(url: node.url, bytes: node.bytes, protection: model.env.policy.protection(within: node.url),
-                           isUbiquitous: SystemUbiquity().isUbiquitous(node.url),
-                           protectedInside: model.env.policy.protectedChildren(within: node.url))
+    /// 判断保护级别要在文件夹里找照片图库，大文件夹要走一会儿：放到主线程外面，界面不卡。
+    private func target(_ node: SpaceNode) async -> ManualDeleteTarget {
+        let policy = model.env.policy
+        return await Task.detached(priority: .userInitiated) {
+            ManualDeleteTarget(url: node.url, bytes: node.bytes, protection: policy.protection(within: node.url),
+                               isUbiquitous: SystemUbiquity().isUbiquitous(node.url),
+                               protectedInside: policy.protectedChildren(within: node.url))
+        }.value
     }
 
     private func run(_ action: @escaping @MainActor () async -> CleanReport) {
         busy = true
         Task {
+            // model.clean / evict 里已经调了 diskChanged：整张地图作废、概览刷新
             let r = await action()
-            model.invalidateSpace(along: [root] + stack)
-            await model.refreshOverview()
             busy = false
             report = ReportBox(report: r)
             await model.loadSpace(current)

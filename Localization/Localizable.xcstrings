@@ -68,9 +68,21 @@
     "\n……等 %lld 项": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "\n… %lld items in total"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "\n… %lld item in total"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "\n… %lld items in total"
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
@@ -336,9 +348,21 @@
     "%@ 等 %lld 项": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ (%lld items in total)"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ (%lld item in total)"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ (%lld items in total)"
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
@@ -393,6 +417,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@。\n\n会先退出%@。文件先移到废纸篓，清空废纸篓之前都能放回去。"
+          }
+        }
+      }
+    },
+    "%@正在运行，没有删": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is running, not deleted"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@正在运行，没有删"
           }
         }
       }
@@ -553,6 +593,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@（已卸载）留下的数据"
+          }
+        }
+      }
+    },
+    "%@，%lld 项没删": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, %lld not deleted"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@，%lld 项没删"
           }
         }
       }
@@ -1957,18 +2013,34 @@
         }
       }
     },
-    "上次清理：%@，回收 %@": {
+    "上次清理：%@，%@ 移到了废纸篓": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last clean-up: %@, freed %@"
+            "value": "Last clean-up: %@, %@ moved to the Trash"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "上次清理：%@，回收 %@"
+            "value": "上次清理：%@，%@ 移到了废纸篓"
+          }
+        }
+      }
+    },
+    "上次清理：%@，处理了 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last clean-up: %@, %@ handled"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次清理：%@，处理了 %@"
           }
         }
       }
@@ -2629,18 +2701,18 @@
         }
       }
     },
-    "去废纸篓清空": {
+    "去废纸篓": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Empty in Trash"
+            "value": "Go to Trash"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "去废纸篓清空"
+            "value": "去废纸篓"
           }
         }
       }
@@ -2741,6 +2813,22 @@
         }
       }
     },
+    "另一份 %@ 还装着（%@），两份共用的设置和数据留给它，不算残留。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another copy of %1$@ is still installed (%2$@). The settings and data both copies share stay for it and don't count as leftovers."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一份 %@ 还装着（%@），两份共用的设置和数据留给它，不算残留。"
+          }
+        }
+      }
+    },
     "只删掉这台 Mac 上的副本，文件留在 iCloud 里，需要时会重新下载": {
       "localizations": {
         "en": {
@@ -2837,18 +2925,18 @@
         }
       }
     },
-    "可用空间可能会延迟更新：系统的本地快照还占着这部分空间（常见于系统更新或 Time Machine 之后），过一段时间会自动释放。": {
+    "可用空间不一定马上变多：本地快照可能还占着这些文件，APFS 克隆的文件和别的文件共用数据，系统也可能先把这部分空间算作\"可清除\"。过一会儿再看看。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Available space may update late: local system snapshots still hold this space (common after a system update or Time Machine). It is released automatically after a while."
+            "value": "Free space may not grow right away: local snapshots may still hold these files, APFS clones share their data with other files, and macOS may count the space as purgeable at first. Check again in a while."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "可用空间可能会延迟更新：系统的本地快照还占着这部分空间（常见于系统更新或 Time Machine 之后），过一段时间会自动释放。"
+            "value": "可用空间不一定马上变多：本地快照可能还占着这些文件，APFS 克隆的文件和别的文件共用数据，系统也可能先把这部分空间算作\"可清除\"。过一会儿再看看。"
           }
         }
       }
@@ -2885,18 +2973,18 @@
         }
       }
     },
-    "各应用自己的数据：聊天记录、设置、索引、下载的模型。能清的缓存已经在\"一键瘦身\"里列出来了": {
+    "各应用自己的数据：聊天记录、设置、索引、下载的模型。上面和\"一键瘦身\"里列出来能清的，不算在这里": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apps' own data: chat history, settings, indexes, downloaded models. Caches that can be cleaned are already listed in Slim Down"
+            "value": "Apps' own data: chat history, settings, indexes, downloaded models. Anything listed as removable above or in Slim Down isn't counted here"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "各应用自己的数据：聊天记录、设置、索引、下载的模型。能清的缓存已经在\"一键瘦身\"里列出来了"
+            "value": "各应用自己的数据：聊天记录、设置、索引、下载的模型。上面和\"一键瘦身\"里列出来能清的，不算在这里"
           }
         }
       }
@@ -3077,22 +3165,6 @@
         }
       }
     },
-    "回收 %@，%lld 项": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Freed %@ (%lld items)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "回收 %@，%lld 项"
-          }
-        }
-      }
-    },
     "在 Finder 中显示": {
       "localizations": {
         "en": {
@@ -3137,6 +3209,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "在邮件里点开附件时存的副本，附件本身还在邮件里。但打开附件改过再存的，改过的版本只在这里"
+          }
+        }
+      }
+    },
+    "处理了 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ handled"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "处理了 %@"
           }
         }
       }
@@ -3265,6 +3353,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "它们的模拟器系统已经删掉了，重新下载那个系统就又能用。删了就连同里面的应用和数据一起没了，无法恢复"
+          }
+        }
+      }
+    },
+    "完全磁盘访问权限": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full Disk Access"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完全磁盘访问权限"
           }
         }
       }
@@ -3537,6 +3641,22 @@
         }
       }
     },
+    "已授权": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Granted"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已授权"
+          }
+        }
+      }
+    },
     "已检查 %lld 个文件": {
       "localizations": {
         "en": {
@@ -3632,9 +3752,21 @@
     "已经 %lld 天没下载新东西了，但可能还在读；删了要重新下载 %@": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nothing new downloaded for %lld days, but it may still be read. Deleting it means downloading %@ again"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Nothing new downloaded for %lld day, but it may still be read. Deleting it means downloading %@ again"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Nothing new downloaded for %lld days, but it may still be read. Deleting it means downloading %@ again"
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
@@ -3648,9 +3780,21 @@
     "已经 %lld 天没动这个项目了。要用时重新装依赖、重新编译就回来了": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Untouched for %lld days. Reinstall dependencies and rebuild when you need it"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Untouched for %lld day. Reinstall dependencies and rebuild when you need it"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Untouched for %lld days. Reinstall dependencies and rebuild when you need it"
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
@@ -3664,9 +3808,21 @@
     "已经 %lld 天没启动了，需要时在 Xcode 里再建一台": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not booted for %lld days. Create one again in Xcode when you need it"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Not booted for %lld day. Create one again in Xcode when you need it"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Not booted for %lld days. Create one again in Xcode when you need it"
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
@@ -3680,9 +3836,21 @@
     "已经 %lld 天没打开 %@ 了，下次打开会重建索引": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%2$@ hasn't been opened for %1$lld days. It re-indexes the next time you open it"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%2$@ hasn't been opened for %1$lld day. It re-indexes the next time you open it"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%2$@ hasn't been opened for %1$lld days. It re-indexes the next time you open it"
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
@@ -3696,9 +3864,21 @@
     "已经 %lld 天没用了，需要时 Claude 会重新下载": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not used for %lld days. Claude downloads it again when needed"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Not used for %lld day. Claude downloads it again when needed"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Not used for %lld days. Claude downloads it again when needed"
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
@@ -3741,18 +3921,34 @@
         }
       }
     },
-    "已经关掉，模型已删除": {
+    "已经关掉，模型已移到废纸篓（清空废纸篓后才腾出空间）": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Off, and the model is deleted"
+            "value": "Off. The model is in the Trash; empty the Trash to free the space"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已经关掉，模型已删除"
+            "value": "已经关掉，模型已移到废纸篓（清空废纸篓后才腾出空间）"
+          }
+        }
+      }
+    },
+    "已经关掉，没有模型文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off, and there are no model files"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已经关掉，没有模型文件"
           }
         }
       }
@@ -3837,6 +4033,22 @@
         }
       }
     },
+    "应用会移到废纸篓，之后可以在\"清理记录\"里恢复。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The app will be moved to the Trash. You can restore it later from History."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用会移到废纸篓，之后可以在\"清理记录\"里恢复。"
+          }
+        }
+      }
+    },
     "应用内缓存": {
       "localizations": {
         "en": {
@@ -3904,9 +4116,21 @@
     "应用和勾选的 %lld 项残留会移到废纸篓，之后可以在\"清理记录\"里恢复。": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The app and %lld selected leftovers will be moved to the Trash. You can restore them later from History."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The app and %lld selected leftover will be moved to the Trash. You can restore them later from History."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The app and %lld selected leftovers will be moved to the Trash. You can restore them later from History."
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
@@ -4413,6 +4637,22 @@
         }
       }
     },
+    "扫描耗时不到 1 秒": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanned in under a second"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描耗时不到 1 秒"
+          }
+        }
+      }
+    },
     "找出 500 MB 以上的文件，以及 100 MB 以上、半年没用过的文件。扫描不会改动任何文件。": {
       "localizations": {
         "en": {
@@ -4681,6 +4921,22 @@
         }
       }
     },
+    "放回原处": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Put Back"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放回原处"
+          }
+        }
+      }
+    },
     "整个废纸篓": {
       "localizations": {
         "en": {
@@ -4885,6 +5141,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "有用的数据"
+          }
+        }
+      }
+    },
+    "未授权": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not granted"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未授权"
           }
         }
       }
@@ -5161,6 +5433,22 @@
         }
       }
     },
+    "没找到 %@，但它可能装在 Mac瘦身找不到的地方。%@ 里有它的设置、登录信息和历史记录，可能还有你自己写的配置，所以不替你勾": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ wasn't found, but it may be installed somewhere MacSlim doesn't look. %2$@ holds its settings, logins and history, and maybe configuration you wrote yourself, so it isn't selected for you"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没找到 %@，但它可能装在 Mac瘦身找不到的地方。%@ 里有它的设置、登录信息和历史记录，可能还有你自己写的配置，所以不替你勾"
+          }
+        }
+      }
+    },
     "没找到 %@，但最近几天还有程序在改这些文件，可能还在用（比如装在外接磁盘上）。确定不用了再勾上": {
       "localizations": {
         "en": {
@@ -5173,6 +5461,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "没找到 %@，但最近几天还有程序在改这些文件，可能还在用（比如装在外接磁盘上）。确定不用了再勾上"
+          }
+        }
+      }
+    },
+    "没找到 %@，但这里有它保存的密码、书签和浏览记录，所以不替你勾。确定不要了再勾上": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wasn't found, but this holds its saved passwords, bookmarks and browsing history, so it isn't selected for you. Tick it only if you're sure you don't need them"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没找到 %@，但这里有它保存的密码、书签和浏览记录，所以不替你勾。确定不要了再勾上"
           }
         }
       }
@@ -5273,6 +5577,22 @@
         }
       }
     },
+    "没有权限读这个文件夹": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MacSlim isn't allowed to read this folder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有权限读这个文件夹"
+          }
+        }
+      }
+    },
     "没有装 Chrome": {
       "localizations": {
         "en": {
@@ -5285,6 +5605,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有装 Chrome"
+          }
+        }
+      }
+    },
+    "没有这个权限，邮件、信息、Safari 和各应用容器里的东西扫不到。在系统设置里打开 Mac瘦身 的开关后，要重新打开 Mac瘦身 才生效。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Without it, MacSlim can't scan Mail, Messages, Safari or apps' containers. After you turn on MacSlim in System Settings, reopen MacSlim for it to take effect."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有这个权限，邮件、信息、Safari 和各应用容器里的东西扫不到。在系统设置里打开 Mac瘦身 的开关后，要重新打开 Mac瘦身 才生效。"
           }
         }
       }
@@ -5797,6 +6133,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "移到废纸篓"
+          }
+        }
+      }
+    },
+    "移到废纸篓 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved %@ to the Trash"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移到废纸篓 %@"
           }
         }
       }
@@ -6345,22 +6697,6 @@
         }
       }
     },
-    "这一类没有可以清理的项目": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nothing to clean in this category"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这一类没有可以清理的项目"
-          }
-        }
-      }
-    },
     "这个应用属于系统管理员（通常是 App Store 安装的），请在 Finder 或启动台里删除": {
       "localizations": {
         "en": {
@@ -6373,6 +6709,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "这个应用属于系统管理员（通常是 App Store 安装的），请在 Finder 或启动台里删除"
+          }
+        }
+      }
+    },
+    "这个文件夹是空的": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This folder is empty"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个文件夹是空的"
           }
         }
       }
@@ -6537,6 +6889,22 @@
         }
       }
     },
+    "这里没有需要清理的东西": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing to clean here"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里没有需要清理的东西"
+          }
+        }
+      }
+    },
     "连接对应设备时会重新生成": {
       "localizations": {
         "en": {
@@ -6613,6 +6981,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "邮件 · 打开过的附件副本"
+          }
+        }
+      }
+    },
+    "部分完成": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partly done"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分完成"
+          }
+        }
+      }
+    },
+    "都很干净。过一阵子可以再扫描一次。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All clean. Scan again in a while."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "都很干净。过一阵子可以再扫描一次。"
           }
         }
       }
