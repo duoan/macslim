@@ -33,14 +33,19 @@ public struct LeftoverFinder: Sendable {
         self.home = home
     }
 
-    public func leftovers(for app: InstalledApp, policy: ProtectionPolicy) -> [Leftover] {
+    public func leftovers(for app: InstalledApp, otherApps: [InstalledApp] = [], policy: ProtectionPolicy) -> [Leftover] {
         let library = home.appending(path: "Library", directoryHint: .isDirectory)
+        // 比这个应用的 bundle ID 更长的其他应用（比如 Chrome 之于 Chrome Canary），它们的数据不是残留。
+        let own = app.bundleID.lowercased()
+        let siblings = otherApps.map { $0.bundleID.lowercased() }.filter { !own.isEmpty && $0.hasPrefix(own + ".") }
         var found: [Leftover] = []
         for dir in Self.libraryDirs {
             let parent = library.appending(path: dir, directoryHint: .isDirectory)
             let names = (try? FileManager.default.contentsOfDirectory(atPath: parent.path)) ?? []
             for name in names.sorted() where !name.hasPrefix(".") {
                 guard let match = Self.match(name: name, dir: dir, app: app) else { continue }
+                let n = name.lowercased()
+                if siblings.contains(where: { n == $0 || n.hasPrefix($0 + ".") || n.hasSuffix("." + $0) }) { continue }
                 let url = parent.appending(path: name, directoryHint: .inferFromPath)
                 found.append(Leftover(url: url, bytes: DiskUsage.allocatedSize(of: url).bytes, match: match,
                                       protection: policy.protection(of: url)))
@@ -55,7 +60,8 @@ public struct LeftoverFinder: Sendable {
         if !b.isEmpty {
             if n == b || n == b + ".plist" || n == b + ".savedstate" || n.hasPrefix(b + ".") { return .bundleID }
             if dir == "Group Containers", n.hasSuffix("." + b) { return .bundleID }
-            if dir == "LaunchAgents", n.hasPrefix(b) { return .bundleID }
+            // 没有点分隔的前缀（com.foo.AppOther）可能是别的应用，只算猜测，不预勾。
+            if dir == "LaunchAgents", n.hasPrefix(b) { return .name }
         }
         if app.name.count >= 3, n == app.name.lowercased() { return .name }
         return nil

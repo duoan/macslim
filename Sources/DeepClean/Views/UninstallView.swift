@@ -219,7 +219,8 @@ struct UninstallView: View {
         guard let app = current?.app else { return }
         let finder = LeftoverFinder(home: model.env.home)
         let policy = model.env.policy.adding(softPaths: model.lastResult?.softPaths ?? [])
-        let found = await Task.detached { finder.leftovers(for: app, policy: policy) }.value
+        let others = apps.map(\.app)
+        let found = await Task.detached { finder.leftovers(for: app, otherApps: others, policy: policy) }.value
         guard current?.app == app else { return }
         leftovers = found
         checked = Set(found.filter(\.isDefaultSelected).map(\.url))

@@ -93,3 +93,31 @@ struct FailingTrasher: Trasher {
         #expect((error as NSError).code == NSFileWriteNoPermissionError)
     }
 }
+
+/// 审查 I4：别把同一家公司另一个应用的数据当成残留。
+@Suite struct LeftoverSiblingTests {
+    private let chrome = InstalledApp(url: URL(filePath: "/Applications/Google Chrome.app"), bundleID: "com.google.Chrome",
+                                      name: "Google Chrome")
+    private let canary = InstalledApp(url: URL(filePath: "/Applications/Google Chrome Canary.app"),
+                                      bundleID: "com.google.Chrome.canary", name: "Google Chrome Canary")
+
+    @Test func siblingAppDataIsNotALeftover() throws {
+        let h = try TempHome()
+        try h.file("Library/Preferences/com.google.Chrome.plist", bytes: 100)
+        try h.file("Library/Preferences/com.google.Chrome.canary.plist", bytes: 100)
+        try h.file("Library/HTTPStorages/com.google.Chrome.canary/x", bytes: 100)
+        try h.file("Library/Saved Application State/com.google.Chrome.canary.savedState/x", bytes: 100)
+        let found = LeftoverFinder(home: h.root).leftovers(for: chrome, otherApps: [chrome, canary], policy: testPolicy(h))
+        #expect(found.map(\.url.lastPathComponent) == ["com.google.Chrome.plist"])
+    }
+
+    @Test func launchAgentWithoutDotIsOnlyAGuess() throws {
+        let h = try TempHome()
+        try h.file("Library/LaunchAgents/com.foo.AppOther.plist", bytes: 100)
+        try h.file("Library/LaunchAgents/com.foo.App.agent.plist", bytes: 100)
+        let app = InstalledApp(url: URL(filePath: "/Applications/FooApp.app"), bundleID: "com.foo.App", name: "FooApp")
+        let found = LeftoverFinder(home: h.root).leftovers(for: app, policy: testPolicy(h))
+        let byName = Dictionary(uniqueKeysWithValues: found.map { ($0.url.lastPathComponent, $0.isDefaultSelected) })
+        #expect(byName == ["com.foo.App.agent.plist": true, "com.foo.AppOther.plist": false])
+    }
+}
