@@ -2,7 +2,7 @@ import AppKit
 import DeepCleanCore
 import SwiftUI
 
-/// 用户手动挑出来要删的东西（大文件页、空间透视页共用）。
+/// 用户手动挑出来要删的东西（大文件页、空间地图页共用）。
 struct ManualDeleteTarget: Hashable {
     var url: URL
     var bytes: Int64

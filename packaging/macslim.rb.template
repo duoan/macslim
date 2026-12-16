@@ -11,6 +11,7 @@ cask "macslim" do
   depends_on macos: ">= :tahoe"
 
   app "MacSlim.app"
+  binary "#{appdir}/MacSlim.app/Contents/Helpers/macslim"
 
   # Not notarized by Apple: clear the quarantine flag so macOS lets it open.
   postflight do

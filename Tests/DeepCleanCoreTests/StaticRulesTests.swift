@@ -83,6 +83,67 @@ import Testing
         #expect(!result.items.contains { $0.paths.contains { $0.pathExtension == "emlx" || $0.path.contains("/Music/Music/") } })
     }
 
+    /// 信息的附件：聊天记录（chat.db）永远不动，附件可以清但不默认勾；预览缩略图放心清。
+    @Test func messagesAttachmentsAreOfferedButChatsAreNot() async throws {
+        let h = try TempHome()
+        try h.file("Library/Messages/Attachments/0a/10/AB-CD/IMG_0001.HEIC", bytes: 10_000)
+        try h.file("Library/Messages/Attachments/ff/02/EF-01/video.mov", bytes: 10_000)
+        try h.file("Library/Messages/Caches/Previews/Attachments/0a/preview.png", bytes: 10_000)
+        try h.file("Library/Messages/chat.db", bytes: 10_000)
+        try h.file("Library/Messages/chat.db-wal", bytes: 10_000)
+        let result = await scan(h)
+        let a = try #require(result.items.first { $0.ruleID == "messages.attachments" })
+        #expect(a.paths.map(\.lastPathComponent).sorted() == ["0a", "ff"])
+        #expect(a.safety == .review)
+        #expect(a.ownerBundleIDs == ["com.apple.MobileSMS"])
+        let previews = try #require(result.items.first { $0.ruleID == "messages.previews" })
+        #expect(previews.safety == .safe)
+        #expect(!result.items.contains { $0.paths.contains { $0.lastPathComponent.hasPrefix("chat.db") } })
+    }
+
+    /// 音乐：Apple Music 离线下载的歌（订阅期间能重新下载）不默认勾；自己导入的歌永远不碰。
+    /// iTunes 时代留下的旧资料库备份、同步过的 iOS 应用安装包放心清。
+    @Test func musicDownloadsAndOldITunesLeftovers() async throws {
+        let h = try TempHome()
+        try h.file("Music/Music/Media.localized/Apple Music/Artist/Album/01 Song.m4p", bytes: 10_000)
+        try h.file("Music/Music/Media.localized/Music/Me/Demo/01 Mine.mp3", bytes: 10_000)
+        try h.file("Music/Music/Music Library.musiclibrary/Library.musicdb", bytes: 10_000)
+        try h.file("Music/iTunes/Previous iTunes Libraries/iTunes Library 2019-01-01.itl", bytes: 10_000)
+        try h.file("Music/iTunes/iTunes Media/Mobile Applications/Game 1.0.ipa", bytes: 10_000)
+        let result = await scan(h)
+        let am = try #require(result.items.first { $0.ruleID == "music.appleMusicDownloads" })
+        #expect(am.paths.map(\.lastPathComponent) == ["Artist"])
+        #expect(am.safety == .review)
+        #expect(am.ownerBundleIDs == ["com.apple.Music"])
+        #expect(try #require(result.items.first { $0.ruleID == "music.previousLibraries" }).safety == .safe)
+        #expect(try #require(result.items.first { $0.ruleID == "music.oldIOSApps" }).safety == .safe)
+        #expect(!result.items.contains { $0.paths.contains { $0.path.contains("Media.localized/Music") || $0.path.contains("musiclibrary") } })
+    }
+
+    /// iPhone、iPad：系统更新包（.ipsw）放心清；本地备份可能是唯一的一份，不默认勾。
+    @Test func iPhoneFirmwareAndBackups() async throws {
+        let h = try TempHome()
+        try h.file("Library/iTunes/iPhone Software Updates/iPhone_18.2_Restore.ipsw", bytes: 10_000)
+        try h.file("Library/iTunes/iPad Software Updates/iPad_18.2_Restore.ipsw", bytes: 10_000)
+        try h.file("Library/Application Support/MobileSync/Backup/00008110-ABC/Manifest.db", bytes: 10_000)
+        let result = await scan(h)
+        let fw = try #require(result.items.first { $0.ruleID == "ios.firmware" })
+        #expect(fw.paths.count == 2)
+        #expect(fw.safety == .safe)
+        let backups = try #require(result.items.first { $0.ruleID == "ios.backups" })
+        #expect(backups.paths.map(\.lastPathComponent) == ["00008110-ABC"])
+        #expect(backups.safety == .review)
+    }
+
+    @Test func podcastVideoEpisodesToo() async throws {
+        let h = try TempHome()
+        let pods = "Library/Group Containers/243LU875E5.groups.com.apple.podcasts/Library/Cache"
+        try h.file("\(pods)/E3.mp4", bytes: 10_000)
+        try h.file("\(pods)/E4.m4v", bytes: 10_000)
+        let p = try #require(await scan(h).items.first { $0.ruleID == "podcasts.downloads" })
+        #expect(p.paths.map(\.lastPathComponent).sorted() == ["E3.mp4", "E4.m4v"])
+    }
+
     @Test func serviceWorkerCacheIsItsOwnItem() async throws {
         let h = try TempHome()
         try h.file("\(chrome)/Default/Service Worker/CacheStorage/abc/1", bytes: 10_000)

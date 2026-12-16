@@ -1557,6 +1557,54 @@
         }
       }
     },
+    "iPhone、iPad 本地备份": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone and iPad backups on this Mac"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone、iPad 本地备份"
+          }
+        }
+      }
+    },
+    "iPhone、iPad 系统更新包": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone and iPad software updates"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone、iPad 系统更新包"
+          }
+        }
+      }
+    },
+    "iTunes 同步过的旧 iOS 应用安装包": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Old iOS app installers synced by iTunes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iTunes 同步过的旧 iOS 应用安装包"
+          }
+        }
+      }
+    },
     "macOS 按需下载的字体、词典、语言数据等，受系统保护，系统自己管理": {
       "localizations": {
         "en": {
@@ -1585,6 +1633,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "macOS 更新安装包"
+          }
+        }
+      }
+    },
+    "macslim：在终端里用 Mac瘦身 扫描磁盘。只读，不会改动或删除任何文件。\n\n用法：\n  macslim            扫描，列出能清理的东西\n  macslim --paths    同时列出每一个路径\n  macslim --version  显示版本\n  macslim --help     显示这段说明\n\n清理请在 Mac瘦身 应用里进行。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macslim: scan your disk with MacSlim from the terminal. Read-only: nothing is changed or deleted.\n\nUsage:\n  macslim            scan and list what can be cleaned\n  macslim --paths    also list every path\n  macslim --version  show the version\n  macslim --help     show this help\n\nCleaning happens in the MacSlim app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macslim：在终端里用 Mac瘦身 扫描磁盘。只读，不会改动或删除任何文件。\n\n用法：\n  macslim            扫描，列出能清理的东西\n  macslim --paths    同时列出每一个路径\n  macslim --version  显示版本\n  macslim --help     显示这段说明\n\n清理请在 Mac瘦身 应用里进行。"
           }
         }
       }
@@ -1733,6 +1797,22 @@
         }
       }
     },
+    "✓ 建议清理（应用里默认勾选）：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "✓ Recommended (ticked in the app): %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "✓ 建议清理（应用里默认勾选）：%@"
+          }
+        }
+      }
+    },
     "、": {
       "localizations": {
         "en": {
@@ -1761,6 +1841,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "一键关掉占空间的功能"
+          }
+        }
+      }
+    },
+    "一键瘦身": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slim Down"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一键瘦身"
           }
         }
       }
@@ -1909,6 +2005,54 @@
         }
       }
     },
+    "不建议清理：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not recommended: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不建议清理：%@"
+          }
+        }
+      }
+    },
+    "不能恢复": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "can't be undone"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不能恢复"
+          }
+        }
+      }
+    },
+    "不认识的参数：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown option: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不认识的参数：%@"
+          }
+        }
+      }
+    },
     "个人数据": {
       "localizations": {
         "en": {
@@ -2017,6 +2161,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "位置"
+          }
+        }
+      }
+    },
+    "信息 · 收发过的图片、视频和文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages · photos, videos and files from chats"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信息 · 收发过的图片、视频和文件"
+          }
+        }
+      }
+    },
+    "信息 · 预览缩略图": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages · preview thumbnails"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信息 · 预览缩略图"
           }
         }
       }
@@ -2257,6 +2433,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "升级后留下的旧版本和安装包，由 Homebrew 自己清理。指向旧版本 Python 的虚拟环境（venv）会失效。删了不能恢复"
+          }
+        }
+      }
+    },
+    "升级时自动留下的旧资料库副本，现在用的资料库不受影响": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copies of your library saved automatically during upgrades. Your current library is not affected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "升级时自动留下的旧资料库副本，现在用的资料库不受影响"
           }
         }
       }
@@ -2533,18 +2725,18 @@
         }
       }
     },
-    "各应用自己的数据：聊天记录、设置、索引、下载的模型。能清的缓存已经在\"智能扫描\"里列出来了": {
+    "各应用自己的数据：聊天记录、设置、索引、下载的模型。能清的缓存已经在\"一键瘦身\"里列出来了": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apps' own data: chat history, settings, indexes, downloaded models. Caches that can be cleaned are already listed in Smart Scan"
+            "value": "Apps' own data: chat history, settings, indexes, downloaded models. Caches that can be cleaned are already listed in Slim Down"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "各应用自己的数据：聊天记录、设置、索引、下载的模型。能清的缓存已经在\"智能扫描\"里列出来了"
+            "value": "各应用自己的数据：聊天记录、设置、索引、下载的模型。能清的缓存已经在\"一键瘦身\"里列出来了"
           }
         }
       }
@@ -2805,18 +2997,18 @@
         }
       }
     },
-    "大文件与旧文件": {
+    "大文件": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Large & Old Files"
+            "value": "Big Files"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "大文件与旧文件"
+            "value": "大文件"
           }
         }
       }
@@ -2913,6 +3105,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "它们的模拟器系统已经删掉了，重新下载那个系统就又能用。删了就连同里面的应用和数据一起没了，无法恢复"
+          }
+        }
+      }
+    },
+    "完全磁盘访问权限：有": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full Disk Access: yes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完全磁盘访问权限：有"
+          }
+        }
+      }
+    },
+    "完全磁盘访问权限：没有。~/Library/Containers 里的应用数据扫不到；在\"系统设置 › 隐私与安全性 › 完全磁盘访问权限\"里给你的终端打开": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full Disk Access: no. App data in ~/Library/Containers can't be scanned; turn it on for your terminal in System Settings › Privacy & Security › Full Disk Access"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完全磁盘访问权限：没有。~/Library/Containers 里的应用数据扫不到；在\"系统设置 › 隐私与安全性 › 完全磁盘访问权限\"里给你的终端打开"
           }
         }
       }
@@ -3693,22 +3917,6 @@
         }
       }
     },
-    "开始智能扫描": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Start Smart Scan"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "开始智能扫描"
-          }
-        }
-      }
-    },
     "开机要用的系统文件，加上已经下载、等着安装的 macOS 更新。装完更新并重启后会变小": {
       "localizations": {
         "en": {
@@ -3917,6 +4125,22 @@
         }
       }
     },
+    "打开聊天时会重新生成": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rebuilt when you open a chat"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开聊天时会重新生成"
+          }
+        }
+      }
+    },
     "打开设置": {
       "localizations": {
         "en": {
@@ -3977,6 +4201,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "扫描失败：%@"
+          }
+        }
+      }
+    },
+    "扫描我的 Mac": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan My Mac"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描我的 Mac"
+          }
+        }
+      }
+    },
+    "扫描用时：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan took %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描用时：%@"
           }
         }
       }
@@ -4377,18 +4633,18 @@
         }
       }
     },
-    "智能扫描": {
+    "更新或恢复设备时会重新下载": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Smart Scan"
+            "value": "Downloaded again when you update or restore a device"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "智能扫描"
+            "value": "更新或恢复设备时会重新下载"
           }
         }
       }
@@ -4661,6 +4917,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "沙盒应用数据"
+          }
+        }
+      }
+    },
+    "没开 iCloud 云备份的话，这可能是设备唯一的备份。下次连接 Mac 时可以重新备份": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If iCloud Backup is off, this may be the device's only backup. You can back up again next time you connect it"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没开 iCloud 云备份的话，这可能是设备唯一的备份。下次连接 Mac 时可以重新备份"
           }
         }
       }
@@ -5161,6 +5433,22 @@
         }
       }
     },
+    "现在的 Mac 已经不用它们给 iPhone 装应用了": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Macs no longer use these to install apps on iPhone"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现在的 Mac 已经不用它们给 iPhone 装应用了"
+          }
+        }
+      }
+    },
     "现在重新打开": {
       "localizations": {
         "en": {
@@ -5337,18 +5625,18 @@
         }
       }
     },
-    "空间透视": {
+    "空间地图": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Space Lens"
+            "value": "Disk Map"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "空间透视"
+            "value": "空间地图"
           }
         }
       }
@@ -5609,6 +5897,22 @@
         }
       }
     },
+    "聊天记录还在，但这台 Mac 上的这些附件会显示为丢失。iPhone 上的不受影响": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your chats stay, but these attachments will show as missing on this Mac. Your iPhone keeps its copies"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聊天记录还在，但这台 Mac 上的这些附件会显示为丢失。iPhone 上的不受影响"
+          }
+        }
+      }
+    },
     "装包时下载的压缩包，装好以后就用不上了，由 conda 自己清理；你的环境不受影响": {
       "localizations": {
         "en": {
@@ -5637,6 +5941,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "要用时重新装依赖、重新编译就回来了"
+          }
+        }
+      }
+    },
+    "订阅 Apple Music 期间可以重新下载；没网时就听不了这些歌了。你自己导入的歌不在这里": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can download them again while you subscribe to Apple Music; until then they won't play offline. Songs you imported yourself aren't here"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "订阅 Apple Music 期间可以重新下载；没网时就听不了这些歌了。你自己导入的歌不在这里"
           }
         }
       }
@@ -5797,6 +6117,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "这些应用已经卸载了：%@。留下的都是小文件夹和设置文件"
+          }
+        }
+      }
+    },
+    "这只是扫描，没有改动任何文件。要清理，请打开 Mac瘦身。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This was only a scan; no file was changed. To clean up, open MacSlim."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这只是扫描，没有改动任何文件。要清理，请打开 Mac瘦身。"
           }
         }
       }
@@ -6117,6 +6453,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "需退出 %@"
+          }
+        }
+      }
+    },
+    "音乐 · Apple Music 离线下载的歌": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Music · Apple Music downloads"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音乐 · Apple Music 离线下载的歌"
+          }
+        }
+      }
+    },
+    "音乐 · 旧资料库备份": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Music · old library backups"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音乐 · 旧资料库备份"
           }
         }
       }

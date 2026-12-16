@@ -20,7 +20,7 @@ Without a certificate the app is signed ad hoc, and macOS asks for Full Disk Acc
 |---|---|
 | `DeepCleanCore` | Everything that scans, decides and deletes. No UI. |
 | `DeepClean` | The SwiftUI app (the binary is named MacSlim). |
-| `dcscan` | Read-only command-line scan: `swift run dcscan [--paths]`. |
+| `macslim` | The read-only command-line scan. `build-app.sh` puts it in `MacSlim.app/Contents/Helpers/macslim` and the cask links it onto the PATH. From source: `swift run macslim [--paths]`. Its output is formatted by `CommandLineTool` in DeepCleanCore, so it's tested and translated like the app. |
 | `DeepCleanCoreTests` | Swift Testing tests. |
 
 ## Where the rules live
@@ -71,7 +71,7 @@ scripts/make-demo-home.sh /tmp/macslim-demo
 open -n /Applications/MacSlim.app --env DEEPCLEAN_HOME=/tmp/macslim-demo --args -AppleLanguages "(en)"
 ```
 
-A demo home behaves like a test home, but the window doesn't say so and Large & Old Files uses the real size limits. Delete `/tmp/macslim-demo` and `/tmp/macslim-demo.bases` afterwards.
+A demo home behaves like a test home, but the window doesn't say so and Big Files uses the real size limits. Delete `/tmp/macslim-demo` and `/tmp/macslim-demo.bases` afterwards.
 
 ## Releasing
 

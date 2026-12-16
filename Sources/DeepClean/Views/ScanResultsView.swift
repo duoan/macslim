@@ -2,8 +2,8 @@ import AppKit
 import DeepCleanCore
 import SwiftUI
 
-/// 智能扫描（categories 为 nil）、开发者垃圾、应用缓存三页共用。
-/// 后两页的"扫描"跑的也是完整智能扫描，只是只显示对应类别。
+/// 一键瘦身（categories 为 nil）、开发者垃圾、应用缓存三页共用。
+/// 后两页的"扫描"跑的也是完整一键瘦身，只是只显示对应类别。
 struct ScanResultsView: View {
     let categories: Set<CleanCategory>?
     @Environment(AppModel.self) private var model

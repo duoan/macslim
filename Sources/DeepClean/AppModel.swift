@@ -9,13 +9,13 @@ enum SidebarSection: Hashable, CaseIterable {
     var title: String {
         switch self {
         case .overview: tr("概览")
-        case .smartScan: tr("智能扫描")
+        case .smartScan: tr("一键瘦身")
         case .systemData: tr("系统数据")
         case .developer: tr("开发者垃圾")
         case .appCaches: tr("应用缓存")
-        case .largeFiles: tr("大文件与旧文件")
+        case .largeFiles: tr("大文件")
         case .uninstall: tr("应用卸载")
-        case .spaceLens: tr("空间透视")
+        case .spaceLens: tr("空间地图")
         case .trash: tr("废纸篓")
         case .history: tr("清理记录")
         }
@@ -69,7 +69,7 @@ final class AppModel {
     var largeFilesChecked = 0
     var isScanningLargeFiles = false
 
-    /// 空间透视里已经算过的层。
+    /// 空间地图里已经算过的层。
     var spaceCache: [URL: SpaceLevel] = [:]
 
     private var scanTask: Task<Void, Never>?

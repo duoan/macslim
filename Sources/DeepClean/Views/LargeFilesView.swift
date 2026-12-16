@@ -20,7 +20,7 @@ struct LargeFilesView: View {
             Divider()
             if model.largeFiles == nil {
                 ContentUnavailableView {
-                    Label(model.isScanningLargeFiles ? "正在扫描…" : "大文件与旧文件", systemImage: "doc.badge.ellipsis")
+                    Label(model.isScanningLargeFiles ? "正在扫描…" : "大文件", systemImage: "doc.badge.ellipsis")
                 } description: {
                     Text("找出 500 MB 以上的文件，以及 100 MB 以上、半年没用过的文件。扫描不会改动任何文件。")
                 } actions: {

@@ -22,6 +22,8 @@ public struct ProtectionPolicy: Sendable {
     private let applicationsDirs: [[String]]
     private let hardSubtrees: [[String]]
     private let hardExact: [[String]]
+    /// 第一级名单里允许清的地方：信息的附件和预览缩略图（聊天记录 chat.db 还是删不掉）。
+    private let hardExceptions: [[String]]
     private let softSubtrees: [[String]]
 
     public init(home: URL, applicationsDirs: [URL], extraSoftPaths: [URL] = []) {
@@ -37,6 +39,10 @@ public struct ProtectionPolicy: Sendable {
             rel("Library", "Messages"),
             rel("Library", "Mobile Documents"),
             rel("Pictures", "*.photoslibrary"),
+        ]
+        hardExceptions = [
+            rel("Library", "Messages", "Attachments", "*"),
+            rel("Library", "Messages", "Caches", "*"),
         ]
         hardExact = [
             h,
@@ -65,6 +71,7 @@ public struct ProtectionPolicy: Sendable {
         home = p.home
         applicationsDirs = p.applicationsDirs
         hardSubtrees = p.hardSubtrees
+        hardExceptions = p.hardExceptions
         hardExact = p.hardExact
         softSubtrees = p.softSubtrees + extraSoft
     }
@@ -75,7 +82,8 @@ public struct ProtectionPolicy: Sendable {
 
     public func protection(of url: URL) -> Protection {
         let target = Self.components(url)
-        if hardSubtrees.contains(where: { Self.matches(prefix: $0, target, exact: false) })
+        let excepted = hardExceptions.contains { Self.matches(prefix: $0, target, exact: false) }
+        if (!excepted && hardSubtrees.contains(where: { Self.matches(prefix: $0, target, exact: false) }))
             || hardExact.contains(where: { Self.matches(prefix: $0, target, exact: true) }) {
             return .hard
         }

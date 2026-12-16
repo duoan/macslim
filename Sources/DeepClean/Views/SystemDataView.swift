@@ -367,7 +367,7 @@ struct SystemDataView: View {
     private func cleanLeftovers() async {
         busy = "leftovers"
         message = nil
-        // 和智能扫描一样按规则清：受保护的（聊天记录之类）即使猜错了也不会被删
+        // 和一键瘦身一样按规则清：受保护的（聊天记录之类）即使猜错了也不会被删
         let report = await model.clean(leftovers.map(\.item), origin: .rule)
         message = tr("已卸载应用留下的 \(formatBytes(report.bytes)) 已移到废纸篓。到\"废纸篓\"页清空就能腾出空间")
         busy = nil

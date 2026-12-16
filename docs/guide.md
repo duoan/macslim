@@ -5,15 +5,16 @@
 - [Install](#install)
 - [Permissions](#permissions)
 - [Overview](#overview)
-- [Smart Scan](#smart-scan)
+- [Slim Down](#slim-down)
 - [System Data](#system-data)
 - [Developer Junk and App Caches](#developer-junk-and-app-caches)
-- [Large & Old Files](#large--old-files)
+- [Big Files](#big-files)
 - [Uninstaller](#uninstaller)
-- [Space Lens](#space-lens)
+- [Disk Map](#disk-map)
 - [Trash](#trash)
 - [History: undo a cleanup](#history-undo-a-cleanup)
 - [Settings](#settings)
+- [Command line](#command-line)
 - [Updating and removing MacSlim](#updating-and-removing-macslim)
 - [Troubleshooting](#troubleshooting)
 
@@ -57,9 +58,9 @@ Updates keep the permission: every release is signed with the same certificate.
 
 The disk bar shows your startup disk: what's used and what's free. After a scan, the part MacSlim can clean is colored by category (browsers, developer, apps, system caches, logs). Click **ⓘ** for an explanation of how macOS counts space.
 
-## Smart Scan
+## Slim Down
 
-Click **Start Smart Scan**. Scanning only reads files and usually takes a few seconds.
+Click **Scan My Mac**. Scanning only reads files and usually takes a few seconds.
 
 Results are grouped by category. Each row shows:
 
@@ -76,6 +77,7 @@ Things to know:
 - **Items cleaned by the tool itself** (Homebrew, conda, Docker) run that tool's own cleanup command. They can't be undone, and the row says so. Only pure caches among them (conda's downloaded packages, Docker's build cache) are ticked.
 - **Leftovers of uninstalled apps** are found by bundle ID and by known folder names, including hidden folders in your home folder (`~/.codex`, `~/.cursor`, `~/.config/zed`…). If MacSlim can still find the app, any app with that name, or its command-line tool, the folder isn't listed. Anything that changed in the last 3 days stays unticked, in case the app lives on an external disk.
 - **Projects**: `node_modules`, `.venv`, `target`, `.build`, `build`, `__pycache__` and similar folders are grouped per project. Projects untouched for 30 days are ticked; projects you're working on are listed but unticked. Folders tracked by git, projects in iCloud, and virtual environments holding your own files are never listed.
+- **Apple apps**: Podcasts episodes you downloaded, Messages preview thumbnails, old iTunes library backups and iPhone/iPad software updates are ticked. Photos, videos and files from Messages chats, Apple Music downloads, iPhone/iPad backups and attachment copies Mail saved are listed unticked, because each one says what you would lose. Your mail itself and your Messages chat history are never touched.
 
 Space is freed when the Trash is emptied (see [Trash](#trash)).
 
@@ -88,7 +90,7 @@ Space is freed when the Trash is emptied (see [Trash](#trash)).
 | Row | What the button does |
 |---|---|
 | **In-app caches** | Web and graphics caches that apps like Slack and VS Code keep in their own folders. **Clean** moves them to the Trash. |
-| **Data left by uninstalled apps** | The same leftovers Smart Scan finds. **Clean** moves them to the Trash. |
+| **Data left by uninstalled apps** | The same leftovers Slim Down finds. **Clean** moves them to the Trash. |
 | **Chrome on-device AI (Gemini Nano)** | Chrome downloads a ~4 GB model in the background. **Turn Off & Delete** turns the feature off in Chrome and deletes the model, so it isn't downloaded again. |
 | **iOS simulator runtimes** | Simulator systems downloaded by Xcode. Each can be removed (Xcode downloads it again when needed). |
 | **Apple Intelligence** | Shown for information. The models sit in a protected system area that no app can delete; macOS removes them itself when it needs space. |
@@ -97,16 +99,16 @@ Space is freed when the Trash is emptied (see [Trash](#trash)).
 
 ## Developer Junk and App Caches
 
-These pages show the Smart Scan results for one category. **Developer Junk** includes:
+These pages show the Slim Down results for one category. **Developer Junk** includes:
 
 - Xcode DerivedData, Archives, old device symbols, simulator caches;
 - old JetBrains IDE versions (PyCharm 2025.2 when you use 2026.3), and the current version's caches if you haven't opened the IDE for a while;
 - package-manager caches: npm, pnpm, yarn, bun, deno, pip, uv, poetry, conda, Cargo, Go, Gradle, Maven, CocoaPods, Composer, Bundler, NuGet and more;
 - old versions of command-line tools (Claude Code, Cursor Agent) and the backups tools leave next to themselves when they update;
-- project build output (see [Smart Scan](#smart-scan));
+- project build output (see [Slim Down](#slim-down));
 - Homebrew, conda and Docker cleanups.
 
-## Large & Old Files
+## Big Files
 
 Click **Scan** (on an empty page) or **Scan Again** to find files in your home folder that are over 500 MB, or over 100 MB and not opened for six months. `~/Library` and hidden folders are skipped; apps and libraries count as one item.
 
@@ -125,7 +127,7 @@ Click **Uninstall**. The app and the ticked files go to the Trash; you can resto
 
 For JetBrains IDEs, the IDE's versioned folders are found too. Caches and logs are ticked; settings, plugins and scratch files are listed unticked. Data used by another JetBrains IDE you still have, or by JetBrains Toolbox, is never touched.
 
-## Space Lens
+## Disk Map
 
 A ring chart of your home folder. Click a folder to go inside; use **‹** to go back. Right-click a row to **Show in Finder**, **Move to Trash…**, or, for iCloud files, **Remove Download**. **Recalculate** measures again.
 
@@ -147,6 +149,17 @@ The history file lives at `~/Library/Application Support/MacSlim/history.jsonl`.
 ## Settings
 
 Open **MacSlim › Settings** (⌘,). **Language** is **Same as System** by default; choose English or 简体中文 and click **Reopen Now**.
+
+## Command line
+
+The `macslim` command runs the same scan in your terminal and never changes a file:
+
+```bash
+macslim            # what can be cleaned, by category
+macslim --paths    # with every path (your home folder is shown as ~)
+```
+
+Homebrew installs it. With the downloaded zip, link it once: `sudo ln -sf /Applications/MacSlim.app/Contents/Helpers/macslim /usr/local/bin/macslim`. It runs with your terminal's permissions, so give the terminal Full Disk Access for a complete scan.
 
 ## Updating and removing MacSlim
 
@@ -171,4 +184,4 @@ That app is running. Click **Quit**, or quit it yourself, and scan again.
 Open History and click **Restore** on that cleanup, before you empty the Trash.
 
 **I found a bug or a folder MacSlim should know about.**
-[Open an issue](https://github.com/duoan/macslim/issues). The output of `swift run dcscan --paths` helps, but check it for private paths first.
+[Open an issue](https://github.com/duoan/macslim/issues). The output of `macslim --paths` helps, but check it for private paths first.

@@ -18,7 +18,7 @@ struct OverviewView: View {
                         model.section = .smartScan
                         model.startScan()
                     } label: {
-                        Label(model.isScanning ? "正在扫描…" : "开始智能扫描", systemImage: "sparkles")
+                        Label(model.isScanning ? "正在扫描…" : "扫描我的 Mac", systemImage: "sparkles")
                             .font(.title3)
                             .padding(.horizontal, 24)
                             .padding(.vertical, 6)

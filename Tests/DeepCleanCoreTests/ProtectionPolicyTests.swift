@@ -22,6 +22,16 @@ import Testing
         #expect(policy.protection(of: h.url("Library/Mobile Documents/com~apple~CloudDocs/a.txt")) == .hard)
     }
 
+    /// 信息：聊天记录和整个文件夹删不掉；附件和预览缩略图里面的东西可以清。
+    @Test func messagesAttachmentsAreNotHard() {
+        #expect(policy.protection(within: h.url("Library/Messages")) == .hard)
+        #expect(policy.protection(of: h.url("Library/Messages/Attachments")) == .hard)
+        #expect(policy.protection(of: h.url("Library/Messages/Archive/x")) == .hard)
+        #expect(policy.protection(within: h.url("Library/Messages/Attachments/0a")) == .none)
+        #expect(policy.protection(within: h.url("Library/Messages/Caches/Previews")) == .none)
+        #expect(policy.permits(h.url("Library/Messages/Attachments/0a"), origin: .rule))
+    }
+
     @Test func topLevelFolderItselfHardContentsNot() {
         #expect(policy.protection(of: h.root) == .hard)
         #expect(policy.protection(of: h.url("Documents")) == .hard)

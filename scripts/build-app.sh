@@ -16,11 +16,14 @@ ARCH_FLAGS=()
 for a in ${ARCHS:-arm64}; do ARCH_FLAGS+=(--arch "$a"); done
 
 swift build -c release "${ARCH_FLAGS[@]}" --product DeepClean
-BIN="$(swift build -c release "${ARCH_FLAGS[@]}" --product DeepClean --show-bin-path)/DeepClean"
+swift build -c release "${ARCH_FLAGS[@]}" --product macslim
+BIN_DIR="$(swift build -c release "${ARCH_FLAGS[@]}" --show-bin-path)"
 
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/$NAME"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Helpers"
+cp "$BIN_DIR/DeepClean" "$APP/Contents/MacOS/$NAME"
+# 命令行工具：Homebrew 把它链接成 macslim；直接下载的用户可以自己链接到 PATH 里
+cp "$BIN_DIR/macslim" "$APP/Contents/Helpers/macslim"
 cp scripts/Info.plist "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $BUILD_NUMBER" "$APP/Contents/Info.plist"
 cp scripts/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
@@ -45,6 +48,8 @@ if [ -z "$IDENTITY" ]; then
 fi
 KEYCHAIN_ARGS=()
 [ -n "${SIGN_KEYCHAIN:-}" ] && KEYCHAIN_ARGS=(--keychain "$SIGN_KEYCHAIN")
+# 先签里面的命令行工具，再签整个应用
+codesign --force --sign "$IDENTITY" ${KEYCHAIN_ARGS[@]+"${KEYCHAIN_ARGS[@]}"} --identifier "$BUNDLE_ID.cli" "$APP/Contents/Helpers/macslim"
 codesign --force --sign "$IDENTITY" ${KEYCHAIN_ARGS[@]+"${KEYCHAIN_ARGS[@]}"} --identifier "$BUNDLE_ID" "$APP"
 codesign --verify --strict "$APP"
 echo "$NAME $VERSION ($BUILD_NUMBER) → ${APP}，签名：$IDENTITY"

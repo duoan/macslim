@@ -6,12 +6,12 @@ let package = Package(
     platforms: [.macOS(.v26)],
     products: [
         .executable(name: "DeepClean", targets: ["DeepClean"]),
-        .executable(name: "dcscan", targets: ["dcscan"]),
+        .executable(name: "macslim", targets: ["macslim"]),
     ],
     targets: [
         .target(name: "DeepCleanCore"),
         .executableTarget(name: "DeepClean", dependencies: ["DeepCleanCore"]),
-        .executableTarget(name: "dcscan", dependencies: ["DeepCleanCore"]),
+        .executableTarget(name: "macslim", dependencies: ["DeepCleanCore"]),
         .testTarget(name: "DeepCleanCoreTests", dependencies: ["DeepCleanCore"]),
     ]
 )

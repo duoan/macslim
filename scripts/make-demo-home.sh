@@ -106,6 +106,13 @@ fill "Library/Caches/com.tinyspeck.slackmacgap" 300
 fill "Library/Containers/com.apple.mail/Data/Library/Mail Downloads" 120
 one "Library/Group Containers/243LU875E5.groups.com.apple.podcasts/Library/Cache/episode-1.mp3" 64
 one "Library/Group Containers/243LU875E5.groups.com.apple.podcasts/Library/Cache/episode-2.mp3" 64
+fill "Library/Messages/Attachments/3f" 900
+fill "Library/Messages/Attachments/a1" 700
+fill "Library/Messages/Caches/Previews" 60
+touch Library/Messages/chat.db
+fill "Music/Music/Media.localized/Apple Music/Taylor Swift" 400
+one "Library/iTunes/iPhone Software Updates/iPhone17,1_26.1_Restore.ipsw" 1024
+fill "Library/Application Support/MobileSync/Backup/00008110-001A2B3C4D5E" 600
 fill Library/Logs/DiagnosticReports 90
 
 # ── 已经卸载的应用留下的 ─────────────────────────────────

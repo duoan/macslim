@@ -159,7 +159,7 @@ public struct SystemDataScanner: Sendable {
         }
         switch id {
         case "appData":
-            return make(tr("应用数据"), tr("各应用自己的数据：聊天记录、设置、索引、下载的模型。能清的缓存已经在\"智能扫描\"里列出来了"), .keep)
+            return make(tr("应用数据"), tr("各应用自己的数据：聊天记录、设置、索引、下载的模型。能清的缓存已经在\"一键瘦身\"里列出来了"), .keep)
         case "containers":
             return make(tr("沙盒应用数据"), bytes == nil ? tr("需要完全磁盘访问权限才能看")
                             : tr("微信等 App Store 应用的全部数据（聊天记录、文件）。要清就在那个应用自己的\"存储空间\"设置里清"), .keep)
