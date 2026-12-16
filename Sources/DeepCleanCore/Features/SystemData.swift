@@ -25,6 +25,8 @@ public struct SystemDataPart: Identifiable, Hashable, Sendable {
     public var verdict: Verdict
     /// 占得最多的几个（名字已经换成人能看懂的）。
     public var top: [NamedSize]
+    /// 应用数据两部分：各子文件夹量到的大小（减掉别处列出的可清理项时用）。
+    var contents: [URL: Int64] = [:]
 }
 
 public struct SystemDataScanner: Sendable {
@@ -69,6 +71,8 @@ public struct SystemDataScanner: Sendable {
         "orca": "Orca", "Zed": "Zed", "obsidian": "Obsidian", "Codex": "Codex", "Antigravity": "Antigravity",
         "com.baidu.BaiduNetdisk-mac": tr("百度网盘"), "Caches": tr("缓存"), "Slack": "Slack", "discord": "Discord",
         "Microsoft": tr("Microsoft 应用"), "Firefox": "Firefox", "zoom.us": "Zoom",
+        // 和一键瘦身里的规则（ios.backups）叫同一个名字
+        "MobileSync": tr("iPhone、iPad 本地备份"),
     ]
 
     func friendly(_ name: String) -> String {
@@ -82,8 +86,8 @@ public struct SystemDataScanner: Sendable {
         return name
     }
 
-    /// 文件夹里各子项的大小，同名（换成中文名后）合并，取最大的几个。
-    func top(of dirs: [URL], limit: Int = 6) async -> (total: Int64?, top: [SystemDataPart.NamedSize]) {
+    /// 文件夹里各子项的大小；一个都读不了时返回 nil。
+    func childSizes(of dirs: [URL]) async -> [URL: Int64]? {
         var children: [URL] = []
         var readable = false
         for dir in dirs {
@@ -91,21 +95,76 @@ public struct SystemDataScanner: Sendable {
             readable = true
             children += names.filter { $0 != ".DS_Store" }.map { dir.appending(path: $0, directoryHint: .inferFromPath) }
         }
-        guard readable else { return (nil, []) }
-        let sizes = await withTaskGroup(of: (String, Int64).self) { group in
+        guard readable else { return nil }
+        return await withTaskGroup(of: (URL, Int64).self) { group in
             for url in children {
-                group.addTask { (url.lastPathComponent, DiskUsage.allocatedSize(of: url).bytes) }
+                group.addTask { (url, DiskUsage.allocatedSize(of: url).bytes) }
             }
-            var all: [(String, Int64)] = []
-            for await s in group { all.append(s) }
+            var all: [URL: Int64] = [:]
+            for await (url, bytes) in group { all[url] = bytes }
             return all
         }
+    }
+
+    /// 同名（换成中文名后）合并，取最大的几个。
+    func summarize(_ sizes: [URL: Int64], limit: Int = 6) -> (total: Int64, top: [SystemDataPart.NamedSize]) {
         var merged: [String: Int64] = [:]
-        for (name, bytes) in sizes { merged[friendly(name), default: 0] += bytes }
+        for (url, bytes) in sizes { merged[friendly(url.lastPathComponent), default: 0] += bytes }
         let total = merged.values.reduce(0, +)
-        let top = merged.filter { $0.value > 0 }.sorted { $0.value > $1.value }.prefix(limit)
-            .map { SystemDataPart.NamedSize(name: $0.key, bytes: $0.value) }
+        let top = merged.filter { $0.value > 0 }.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+            .prefix(limit).map { SystemDataPart.NamedSize(name: $0.key, bytes: $0.value) }
         return (total, Array(top))
+    }
+
+    /// 应用数据的一部分：没权限读时 bytes 为 nil。
+    func appPart(id: String, sizes: [URL: Int64]?) -> SystemDataPart? {
+        guard let sizes else { return Self.part(id: id, bytes: nil, top: []) }
+        let (total, top) = summarize(sizes)
+        var part = Self.part(id: id, bytes: total, top: top)
+        part?.contents = sizes
+        return part
+    }
+
+    /// 上面（应用内缓存、已卸载应用留下的数据）和一键瘦身里已经列出来能清的，从两部分应用数据里减掉：
+    /// 同一份东西不能上面说能清，下面又说是"有用的数据"。整个子文件夹都列了就拿掉，只列了里面的一部分就减掉那部分。
+    public func excluding(_ listed: [URL], from parts: [SystemDataPart]) -> [SystemDataPart] {
+        let removable = Self.outermost(listed.map { Self.key($0) })
+        guard !removable.isEmpty else { return parts }
+        return parts.map { part in
+            guard !part.contents.isEmpty else { return part }
+            var sizes: [URL: Int64] = [:]
+            for (url, bytes) in part.contents {
+                let path = Self.key(url)
+                if removable.contains(where: { path == $0 || path.hasPrefix($0 + "/") }) { continue }
+                let inside = removable.filter { $0.hasPrefix(path + "/") }
+                let removed = inside.reduce(Int64(0)) { $0 + DiskUsage.allocatedSize(of: URL(filePath: $1)).bytes }
+                sizes[url] = max(0, bytes - removed)
+            }
+            var copy = part
+            (copy.bytes, copy.top) = summarize(sizes)
+            copy.contents = sizes
+            return copy
+        }
+    }
+
+    /// 比较用的路径（APFS 默认不分大小写）。
+    private static func key(_ url: URL) -> String { url.standardizedFileURL.path.lowercased() }
+
+    /// 去掉重复的、和已经在别的路径里面的，免得同一块减两次。
+    private static func outermost(_ paths: [String]) -> [String] {
+        var kept: [String] = []
+        for path in Set(paths).sorted() where !kept.contains(where: { path == $0 || path.hasPrefix($0 + "/") }) {
+            kept.append(path)
+        }
+        return kept
+    }
+
+    static let minimumShownBytes: Int64 = 1_000_000
+
+    /// 页面上列哪些、按什么顺序：不到 1 MB 的不列（比如没下载更新时留下的空文件夹），
+    /// 没权限读的照样列（提醒用户授权），大的在前。
+    public static func shown(_ parts: [SystemDataPart]) -> [SystemDataPart] {
+        parts.filter { ($0.bytes ?? .max) >= minimumShownBytes }.sorted { ($0.bytes ?? -1) > ($1.bytes ?? -1) }
     }
 
     func size(_ urls: [URL]) async -> Int64? {
@@ -116,9 +175,9 @@ public struct SystemDataScanner: Sendable {
 
     public func measure() async -> [SystemDataPart] {
         let library = home.appending(path: "Library", directoryHint: .isDirectory)
-        async let appData = top(of: [library.appending(path: "Application Support", directoryHint: .isDirectory)])
-        async let containers = top(of: [library.appending(path: "Containers", directoryHint: .isDirectory),
-                                        library.appending(path: "Group Containers", directoryHint: .isDirectory)])
+        async let appData = childSizes(of: [library.appending(path: "Application Support", directoryHint: .isDirectory)])
+        async let containers = childSizes(of: [library.appending(path: "Containers", directoryHint: .isDirectory),
+                                               library.appending(path: "Group Containers", directoryHint: .isDirectory)])
 
         // AssetsV2：模拟器系统、macOS 更新包、其余是 Siri / 听写 / 翻译 / Apple 智能等语言和模型资源。
         let assetNames = (try? FileManager.default.contentsOfDirectory(atPath: assetsDir.path)) ?? []
@@ -143,14 +202,12 @@ public struct SystemDataScanner: Sendable {
         async let dev = size(devDirs)
         async let preboot = prebootBytes()
 
-        let (appTotal, appTop) = await appData
-        let (boxTotal, boxTop) = await containers
-        let bytes: [(String, Int64?, [SystemDataPart.NamedSize])] = [
-            ("appData", appTotal, appTop), ("containers", boxTotal, boxTop), ("appleAI", await ai, []),
-            ("appleAssets", await apple, []), ("macUpdate", await update, []), ("preboot", await preboot, []),
-            ("vm", await vm, []), ("temp", await temp, []), ("devTools", await dev, []),
+        let apps = [appPart(id: "appData", sizes: await appData), appPart(id: "containers", sizes: await containers)]
+        let bytes: [(String, Int64?)] = [
+            ("appleAI", await ai), ("appleAssets", await apple), ("macUpdate", await update), ("preboot", await preboot),
+            ("vm", await vm), ("temp", await temp), ("devTools", await dev),
         ]
-        return bytes.compactMap { Self.part(id: $0.0, bytes: $0.1, top: $0.2) }
+        return apps.compactMap { $0 } + bytes.compactMap { Self.part(id: $0.0, bytes: $0.1, top: []) }
     }
 
     /// 按 id 写好标题和说明。bytes 为 nil（没有这一部分）时返回 nil，只有两类应用数据会显示"没权限读"。
@@ -160,7 +217,7 @@ public struct SystemDataScanner: Sendable {
         }
         switch id {
         case "appData":
-            return make(tr("应用数据"), tr("各应用自己的数据：聊天记录、设置、索引、下载的模型。能清的缓存已经在\"一键瘦身\"里列出来了"), .keep)
+            return make(tr("应用数据"), tr("各应用自己的数据：聊天记录、设置、索引、下载的模型。上面和\"一键瘦身\"里列出来能清的，不算在这里"), .keep)
         case "containers":
             return make(tr("沙盒应用数据"), bytes == nil ? tr("需要完全磁盘访问权限才能看")
                             : tr("微信等 App Store 应用的全部数据（聊天记录、文件）。要清就在那个应用自己的\"存储空间\"设置里清"), .keep)

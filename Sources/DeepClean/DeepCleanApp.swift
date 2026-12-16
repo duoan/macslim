@@ -6,7 +6,8 @@ struct DeepCleanApp: App {
     @State private var model = AppModel(env: .make())
 
     var body: some Scene {
-        WindowGroup(model.env.isFixture && !model.env.isDemo ? "Mac瘦身（测试家目录）" : "Mac瘦身") {
+        // 只要一个窗口（没有"新建窗口"）：所有窗口共用一个 AppModel，开两个的话在一个里换页，另一个也跟着换。
+        Window(model.env.isFixture && !model.env.isDemo ? "Mac瘦身（测试家目录）" : "Mac瘦身", id: "main") {
             ContentView()
                 .environment(model)
                 .frame(minWidth: 900, minHeight: 600)
@@ -14,6 +15,7 @@ struct DeepCleanApp: App {
         }
         Settings {
             SettingsView()
+                .environment(model)
         }
     }
 }

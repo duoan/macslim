@@ -7,6 +7,21 @@ import Testing
 
     private func names(_ leftovers: [Leftover]) -> [String] { leftovers.map(\.url.lastPathComponent).sorted() }
 
+    /// 报告和清理记录里的名字。文件夹就叫应用名时，不写成"VLC · VLC"，写它在哪儿。
+    @Test func titleNamesTheFolderOrWhereItIs() {
+        let vlc = InstalledApp(url: URL(filePath: "/Applications/VLC.app"), bundleID: "org.videolan.vlc", name: "VLC")
+        func title(_ path: String) -> String {
+            Leftover(url: URL(filePath: path), bytes: 1, match: .name, protection: .none).title(for: vlc)
+        }
+        #expect(title("/u/Library/Application Support/VLC") == "VLC · Application Support")
+        #expect(title("/u/Library/Caches/vlc") == "VLC · Caches")
+        #expect(title("/u/Library/Preferences/org.videolan.vlc.plist") == "VLC · org.videolan.vlc.plist")
+        let code = InstalledApp(url: URL(filePath: "/Applications/Visual Studio Code.app"), bundleID: "com.microsoft.VSCode",
+                                name: "Code", displayName: "Visual Studio Code")
+        let leftover = Leftover(url: URL(filePath: "/u/Library/Application Support/Code"), bytes: 1, match: .name, protection: .none)
+        #expect(leftover.title(for: code) == "Visual Studio Code · Application Support")
+    }
+
     @Test func bundleIDMatchesAcrossLibraryDirs() throws {
         let h = try TempHome()
         try h.file("Library/Application Support/com.foo.App/data", bytes: 100)

@@ -148,6 +148,51 @@ final class FakeQuitter: AppQuitting, @unchecked Sendable {
         #expect((parts["vm"]?.bytes ?? 0) >= 40_000)
     }
 
+    /// 上面（和一键瘦身里）列出来能清的，不能在下面又算成"有用的数据"：已卸载应用的残留整个拿掉，
+    /// 应用文件夹里能清的部分（飞书更新包）从它的大小里减掉。
+    @Test func removableThingsListedElsewhereAreNotUsefulData() async throws {
+        let h = try TempHome()
+        try h.file("Library/Application Support/Claude/x", bytes: 300_000)
+        try h.file("Library/Application Support/Arc/x", bytes: 200_000)
+        try h.file("Library/Application Support/LarkShell/data/x", bytes: 100_000)
+        try h.file("Library/Application Support/LarkShell/update/update.noindex/x", bytes: 150_000)
+        try h.file("Library/Containers/com.tencent.xinWeChat/Data/x", bytes: 250_000)
+        try h.file("Library/Containers/com.example.Kept/Data/x", bytes: 50_000)
+        let scanner = SystemDataScanner(home: h.root, installedApps: [], assetsDir: h.url("none"), vmDir: h.url("none"),
+                                        tempDirs: [])
+        let measured = await scanner.measure()
+        let before = try #require(measured.first { $0.id == "appData" })
+        #expect((before.bytes ?? 0) >= 750_000)
+
+        let listed = [h.url("Library/Application Support/Arc"),
+                      h.url("Library/Application Support/LarkShell/update/update.noindex"),
+                      h.url("Library/Containers/com.tencent.xinWeChat"),
+                      // 同一个东西在两处都列了（一键瘦身和这一页），只减一次
+                      h.url("Library/Application Support/LarkShell/update/update.noindex/x")]
+        let parts = Dictionary(uniqueKeysWithValues: scanner.excluding(listed, from: measured).map { ($0.id, $0) })
+        let appData = try #require(parts["appData"])
+        #expect(appData.top.map(\.name) == ["Claude", "飞书"])
+        let lark = try #require(appData.top.first { $0.name == "飞书" })
+        #expect(lark.bytes >= 100_000 && lark.bytes < 150_000)
+        #expect((appData.bytes ?? 0) >= 400_000 && (appData.bytes ?? 0) < 500_000)
+        let containers = try #require(parts["containers"])
+        #expect(containers.top.map(\.name) == ["com.example.Kept"])
+        #expect((containers.bytes ?? 0) < 100_000)
+    }
+
+    @Test func namesIPhoneBackups() {
+        let scanner = SystemDataScanner(home: URL(filePath: "/nonexistent"), installedApps: [])
+        #expect(scanner.friendly("MobileSync") == "iPhone、iPad 本地备份")
+    }
+
+    /// 几 KB 的部分（没装的系统更新留下的空文件夹）不显示；没权限读的照样显示，告诉用户要授权。
+    @Test func hidesPartsThatAreEffectivelyEmpty() throws {
+        let parts = [("macUpdate", Int64(8_192)), ("vm", 2_000_000), ("temp", 900_000), ("devTools", 5_000_000)]
+            .compactMap { SystemDataScanner.part(id: $0.0, bytes: $0.1, top: []) }
+            + [try #require(SystemDataScanner.part(id: "containers", bytes: nil, top: []))]
+        #expect(SystemDataScanner.shown(parts).map(\.id) == ["devTools", "vm", "containers"])
+    }
+
     @Test func readsPrebootUsageFromDiskutil() async throws {
         let h = try TempHome()
         let plist = try PropertyListSerialization.data(fromPropertyList: ["CapacityInUse": 18_783_850_496], format: .xml, options: 0)

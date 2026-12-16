@@ -67,7 +67,8 @@ final class AppModel {
     }
     var installedApps: [InstalledApp] = []
     var deepCleanTrashBytes: Int64 = 0
-    var lastClean: (date: Date, bytes: Int64)?
+    /// trashedOnly：这次全是移到废纸篓的（没有直接删除、移除下载的），界面上就说"移到了废纸篓"。
+    var lastClean: (date: Date, bytes: Int64, trashedOnly: Bool)?
 
     var largeFiles: [LargeFile]?
     var largeFilesChecked = 0
@@ -77,6 +78,8 @@ final class AppModel {
     var spaceCache: [URL: SpaceLevel] = [:]
 
     private var scanTask: Task<Void, Never>?
+    /// 每开始一次扫描加一：取消掉的旧扫描还在回报进度、或者晚一步扫完时，不让它盖掉新的。
+    private var scanGeneration = 0
     private var largeFileTask: Task<[LargeFile], Never>?
     private var observers: [NSObjectProtocol] = []
 
@@ -112,6 +115,13 @@ final class AppModel {
 
     func startScan() {
         guard !isScanning else { return }
+        runScan(quiet: false)
+    }
+
+    /// quiet：文件变了之后的重新扫描。旧结果一直显示着，勾选照用户原来的（见 ScanResult.selection）。
+    private func runScan(quiet: Bool) {
+        scanGeneration += 1
+        let generation = scanGeneration
         scanState = .scanning(ScanProgress(finished: 0, total: 0))
         scanTask = Task {
             let scanEnv = env.refreshedScanEnvironment()
@@ -119,16 +129,40 @@ final class AppModel {
             hasFullDiskAccess = scanEnv.hasFullDiskAccess
             let result = await env.scanner.scan(env: scanEnv, basePolicy: env.policy) { progress in
                 Task { @MainActor in
-                    guard self.isScanning else { return }
+                    guard self.isScanning, self.scanGeneration == generation else { return }
                     self.scanState = .scanning(progress)
                 }
             }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, scanGeneration == generation else { return }
+            let known = Set(items.map(\.id))
             lastResult = result
             refreshRunningApps()
-            selection = Set(result.items.filter { $0.isDefaultSelected(running: runningBundleIDs) }.map(\.id))
+            selection = quiet
+                ? result.selection(keeping: selection, known: known, running: runningBundleIDs)
+                : Set(result.items.filter { $0.isDefaultSelected(running: runningBundleIDs) }.map(\.id))
             scanState = .done(result)
         }
+    }
+
+    /// 移动、恢复、删除了文件之后都要调这里（不管在哪一页做的），因为别的页面的结果可能都过时了：
+    /// - 一键瘦身（和开发者垃圾、应用缓存）：已经不在的项目马上拿掉，再在后台悄悄重新扫描一次，
+    ///   不换页、旧结果一直显示着，扫完换上新的；扫描期间"移到废纸篓"按钮是灰的，不会去清过时的项目；
+    /// - 空间地图：整个重新量；大文件：已经不在的拿掉；概览：磁盘空间、废纸篓大小。
+    func diskChanged() async {
+        spaceCache = [:]
+        largeFiles?.removeAll { !FileSystem.lexists($0.url) }
+        if let result = lastResult {
+            let pruned = result.droppingGoneItems()
+            lastResult = pruned
+            selection.formIntersection(pruned.items.map(\.id))
+            if case .done = scanState { scanState = .done(pruned) }
+        }
+        if lastResult != nil || isScanning {
+            // 正在扫的那次可能是改动之前开始的，结果靠不住：重新来
+            scanTask?.cancel()
+            runScan(quiet: lastResult != nil)
+        }
+        await refreshOverview()
     }
 
     func scanLargeFiles() {
@@ -197,16 +231,24 @@ final class AppModel {
         let running = NSWorkspace.shared.runningApplications
         let ids = Set(running.compactMap(\.bundleIdentifier))
         let names = Set(running.compactMap(\.localizedName))
-        let items = items.map { $0.droppingCachesOfRunningApps(bundleIDs: ids, names: names) }
+        // 在别的页面已经清掉的（路径一个都不在了）不交给 Cleaner：不然报告里写"已完成 0 KB"，像是这次处理了它
+        let items = items.map { $0.droppingCachesOfRunningApps(bundleIDs: ids, names: names) }.filter { !$0.isGone }
         let report = await env.makeCleaner(extraSoftPaths: lastResult?.softPaths ?? []).clean(items, origin: origin)
-        await refreshOverview()
+        await diskChanged()
         return report
     }
 
     func uninstall(app: CleanItem, leftovers: [CleanItem]) async -> CleanReport {
         refreshRunningApps()
         let report = await env.makeCleaner(extraSoftPaths: lastResult?.softPaths ?? []).uninstall(app: app, leftovers: leftovers)
-        await refreshOverview()
+        await diskChanged()
+        return report
+    }
+
+    /// iCloud 文件"移除下载"（大文件页、空间地图共用）。
+    func evict(_ files: [LargeFile]) async -> CleanReport {
+        let report = await Evictor(ubiquity: SystemUbiquity(), history: env.history).evict(files)
+        await diskChanged()
         return report
     }
 
@@ -219,7 +261,7 @@ final class AppModel {
     }
 
     func appName(for bundleID: String) -> String {
-        installedApps.first { $0.bundleID.caseInsensitiveCompare(bundleID) == .orderedSame }?.name
+        installedApps.first { $0.bundleID.caseInsensitiveCompare(bundleID) == .orderedSame }?.displayName
             ?? NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.localizedName
             ?? bundleID
     }
@@ -239,11 +281,11 @@ final class AppModel {
     }
 
     /// 最近一次清理会话（有移到废纸篓或执行命令的记录）的时间和字节数。
-    static func lastClean(from history: HistoryStore) async -> (date: Date, bytes: Int64)? {
+    static func lastClean(from history: HistoryStore) async -> (date: Date, bytes: Int64, trashedOnly: Bool)? {
         let records = ((try? await history.all()) ?? []).filter { $0.kind == .trashed || $0.kind == .commandRun }
         guard let last = records.last else { return nil }
         let session = records.filter { $0.sessionID == last.sessionID }
-        return (last.date, session.reduce(0) { $0 + $1.bytes })
+        return (last.date, session.reduce(0) { $0 + $1.bytes }, session.allSatisfy { $0.kind == .trashed })
     }
 }
 

@@ -10,6 +10,8 @@ struct SystemDataView: View {
     @State private var measuring = false
     @State private var change: SystemDataHistory.Change?
     @State private var chrome = ChromeState()
+    /// Chrome 的模型是 Mac瘦身移到废纸篓的，现在还在废纸篓里。
+    @State private var chromeModelInTrash = false
     @State private var runtimes: [SimulatorRuntime] = []
     @State private var appleAI: Bool?
     @State private var busy: String?
@@ -55,13 +57,15 @@ struct SystemDataView: View {
                 } header: {
                     Text("苹果自带应用的数据")
                 } footer: {
+                    // 不固定高度的话，英文在节脚里只显示一行，后半句被截掉
                     Text("这些应用是 macOS 自带的，删不掉；不用它们的话，可以把它们在这台 Mac 上的数据整个删掉。会先退出应用，文件先进废纸篓。")
                         .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Section {
                 if let parts {
-                    ForEach(parts.sorted { ($0.bytes ?? -1) > ($1.bytes ?? -1) }) { partRow($0) }
+                    ForEach(SystemDataScanner.shown(parts)) { partRow($0) }
                 } else {
                     HStack {
                         ProgressView().controlSize(.small)
@@ -180,7 +184,9 @@ struct SystemDataView: View {
     private var chromeRow: some View {
         featureRow(icon: "globe", title: tr("Chrome 端侧 AI（Gemini Nano）"),
                    detail: !chrome.present ? tr("没有装 Chrome")
-                       : chrome.disabled ? (chrome.modelBytes > 0 ? tr("已经关掉，但模型文件还在") : tr("已经关掉，模型已删除"))
+                       : chrome.disabled ? (chrome.modelBytes > 0 ? tr("已经关掉，但模型文件还在")
+                           : chromeModelInTrash ? tr("已经关掉，模型已移到废纸篓（清空废纸篓后才腾出空间）")
+                           : tr("已经关掉，没有模型文件"))
                        : tr("开着。Chrome 会在后台下载约 4 GB 的模型，只删文件会再下载回来"),
                    bytes: chrome.modelBytes) {
             if chrome.present && !(chrome.disabled && chrome.modelBytes == 0) {
@@ -331,13 +337,21 @@ struct SystemDataView: View {
         async let orphans = Self.find(UninstalledLeftoversProvider(), scanEnv)
         let home = env.home
         async let apple = Task.detached(priority: .userInitiated) { AppleApps.scan(home: home) }.value
+        async let trashed = env.trashManager.deepCleanItemsInTrash()
 
         chrome = ChromeState(present: ai.isPresent, disabled: ai.isDisabled, modelBytes: await modelBytes)
+        let modelPath = ai.modelDir.standardizedFileURL.path
+        chromeModelInTrash = ((try? await trashed) ?? []).contains {
+            $0.originalPath.map { URL(filePath: $0).standardizedFileURL.path } == modelPath
+        }
         runtimes = await listed
         appCaches = await caches
         leftovers = await orphans
         appleApps = await apple.sorted { $0.bytes > $1.bytes }
-        let fresh = await measured
+        // 上面列出来能清的（这一页的、一键瘦身里建议清的），不能在下面又算成"有用的数据"
+        let removable = (appCaches + leftovers).flatMap(\.item.paths) + model.items.filter { $0.safety == .safe }.flatMap(\.paths)
+        let raw = await measured
+        let fresh = await Task.detached(priority: .userInitiated) { scanner.excluding(removable, from: raw) }.value
         parts = fresh
         measuring = false
         let sizes = Dictionary(uniqueKeysWithValues: fresh.compactMap { p in p.bytes.map { (p.id, $0) } })
@@ -365,7 +379,7 @@ struct SystemDataView: View {
             showAlert(tr("没能完成"), why)
         }
         busy = nil
-        await model.refreshOverview()
+        await model.diskChanged()
         await load()
     }
 
@@ -386,7 +400,7 @@ struct SystemDataView: View {
             showAlert(tr("\(app.name)没有退出"), tr("可能有没保存的内容。先退出\(app.name)再点一次，什么都还没删。"))
         }
         busy = nil
-        await model.refreshOverview()
+        await model.diskChanged()
         await load()
     }
 
@@ -426,7 +440,7 @@ struct SystemDataView: View {
             message! += tr("（没清：\(result.skipped.map { $0.components(separatedBy: " · ").first ?? $0 }.joined(separator: tr("、"))) 还开着）")
         }
         busy = nil
-        await model.refreshOverview()
+        await model.diskChanged()
         await load()
     }
 
@@ -437,7 +451,6 @@ struct SystemDataView: View {
         let report = await model.clean(leftovers.map(\.item), origin: .rule)
         message = tr("已卸载应用留下的 \(formatBytes(report.bytes)) 已移到废纸篓。到\"废纸篓\"页清空就能腾出空间")
         busy = nil
-        await model.refreshOverview()
         await load()
     }
 

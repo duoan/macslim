@@ -12,7 +12,8 @@ struct TrashView: View {
     @State private var confirmPurge = false
     @State private var confirmEmptyAll = false
     @State private var message: String?
-    @State private var snapshotHint = false
+    /// 永久删除了不少，可用空间却没跟着涨。
+    @State private var spaceLagHint = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -41,8 +42,9 @@ struct TrashView: View {
             if let message {
                 Text(message).textSelection(.enabled)
             }
-            if snapshotHint {
-                Label("可用空间可能会延迟更新：系统的本地快照还占着这部分空间（常见于系统更新或 Time Machine 之后），过一段时间会自动释放。",
+            if spaceLagHint {
+                // 原因有好几种，看不出是哪一种，不替系统下结论
+                Label("可用空间不一定马上变多：本地快照可能还占着这些文件，APFS 克隆的文件和别的文件共用数据，系统也可能先把这部分空间算作\"可清除\"。过一会儿再看看。",
                       systemImage: "clock")
                     .foregroundStyle(.orange)
             }
@@ -95,7 +97,7 @@ struct TrashView: View {
 
     private func purge(all: Bool) async {
         busy = true
-        snapshotHint = false
+        spaceLagHint = false
         let before = (try? VolumeInfo.current())?.available
         let manager = model.env.trashManager
         do {
@@ -109,13 +111,13 @@ struct TrashView: View {
             message = text
             // 只在释放量足够大时比较，避免小文件时的读数抖动造成误报。
             if let before, let after = (try? VolumeInfo.current())?.available, result.bytes >= 100_000_000 {
-                snapshotHint = after - before < result.bytes / 2
+                spaceLagHint = after - before < result.bytes / 2
             }
         } catch {
             message = tr("清空失败：\(error.localizedDescription)")
         }
         await load()
-        await model.refreshOverview()
+        await model.diskChanged()
         busy = false
     }
 }

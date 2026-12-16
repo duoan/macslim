@@ -36,7 +36,8 @@ struct ScanResultsView: View {
                 }
                 .frame(maxHeight: .infinity)
             } else if visibleItems.isEmpty {
-                ContentUnavailableView("这一类没有可以清理的项目", systemImage: "checkmark.circle")
+                ContentUnavailableView("这里没有需要清理的东西", systemImage: "checkmark.circle",
+                                       description: Text("都很干净。过一阵子可以再扫描一次。"))
                     .frame(maxHeight: .infinity)
             } else {
                 resultsList
@@ -50,7 +51,8 @@ struct ScanResultsView: View {
         } message: {
             Text(selectedItems.filter { !$0.isReversible }.map(\.title).joined(separator: "\n"))
         }
-        .sheet(item: $report, onDismiss: { model.startScan() }) { box in
+        // 清理完不用在这里重新扫描：model.clean 已经在后台重新扫了
+        .sheet(item: $report) { box in
             CleanReportSheet(report: box.report)
         }
     }
@@ -66,7 +68,8 @@ struct ScanResultsView: View {
             } else if let result = model.lastResult {
                 let recommended = visibleItems.filter { $0.safety == .safe }
                 Text("建议清理 \(recommended.count) 项，共 \(formatBytes(recommended.reduce(Int64(0)) { $0 + $1.bytes }))")
-                Text("扫描耗时 \(result.duration.formatted(.units(allowed: [.seconds], width: .abbreviated)))")
+                Text(result.duration < .seconds(1) ? tr("扫描耗时不到 1 秒")
+                     : tr("扫描耗时 \(result.duration.formatted(.units(allowed: [.seconds], width: .abbreviated)))"))
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button("重新扫描") { model.startScan() }
@@ -155,7 +158,8 @@ struct ScanResultsView: View {
             let r = await model.clean(items, origin: .rule)
             model.selection.subtract(items.map(\.id))
             cleaning = false
-            report = ReportBox(report: r)
+            // 选中的全都已经在别处清掉了：没什么可报告的，列表会随重新扫描更新
+            if !r.outcomes.isEmpty { report = ReportBox(report: r) }
         }
     }
 }
@@ -185,7 +189,7 @@ struct CleanReportSheet: View {
                 .foregroundStyle(.secondary)
             HStack {
                 Spacer()
-                Button("去废纸篓清空") {
+                Button("去废纸篓") {
                     model.section = .trash
                     dismiss()
                 }
