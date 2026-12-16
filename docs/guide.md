@@ -146,13 +146,15 @@ Emptying is permanent. To get something back, restore it from History first.
 
 ## History: undo a cleanup
 
-Every cleanup is recorded with its items. Click **Restore** to put a cleanup's files back where they were. Items deleted by a tool's own command (Homebrew, conda, Docker) are shown as "Deleted (can't be restored)".
+Every cleanup is recorded with what it moved. Click **Restore** to put a whole cleanup back where it was, or expand it and click **Put Back** next to a single item. Items deleted by a tool's own command (Homebrew, conda, Docker) are shown as "Deleted (can't be restored)".
 
 The history file lives at `~/Library/Application Support/MacSlim/history.jsonl`.
 
 ## Settings
 
-Open **MacSlim › Settings** (⌘,). **Language** is **Same as System** by default; choose English or 简体中文 and click **Reopen Now**.
+Open **MacSlim › Settings** (⌘,). **Language** is **Same as System** by default; choose English or 简体中文 and click **Reopen Now**. **Full Disk Access** shows whether MacSlim has it, with a button to open the right System Settings page.
+
+After any cleanup, restore or uninstall, the other pages update on their own: Slim Down rescans quietly in the background and Disk Map measures again.
 
 ## Command line
 
