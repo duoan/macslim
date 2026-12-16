@@ -195,7 +195,13 @@ public struct AppCacheCleanup: Sendable {
         }
         let report = await cleaner.clean(ready, origin: .rule)
         for id in quitted { quitter.relaunch(id) }
-        let failed = report.outcomes.filter { if case .done = $0.status { false } else { true } }.map(\.item.title)
+        // 清了一部分的不算"还开着"：空间已经算进 freed，没移走的路径在清理记录里。
+        let failed = report.outcomes.filter {
+            switch $0.status {
+            case .done, .partial: false
+            default: true
+            }
+        }.map(\.item.title)
         return Result(freed: report.bytes, skipped: skipped + failed)
     }
 }

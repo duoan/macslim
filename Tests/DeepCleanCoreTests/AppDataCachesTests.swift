@@ -125,4 +125,21 @@ final class SetQuitter: AppQuitting, @unchecked Sendable {
         #expect(!FileSystem.lexists(h.url("Library/Application Support/LarkShell/GPUCache")))
         #expect(FileSystem.lexists(h.url("Library/Application Support/Claude/GPUCache")))
     }
+
+    /// 清了一部分的项目不能说成"还开着"：应用没开，只是有一条路径没移走。
+    @Test func partlyCleanedItemIsNotReportedAsStillOpen() async throws {
+        let h = try TempHome()
+        try h.file("Library/Application Support/Slack/Cache/x", bytes: 10_000)
+        try h.file("Library/Keychains/login.keychain-db", bytes: 100)
+        let item = CleanItem(ruleID: "appcache.slack", title: "Slack · 应用内缓存", category: .apps, safety: .safe,
+                             action: .trash, paths: [h.url("Library/Application Support/Slack/Cache"),
+                                                     h.url("Library/Keychains/login.keychain-db")],
+                             ownerBundleIDs: ["com.tinyspeck.slackmacgap"], consequence: "")
+        let cleaner = Cleaner(policy: testPolicy(h), trasher: DirectoryTrasher(trashDirectory: h.url(".Trash")),
+                              history: HistoryStore(fileURL: h.url("h.jsonl")), runningApps: FakeRunningApps(),
+                              commandRunner: FakeCommandRunner())
+        let result = await AppCacheCleanup(quitter: SetQuitter(running: []), cleaner: cleaner).run([item])
+        #expect(result.freed >= 10_000)
+        #expect(result.skipped.isEmpty)
+    }
 }
