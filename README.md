@@ -1,112 +1,113 @@
-# MacSlim · Mac瘦身
+<p align="center">
+  <img src="docs/screenshots/icon.png" width="128" alt="MacSlim icon">
+</p>
 
-A free, open-source disk cleaner for macOS. It finds what quietly fills your disk — app caches, data left behind by apps you already deleted, `node_modules` and `.venv` in projects you stopped touching, old tool versions, Docker/Homebrew/conda leftovers, the mysterious "System Data" — and moves it to the Trash only when you say so.
+<h1 align="center">MacSlim</h1>
 
-免费开源的 Mac 磁盘清理工具：应用缓存、已卸载应用的残留、项目里的依赖和编译产物、开发工具的缓存和旧版本、"系统数据"，一次找出来，你点了才清。
+<p align="center">
+  <b>Find the 40 GB your Mac is hiding, and get it back safely.</b><br>
+  A free, open-source disk cleaner for macOS: caches, leftovers of apps you already deleted, developer junk, and the mysterious "System Data".
+</p>
 
-## Install · 安装
+<p align="center">
+  <a href="https://github.com/duoan/macslim/releases/latest"><img src="https://img.shields.io/github/v/release/duoan/macslim?label=download&color=2f7cf6" alt="Latest release"></a>
+  <a href="https://github.com/duoan/macslim/releases"><img src="https://img.shields.io/github/downloads/duoan/macslim/total?color=2f7cf6" alt="Downloads"></a>
+  <img src="https://img.shields.io/badge/macOS-26%2B-black?logo=apple" alt="macOS 26+">
+  <img src="https://img.shields.io/badge/Apple%20silicon%20%2B%20Intel-universal-555" alt="Universal">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/duoan/macslim?color=555" alt="MIT license"></a>
+</p>
+
+<p align="center">
+  <b>English</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="docs/guide.md">User guide</a>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/smart-scan-en.png" width="820" alt="MacSlim Smart Scan results">
+</p>
 
 ```bash
 brew install --cask duoan/tap/macslim
 ```
 
-Or download `MacSlim-*.zip` from [Releases](https://github.com/duoan/macslim/releases), unzip, and move **MacSlim.app** to Applications. MacSlim isn't notarized by Apple, so the first time you open a downloaded copy macOS blocks it: open **System Settings › Privacy & Security**, scroll down, click **Open Anyway**. Homebrew installs skip this step.
+## Why MacSlim
 
-也可以在 [Releases](https://github.com/duoan/macslim/releases) 下载 zip，解压后把 **MacSlim.app** 拖进"应用程序"。第一次打开会被系统拦下：到"系统设置 › 隐私与安全性"最下面点**仍要打开**。用 Homebrew 装不需要这一步。
+Your disk didn't fill up with photos. It filled up with things nobody told you about: browser caches, Xcode build folders, a 4 GB AI model Chrome downloaded on its own, `node_modules` in projects you finished last year, and the settings folder of every app you ever uninstalled. MacSlim finds all of it in seconds and explains each item in one plain sentence, so you never have to guess what's safe.
 
-Requires macOS 26 or later, Apple silicon or Intel. · 需要 macOS 26 或更新。
+- **One click, no judgment calls.** Items that are safe to remove are ticked for you. Anything that might matter is listed but left unticked, with one sentence on what you'd lose.
+- **Everything can be undone.** Files go to the Trash, and every cleanup can be restored from **History** with one click.
+- **Built for people who code.** It knows Xcode, JetBrains, npm/pnpm/yarn/bun, pip/uv/conda/poetry, Cargo, Go, Gradle/Maven, CocoaPods, Docker, Homebrew, Playwright and 40+ other tools.
+- **Free and private.** No account, no subscription, no network access at all: nothing about your disk ever leaves your Mac.
+- **English and Chinese.** It follows your system language, and you can switch in Settings.
 
-## Safe by design · 安全
+## What it finds
 
-- **Everything goes to the Trash** and can be restored from the app's history, per cleanup. Only a few things are truly deleted (emptying the Trash, `docker system prune`, simulator removal); those are marked and confirmed separately.
-- **Recommended items are pre-selected; everything else you tick yourself.** Data of apps that are running is skipped.
-- **Hard-protected data is never touched**: Keychains, Mail, Photos libraries, Messages, browser cookies and history, and more.
-- 清理默认**移到废纸篓**，可以在"清理记录"里按次恢复；真正删除的只有少数几项，界面上单独标出、单独确认。
-- "建议清理"的默认勾选，其余的要你自己勾；正在运行的应用，它的数据跳过不动。
-
-## 授权
-
-在"系统设置 › 隐私与安全性"里给 **MacSlim** 打开：
-
-- **完全磁盘访问权限**：不开也能用，但读不了 `~/Library/Containers` 等位置，也看不到整个废纸篓的大小
-- **App 管理**：卸载应用时要用
-
-应用里的"去设置"按钮会直接打开对应页面。授权后重新打开应用。
-
-## 用法
-
-| 页面 | 做什么 |
+| | |
 |---|---|
-| 概览 | 磁盘用量；扫描后显示能清理多少 |
-| 智能扫描 | 按规则找缓存和垃圾。"建议清理"的默认勾选，"不建议清理"的要自己勾；关联应用在运行的会提示先退出 |
-| 开发者垃圾 / 应用缓存 | 智能扫描结果按类别筛选 |
-| 大文件与旧文件 | 500 MB 以上，或 100 MB 以上且半年没用的文件；从不自动勾选；iCloud 文件可以"移除下载" |
-| 空间透视 | 环形图逐层看空间去哪了；右键可在 Finder 中显示或删除 |
-| 应用卸载 | 删除应用和它在 `~/Library` 里的残留（按 bundle ID 匹配的预勾，按名字猜的不勾） |
-| 废纸篓 | "清空 MacSlim 的项目"只删 MacSlim 放进去的；"清空整个废纸篓"需要完全磁盘访问权限 |
-| 清理记录 | 每次清理的明细，按次恢复 |
+| **Smart Scan**: 50+ rules for browser, app, system and developer caches, plus logs and old installers in Downloads. | **Leftovers of deleted apps**: data, containers and hidden `~/.something` folders left by apps and tools you already removed (WeChat, Slack, Zed, Cursor, Codex…). |
+| <img src="docs/screenshots/smart-scan-en.png" alt="Smart Scan"> | <img src="docs/screenshots/leftovers-en.png" alt="Leftovers of uninstalled apps"> |
+| **System Data, explained**: what macOS lumps into "System Data", with one-click fixes for the space hogs: in-app caches, leftovers, Chrome's on-device AI model, simulator runtimes. | **Developer Junk**: Xcode DerivedData and device symbols, old JetBrains versions, package caches, old CLI versions, and `node_modules`/`.venv`/`target` in projects you haven't touched for a month. |
+| <img src="docs/screenshots/system-data-en.png" alt="System Data"> | <img src="docs/screenshots/developer-en.png" alt="Developer Junk"> |
+| **Uninstaller**: removes an app together with everything it left in `~/Library`. Files matched by bundle ID are ticked; files guessed by name are not. | **Space Lens and Large & Old Files**: see where the space went, folder by folder, and find big files you forgot about. |
+| <img src="docs/screenshots/uninstaller-en.png" alt="Uninstaller"> | <img src="docs/screenshots/space-lens-en.png" alt="Space Lens"> |
 
-清理记录存在 `~/Library/Application Support/MacSlim/history.jsonl`。
+## Install
 
-## Build from source · 从源码构建
-
-需要 Xcode 27（Swift 6.4）。
+**Homebrew (recommended)**
 
 ```bash
-scripts/build-app.sh
+brew install --cask duoan/tap/macslim
 ```
 
-release 编译、组装成 `build/MacSlim.app`、签名，再装到 `/Applications/MacSlim.app`。没有证书时用 ad-hoc 签名，每次重新编译后都要重新授予权限；先跑一次 `scripts/create-signing-cert.sh`，在登录钥匙串里建一个本机用的自签名证书 `MacSlim Local Signing`，签名身份就固定了。
+Update later with `brew upgrade --cask macslim`.
 
-## 规则和保护在哪里
+**Download**
 
-- 固定规则（Chrome、Xcode、npm、Homebrew……）：`Sources/DeepCleanCore/Rules/StaticRules.swift` 里的 `BuiltInRules.all`
-- 需要动态判断的规则：同目录下的 `JetBrainsProvider`、`LibraryCachesProvider`、`SimulatorProvider`、`DeviceSupportProvider`、`DownloadsInstallersProvider`；启用顺序在 `Environment/VolumeInfo.swift` 的 `Scanner.live`
-- 保护名单（钥匙串、邮件、照片图库、Chrome 的 Cookies 和历史记录等）：`Sources/DeepCleanCore/Safety/ProtectionPolicy.swift`。"硬保护"任何时候都不删；"软保护"只有用户手动选择时才能删
+1. Download `MacSlim-x.y.z.zip` from [Releases](https://github.com/duoan/macslim/releases/latest), unzip it, and drag **MacSlim.app** into Applications.
+2. The first time you open it, macOS says it can't verify the developer (MacSlim isn't notarized by Apple). Open **System Settings › Privacy & Security**, scroll down, and click **Open Anyway**. You only do this once. Homebrew installs skip this step.
 
-所有删除都只经过 `Cleaner`、`Evictor`、`TrashManager` 三个类型，每一次都先过 `ProtectionPolicy`。
+Requires macOS 26 Tahoe or later, on Apple silicon or Intel.
 
-## 只读扫描（命令行）
+## First run
+
+1. Click **Start Smart Scan**. Scanning only reads; it never changes a file.
+2. Look through the list. Ticked items are **Recommended**. Unticked ones say what you'd lose. Expand any item to see its exact paths.
+3. Click **Move to Trash**. Changed your mind? Open **History** and click **Restore**.
+
+For a complete scan, give MacSlim **Full Disk Access** (System Settings › Privacy & Security › Full Disk Access). Without it MacSlim still works, but it can't see inside `~/Library/Containers`, where WeChat, Mail and other sandboxed apps keep their data. The in-app **Open Settings** button takes you straight there. Step-by-step instructions for every page are in the [user guide](docs/guide.md).
+
+## Safe by design
+
+- **Only sure things are ticked.** Anything that's a guess, was used recently, or might hold your own work is listed but never pre-selected.
+- **Running apps are left alone.** If an app is open, its caches are skipped and MacSlim offers to quit it first.
+- **Never deleted, not even by hand:** Keychains, Mail, Messages, iCloud Drive and Photos libraries. **Never deleted by a scan rule:** browser history, cookies, passwords and bookmarks, or anything in Documents, Desktop, Pictures and your projects other than rebuildable build output.
+- **Trash first.** Files go to the Trash, and History restores any cleanup. The only things that can't be undone are cleanups run by the tools themselves (Homebrew, conda, Docker) and removing simulator runtimes. Those say "can't be undone", and the ones that touch more than pure cache are never pre-selected.
+- **Recently changed things stay unticked.** A project you edited this month, or an "uninstalled" app's folder that changed in the last few days (maybe the app lives on an external disk), is never pre-selected.
+
+## FAQ
+
+**Is it really free?** Yes. MIT-licensed, no in-app purchases, no account.
+
+**Why isn't it notarized?** Notarization needs a paid Apple Developer account. Every release is built from this repository by [GitHub Actions](.github/workflows/release.yml), so you can check exactly what you're running, or [build it yourself](docs/development.md).
+
+**Will cleaning break my apps?** Caches are rebuilt automatically; the first launch after cleaning may be a little slower. Anything whose loss you would notice is unticked and says so.
+
+**Will it delete `node_modules` while I'm working?** No. Projects you changed in the last 30 days are listed but not ticked. Folders that git tracks, projects in iCloud, and virtual environments holding your own files are skipped entirely.
+
+**How do I uninstall MacSlim?** `brew uninstall --zap --cask macslim`, or drag it to the Trash and delete `~/Library/Application Support/MacSlim`.
+
+## Command line
+
+`dcscan` prints the same scan in the terminal and never deletes anything:
 
 ```bash
-swift run dcscan          # 汇总
-swift run dcscan --paths  # 连同每一项的路径
+swift run dcscan          # summary
+swift run dcscan --paths  # with every path
 ```
 
-`dcscan` 只扫描、不删除任何东西。
+## Contributing
 
-## 开发和测试
-
-```bash
-swift test
-```
-
-测试只在临时目录里造的假家目录上跑，绝不碰真实的家目录、废纸篓和应用。
-
-在界面上试清理流程时，用假家目录：
-
-```bash
-scripts/make-fixture-home.sh /tmp/dc-fixture
-DEEPCLEAN_HOME=/tmp/dc-fixture "/Applications/MacSlim.app/Contents/MacOS/MacSlim"
-```
-
-这时窗口标题下面会显示"（测试家目录）"，废纸篓是 `/tmp/dc-fixture/.Trash`，不会运行 `simctl` 之类的命令。
-
-## Releasing · 发布
-
-推一个 `v` 开头的 tag，GitHub Actions 会跑测试、编 Apple 芯片 + Intel 通用版、打 zip、建 Release，并更新 Homebrew tap：
-
-```bash
-git tag v0.1.0 && git push origin v0.1.0
-```
-
-仓库需要这几个 secret（没有也能发布，只是少了对应的步骤）：
-
-| Secret | 用途 |
-|---|---|
-| `SIGNING_P12` / `SIGNING_P12_PASSWORD` | 固定的自签名证书（base64 的 p12）。签名固定，用户更新后不用重新授予完全磁盘访问权限 |
-| `TAP_DEPLOY_KEY` | `homebrew-tap` 仓库的部署密钥（可写），用来更新 `Casks/macslim.rb` |
+Building, testing, where the rules live, and how releases work: see [docs/development.md](docs/development.md). Issues and pull requests are welcome, especially cleanup rules for tools you use.
 
 ## License
 
-MIT
+[MIT](LICENSE)
