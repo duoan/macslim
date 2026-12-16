@@ -7,7 +7,7 @@ enum Verdict {
     }
 
     static func ago(_ days: Int) -> String {
-        days == 0 ? "今天" : "\(days) 天前"
+        days == 0 ? tr("今天") : tr("\(days) 天前")
     }
 
     /// 最近 `withinDays` 天里用过 → 不建议（inUse 说明删了的代价）；否则建议（idle 说明为什么可以删）。

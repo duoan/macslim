@@ -75,25 +75,25 @@ struct SystemDataView: View {
     // MARK: - 功能
 
     private var chromeConfirmText: String {
-        var steps = ["关掉 Chrome 设置里的\"端侧 AI\"，以后不再下载模型"]
-        if chrome.modelBytes > 0 { steps.append("把已经下载的模型（\(formatBytes(chrome.modelBytes))）移到废纸篓") }
+        var steps = [tr("关掉 Chrome 设置里的\"端侧 AI\"，以后不再下载模型")]
+        if chrome.modelBytes > 0 { steps.append(tr("把已经下载的模型（\(formatBytes(chrome.modelBytes))）移到废纸篓")) }
         if model.env.appQuitter.isRunning(ChromeOnDeviceAI.bundleID) {
-            steps.insert("先退出 Chrome，改完再打开（标签页没恢复的话按 ⌘⇧T 找回）", at: 0)
+            steps.insert(tr("先退出 Chrome，改完再打开（标签页没恢复的话按 ⌘⇧T 找回）"), at: 0)
         }
         return steps.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n")
-            + "\n\nChrome 的设置文件会先备份。以后想用，可以在 Chrome 设置 › 系统 › 端侧 AI 里再打开。"
+            + tr("\n\nChrome 的设置文件会先备份。以后想用，可以在 Chrome 设置 › 系统 › 端侧 AI 里再打开。")
     }
 
     private var chromeRow: some View {
-        featureRow(icon: "globe", title: "Chrome 端侧 AI（Gemini Nano）",
-                   detail: !chrome.present ? "没有装 Chrome"
-                       : chrome.disabled ? (chrome.modelBytes > 0 ? "已经关掉，但模型文件还在" : "已经关掉，模型已删除")
-                       : "开着。Chrome 会在后台下载约 4 GB 的模型，只删文件会再下载回来",
+        featureRow(icon: "globe", title: tr("Chrome 端侧 AI（Gemini Nano）"),
+                   detail: !chrome.present ? tr("没有装 Chrome")
+                       : chrome.disabled ? (chrome.modelBytes > 0 ? tr("已经关掉，但模型文件还在") : tr("已经关掉，模型已删除"))
+                       : tr("开着。Chrome 会在后台下载约 4 GB 的模型，只删文件会再下载回来"),
                    bytes: chrome.modelBytes) {
             if chrome.present && !(chrome.disabled && chrome.modelBytes == 0) {
-                actionButton(id: "chrome", title: chrome.disabled ? "删除模型" : "关闭并删除") { confirmChrome = true }
+                actionButton(id: "chrome", title: chrome.disabled ? tr("删除模型") : tr("关闭并删除")) { confirmChrome = true }
             } else if chrome.present {
-                Badge(text: "已关闭", color: .green)
+                Badge(text: tr("已关闭"), color: .green)
             }
         }
     }
@@ -101,17 +101,17 @@ struct SystemDataView: View {
     @ViewBuilder
     private var simulatorRows: some View {
         if model.env.isFixture {
-            featureRow(icon: "iphone", title: "iOS 模拟器系统", detail: "测试家目录里不列（不会跑真实的 simctl）", bytes: 0) {}
+            featureRow(icon: "iphone", title: tr("iOS 模拟器系统"), detail: tr("测试家目录里不列（不会跑真实的 simctl）"), bytes: 0) {}
         } else if runtimes.isEmpty {
-            featureRow(icon: "iphone", title: "iOS 模拟器系统", detail: "没有下载的模拟器系统", bytes: 0) {
-                Badge(text: "没有", color: .green)
+            featureRow(icon: "iphone", title: tr("iOS 模拟器系统"), detail: tr("没有下载的模拟器系统"), bytes: 0) {
+                Badge(text: tr("没有"), color: .green)
             }
         } else {
             ForEach(runtimes) { runtime in
-                featureRow(icon: "iphone", title: "\(runtime.name) 模拟器系统",
-                           detail: "Xcode 下载的，模拟器跑 App 用。" + (runtime.lastUsed.map { "上次使用：\($0.formatted(.relative(presentation: .named)))" } ?? "没用过"),
+                featureRow(icon: "iphone", title: tr("\(runtime.name) 模拟器系统"),
+                           detail: tr("Xcode 下载的，模拟器跑 App 用。") + (runtime.lastUsed.map { tr("上次使用：\($0.formatted(.relative(presentation: .named)))") } ?? tr("没用过")),
                            bytes: runtime.bytes) {
-                    actionButton(id: runtime.id, title: "删除") { confirmRuntime = runtime }
+                    actionButton(id: runtime.id, title: tr("删除")) { confirmRuntime = runtime }
                 }
             }
         }
@@ -119,18 +119,17 @@ struct SystemDataView: View {
 
     private var appleIntelligenceRow: some View {
         let locked = parts?.first { $0.id == "appleAI" }?.bytes ?? 0
-        let lockedNote = "模型文件在系统保护区（SIP），任何应用都删不了，macOS 需要空间时会自己删"
         let detail: String = switch appleAI {
-        case true: "开着。macOS 不允许其他应用替你关，点右边直接跳到那个开关"
-        case false: "已经关了。剩下的" + lockedNote
-        case nil: "读不到开关状态。" + lockedNote
+        case true: tr("开着。macOS 不允许其他应用替你关，点右边直接跳到那个开关")
+        case false: tr("已经关了。剩下的模型文件在系统保护区（SIP），任何应用都删不了，macOS 需要空间时会自己删")
+        case nil: tr("读不到开关状态。模型文件在系统保护区（SIP），任何应用都删不了，macOS 需要空间时会自己删")
         }
-        return featureRow(icon: "apple.intelligence", title: "Apple 智能、Siri、听写和翻译", detail: detail,
+        return featureRow(icon: "apple.intelligence", title: tr("Apple 智能、Siri、听写和翻译"), detail: detail,
                           bytes: locked) {
             if appleAI == true {
                 Button("打开设置") { NSWorkspace.shared.open(AppleIntelligence.settingsURL) }
             } else {
-                Badge(text: appleAI == false ? "已关闭" : "系统锁定", color: appleAI == false ? .green : .gray)
+                Badge(text: appleAI == false ? tr("已关闭") : tr("系统锁定"), color: appleAI == false ? .green : .gray)
             }
         }
     }
@@ -166,7 +165,7 @@ struct SystemDataView: View {
                 Text(part.title).font(.headline)
                 verdictBadge(part.verdict)
                 Spacer()
-                Text(part.bytes.map(formatBytes) ?? "没权限读").monospacedDigit().foregroundStyle(.secondary)
+                Text(part.bytes.map(formatBytes) ?? tr("没权限读")).monospacedDigit().foregroundStyle(.secondary)
             }
             Text(part.explanation).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if !part.top.isEmpty {
@@ -179,18 +178,18 @@ struct SystemDataView: View {
 
     private func verdictBadge(_ verdict: SystemDataPart.Verdict) -> some View {
         switch verdict {
-        case .removable: Badge(text: "可以清", color: .green)
-        case .keep: Badge(text: "有用的数据", color: .blue)
-        case .locked: Badge(text: "系统管理", color: .gray)
+        case .removable: Badge(text: tr("可以清"), color: .green)
+        case .keep: Badge(text: tr("有用的数据"), color: .blue)
+        case .locked: Badge(text: tr("系统管理"), color: .gray)
         }
     }
 
     private func growthBanner(_ change: SystemDataHistory.Change) -> some View {
-        let growers = change.growers.prefix(3).map { "\($0.title) +\(formatBytes($0.bytes))" }.joined(separator: "，")
+        let growers = change.growers.prefix(3).map { "\($0.title) +\(formatBytes($0.bytes))" }.joined(separator: tr("，"))
         let when = change.since.formatted(date: .abbreviated, time: .shortened)
         let text = change.total > 0
-            ? "和 \(when) 比多了 \(formatBytes(change.total))" + (growers.isEmpty ? "" : "，主要是：\(growers)")
-            : "和 \(when) 比少了 \(formatBytes(-change.total))"
+            ? tr("和 \(when) 比多了 \(formatBytes(change.total))") + (growers.isEmpty ? "" : tr("，主要是：\(growers)"))
+            : tr("和 \(when) 比少了 \(formatBytes(-change.total))")
         return Label(text, systemImage: change.total > 0 ? "arrow.up.right" : "arrow.down.right")
             .foregroundStyle(change.total > 0 ? .orange : .green)
     }
@@ -222,17 +221,17 @@ struct SystemDataView: View {
         model.refreshRunningApps()
         let toggle = ChromeAISwitch(ai: ChromeOnDeviceAI(home: env.home), quitter: env.appQuitter,
                                     cleaner: env.makeCleaner(extraSoftPaths: []),
-                                    backupDir: env.supportDirectory.appending(path: "备份", directoryHint: .isDirectory))
+                                    backupDir: env.supportDirectory.appending(path: "Backups", directoryHint: .isDirectory))
         switch await toggle.disableAndRemove() {
         case .done(let freed):
             message = freed > 0
-                ? "Chrome 端侧 AI 已关闭，模型（\(formatBytes(freed))）已移到废纸篓。到\"废纸篓\"页清空就能腾出空间"
-                : "Chrome 端侧 AI 已关闭，以后不会再下载模型"
+                ? tr("Chrome 端侧 AI 已关闭，模型（\(formatBytes(freed))）已移到废纸篓。到\"废纸篓\"页清空就能腾出空间")
+                : tr("Chrome 端侧 AI 已关闭，以后不会再下载模型")
         case .chromeStillRunning:
             message = nil
-            showAlert("Chrome 没有退出", "可能有没保存的网页内容。退出 Chrome 后再点一次，什么都还没改。")
+            showAlert(tr("Chrome 没有退出"), tr("可能有没保存的网页内容。退出 Chrome 后再点一次，什么都还没改。"))
         case .failed(let why):
-            showAlert("没能完成", why)
+            showAlert(tr("没能完成"), why)
         }
         busy = nil
         await model.refreshOverview()
@@ -244,9 +243,9 @@ struct SystemDataView: View {
         message = nil
         let report = await model.clean([runtime.deleteItem], origin: .manual)
         switch report.outcomes.first?.status {
-        case .done: message = "已删除 \(runtime.name) 模拟器系统，腾出 \(formatBytes(runtime.bytes))"
-        case .failed(let why): showAlert("没能删除", why)
-        case .skipped, .none: showAlert("没能删除", "模拟器正在使用，先退出 Simulator 和 Xcode 再试")
+        case .done: message = tr("已删除 \(runtime.name) 模拟器系统，腾出 \(formatBytes(runtime.bytes))")
+        case .failed(let why): showAlert(tr("没能删除"), why)
+        case .skipped, .none: showAlert(tr("没能删除"), tr("模拟器正在使用，先退出 Simulator 和 Xcode 再试"))
         }
         busy = nil
         await load()

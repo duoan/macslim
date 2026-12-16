@@ -12,8 +12,16 @@ struct UninstallView: View {
         var id: URL { app.url }
     }
 
-    enum SortOrder: String, CaseIterable {
-        case size = "按大小", lastUsed = "按最后使用", name = "按名称"
+    enum SortOrder: CaseIterable {
+        case size, lastUsed, name
+
+        var title: String {
+            switch self {
+            case .size: tr("按大小")
+            case .lastUsed: tr("按最后使用")
+            case .name: tr("按名称")
+            }
+        }
     }
 
     @State private var apps: [AppEntry] = []
@@ -61,7 +69,7 @@ struct UninstallView: View {
     private var appList: some View {
         VStack(spacing: 0) {
             Picker("排序", selection: $sort) {
-                ForEach(SortOrder.allCases, id: \.self) { Text($0.rawValue) }
+                ForEach(SortOrder.allCases, id: \.self) { Text($0.title) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -73,7 +81,7 @@ struct UninstallView: View {
                         .frame(width: 24, height: 24)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(entry.app.name).lineLimit(1)
-                        Text(entry.lastUsed.map { "上次使用 " + $0.formatted(date: .abbreviated, time: .omitted) } ?? "没有使用记录")
+                        Text(entry.lastUsed.map { tr("上次使用 ") + $0.formatted(date: .abbreviated, time: .omitted) } ?? tr("没有使用记录"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -145,9 +153,9 @@ struct UninstallView: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(l.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
-                    if l.match == .name { Badge(text: "按名字猜的", color: .orange) }
-                    if l.protection == .soft { Badge(text: "个人数据", color: .orange) }
-                    if l.protection == .hard { Badge(text: "受保护", color: .red) }
+                    if l.match == .name { Badge(text: tr("按名字猜的"), color: .orange) }
+                    if l.protection == .soft { Badge(text: tr("个人数据"), color: .orange) }
+                    if l.protection == .hard { Badge(text: tr("受保护"), color: .red) }
                 }
                 Text(l.url.deletingLastPathComponent().path.replacingOccurrences(of: model.env.home.path, with: "~"))
                     .font(.caption)
@@ -182,8 +190,8 @@ struct UninstallView: View {
 
     private var hintText: String {
         switch hint {
-        case .ownedByRoot: "这个应用属于系统管理员（通常是 App Store 安装的），请在 Finder 或启动台里删除"
-        case .needsAppManagement: "需要在\"系统设置 › 隐私与安全性 › App 管理\"里允许 Deep Clean"
+        case .ownedByRoot: tr("这个应用属于系统管理员（通常是 App Store 安装的），请在 Finder 或启动台里删除")
+        case .needsAppManagement: tr("需要在\"系统设置 › 隐私与安全性 › App 管理\"里允许 Deep Clean")
         case .other(let message): message
         case nil: ""
         }
@@ -230,12 +238,12 @@ struct UninstallView: View {
         let app = entry.app
         let appItem = CleanItem(ruleID: "uninstall.app", title: app.name, category: .apps, safety: .review, action: .trash,
                                 paths: [app.url], bytes: entry.bytes ?? 0, ownerBundleIDs: [app.bundleID],
-                                consequence: "应用会移到废纸篓")
+                                consequence: tr("应用会移到废纸篓"))
         var items: [CleanItem] = []
         for l in (leftovers ?? []) where checked.contains(l.url) {
             items.append(CleanItem(ruleID: "uninstall.leftover", title: "\(app.name) · \(l.url.lastPathComponent)",
                                    category: .apps, safety: .review, action: .trash, paths: [l.url], bytes: l.bytes,
-                                   ownerBundleIDs: [app.bundleID], consequence: "\(app.name) 的残留文件"))
+                                   ownerBundleIDs: [app.bundleID], consequence: tr("\(app.name) 的残留文件")))
         }
         busy = true
         Task {

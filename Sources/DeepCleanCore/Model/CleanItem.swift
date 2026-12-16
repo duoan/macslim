@@ -5,11 +5,11 @@ public enum CleanCategory: String, Codable, CaseIterable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .browser: "浏览器"
-        case .developer: "开发者"
-        case .apps: "应用"
-        case .systemCache: "系统缓存"
-        case .logs: "日志"
+        case .browser: tr("浏览器")
+        case .developer: tr("开发者")
+        case .apps: tr("应用")
+        case .systemCache: tr("系统缓存")
+        case .logs: tr("日志")
         }
     }
 }
@@ -23,8 +23,8 @@ public enum Safety: String, Codable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .safe: "建议清理"
-        case .review: "不建议清理"
+        case .safe: tr("建议清理")
+        case .review: tr("不建议清理")
         }
     }
 }

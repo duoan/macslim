@@ -45,12 +45,12 @@ struct CleanItemRow: View {
                     HStack(spacing: 6) {
                         Text(item.title).fontWeight(.medium)
                         SafetyBadge(safety: item.safety)
-                        if !item.isReversible { Badge(text: "无法恢复", color: .red) }
+                        if !item.isReversible { Badge(text: tr("无法恢复"), color: .red) }
                     }
                     Text(item.consequence).font(.caption).foregroundStyle(.secondary)
                     if !running.isEmpty {
                         HStack(spacing: 6) {
-                            Text("需退出 \(running.map(model.appName(for:)).joined(separator: "、"))")
+                            Text("需退出 \(running.map(model.appName(for:)).joined(separator: tr("、")))")
                                 .font(.caption)
                                 .foregroundStyle(.orange)
                             Button("退出") { model.quitApps(running) }

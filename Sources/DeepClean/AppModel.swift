@@ -8,16 +8,16 @@ enum SidebarSection: Hashable, CaseIterable {
 
     var title: String {
         switch self {
-        case .overview: "概览"
-        case .smartScan: "智能扫描"
-        case .systemData: "系统数据"
-        case .developer: "开发者垃圾"
-        case .appCaches: "应用缓存"
-        case .largeFiles: "大文件与旧文件"
-        case .uninstall: "应用卸载"
-        case .spaceLens: "空间透视"
-        case .trash: "废纸篓"
-        case .history: "清理记录"
+        case .overview: tr("概览")
+        case .smartScan: tr("智能扫描")
+        case .systemData: tr("系统数据")
+        case .developer: tr("开发者垃圾")
+        case .appCaches: tr("应用缓存")
+        case .largeFiles: tr("大文件与旧文件")
+        case .uninstall: tr("应用卸载")
+        case .spaceLens: tr("空间透视")
+        case .trash: tr("废纸篓")
+        case .history: tr("清理记录")
         }
     }
 

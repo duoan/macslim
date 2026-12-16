@@ -72,16 +72,16 @@ public struct ChromeAISwitch: Sendable {
             if ai.isPresent { try ai.disable(backupDir: backupDir) }
         } catch {
             if wasRunning { quitter.relaunch(id) }
-            return .failed("改不了 Chrome 的设置：\(error.localizedDescription)")
+            return .failed(tr("改不了 Chrome 的设置：\(error.localizedDescription)"))
         }
         var freed: Int64 = 0
         if FileSystem.lexists(ai.modelDir) {
-            let item = CleanItem(ruleID: "feature.chromeAI", title: "Chrome 端侧 AI 模型", category: .browser, safety: .safe,
-                                 action: .trash, paths: [ai.modelDir], consequence: "Chrome 端侧 AI 已关闭，不会再下载")
+            let item = CleanItem(ruleID: "feature.chromeAI", title: tr("Chrome 端侧 AI 模型"), category: .browser, safety: .safe,
+                                 action: .trash, paths: [ai.modelDir], consequence: tr("Chrome 端侧 AI 已关闭，不会再下载"))
             let report = await cleaner.clean([item], origin: .manual)
             if case .failed(let message) = report.outcomes.first?.status {
                 if wasRunning { quitter.relaunch(id) }
-                return .failed("设置已经关掉，但模型没能移到废纸篓：\(message)")
+                return .failed(tr("设置已经关掉，但模型没能移到废纸篓：\(message)"))
             }
             freed = report.bytes
         }
@@ -115,9 +115,9 @@ public struct SimulatorRuntime: Identifiable, Hashable, Sendable {
     public var lastUsed: Date?
 
     public var deleteItem: CleanItem {
-        CleanItem(ruleID: "feature.simRuntime.\(id)", title: "模拟器系统 \(name)", category: .developer, safety: .safe,
+        CleanItem(ruleID: "feature.simRuntime.\(id)", title: tr("模拟器系统 \(name)"), category: .developer, safety: .safe,
                   action: .run(ShellCommand(executable: "/usr/bin/xcrun", arguments: ["simctl", "runtime", "delete", id])),
-                  paths: [], bytes: bytes, consequence: "需要时在 Xcode 里重新下载")
+                  paths: [], bytes: bytes, consequence: tr("需要时在 Xcode 里重新下载"))
     }
 }
 

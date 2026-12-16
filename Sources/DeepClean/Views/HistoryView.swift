@@ -81,16 +81,16 @@ struct HistoryView: View {
 
     private func status(of r: HistoryRecord) -> String {
         switch r.kind {
-        case .commandRun: return "已删除（无法恢复）"
-        case .evicted: return "已移除下载"
-        case .failed: return "失败：\(r.message ?? "")"
+        case .commandRun: return tr("已删除（无法恢复）")
+        case .evicted: return tr("已移除下载")
+        case .failed: return tr("失败：\(r.message ?? "")")
         case .restored, .purged: return ""
         case .trashed:
-            if inTrash.contains(where: { $0.id == r.id }) { return "在废纸篓中" }
+            if inTrash.contains(where: { $0.id == r.id }) { return tr("在废纸篓中") }
             switch HistoryRecord.fate(of: r, in: records) {
-            case .restored: return "已恢复"
-            case .purged: return "已永久删除"
-            default: return "已不在废纸篓"
+            case .restored: return tr("已恢复")
+            case .purged: return tr("已永久删除")
+            default: return tr("已不在废纸篓")
             }
         }
     }
@@ -114,10 +114,10 @@ struct HistoryView: View {
             case .failed(let r, let msg): failed.append("\(r.originalPath ?? r.title)：\(msg)")
             }
         }
-        var lines = ["已恢复 \(restored) 项。"]
-        if !conflicts.isEmpty { lines.append("原位置已有同名项目，未覆盖：\n" + conflicts.joined(separator: "\n")) }
-        if !missing.isEmpty { lines.append("已不在废纸篓：\n" + missing.joined(separator: "\n")) }
-        if !failed.isEmpty { lines.append("恢复失败：\n" + failed.joined(separator: "\n")) }
+        var lines = [tr("已恢复 \(restored) 项。")]
+        if !conflicts.isEmpty { lines.append(tr("原位置已有同名项目，未覆盖：\n") + conflicts.joined(separator: "\n")) }
+        if !missing.isEmpty { lines.append(tr("已不在废纸篓：\n") + missing.joined(separator: "\n")) }
+        if !failed.isEmpty { lines.append(tr("恢复失败：\n") + failed.joined(separator: "\n")) }
         restoreSummary = lines.joined(separator: "\n\n")
         await load()
         await model.refreshOverview()

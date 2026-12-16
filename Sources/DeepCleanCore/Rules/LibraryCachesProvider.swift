@@ -12,7 +12,7 @@ public struct LibraryCachesProvider: ItemProvider {
         self.bigCacheBytes = bigCacheBytes
     }
 
-    private static let safeConsequence = "应用会按需重建缓存"
+    private static let safeConsequence = tr("应用会按需重建缓存")
 
     /// 后台服务（不在"运行中的应用"里）的缓存，里面有 iCloud 同步、账户、钱包、家庭、正在进行的下载等状态：不列。
     static let stateful: Set<String> = [
@@ -56,15 +56,15 @@ public struct LibraryCachesProvider: ItemProvider {
                     other += contents
                     continue
                 }
-                items.append(CleanItem(ruleID: "containerCaches.\(container)", title: "\(app.name)（容器缓存）",
+                items.append(CleanItem(ruleID: "containerCaches.\(container)", title: tr("\(app.name)（容器缓存）"),
                                        category: .systemCache, safety: .safe, action: .trash,
                                        paths: contents, ownerBundleIDs: [container], consequence: Self.safeConsequence))
             }
         }
         if !other.isEmpty {
-            items.append(CleanItem(ruleID: "caches.other", title: "系统和其他程序的缓存",
+            items.append(CleanItem(ruleID: "caches.other", title: tr("系统和其他程序的缓存"),
                                    category: .systemCache, safety: .safe, action: .trash, paths: other,
-                                   consequence: "都是缓存，系统和程序用到时会自动重新生成；正在运行的程序的缓存不动"))
+                                   consequence: tr("都是缓存，系统和程序用到时会自动重新生成；正在运行的程序的缓存不动")))
         }
 
         // ~/.cache：小的合成一项；大的（常是下载的模型）单独列，最近 30 天用过就不建议清。
@@ -81,15 +81,15 @@ public struct LibraryCachesProvider: ItemProvider {
             let size = formatBytes(bytes)
             let (safety, why) = Verdict.byRecentUse(
                 used, now: env.now, withinDays: 30,
-                inUse: { "\(Verdict.ago($0))还在用，删了要重新下载 \(size)" },
-                idle: { $0.map { "已经 \($0) 天没用了，需要时工具会重新下载" } ?? "需要时工具会重新下载" })
-            items.append(CleanItem(ruleID: "dotcache.\(name)", title: "\(name)（命令行工具缓存）", category: .developer,
+                inUse: { tr("\(Verdict.ago($0))还在用，删了要重新下载 \(size)") },
+                idle: { $0.map { tr("已经 \($0) 天没用了，需要时工具会重新下载") } ?? tr("需要时工具会重新下载") })
+            items.append(CleanItem(ruleID: "dotcache.\(name)", title: tr("\(name)（命令行工具缓存）"), category: .developer,
                                    safety: safety, action: .trash, paths: [url], consequence: why))
         }
         if !small.isEmpty {
-            items.append(CleanItem(ruleID: "dotcache.other", title: "命令行工具缓存", category: .developer,
+            items.append(CleanItem(ruleID: "dotcache.other", title: tr("命令行工具缓存"), category: .developer,
                                    safety: .safe, action: .trash, paths: small,
-                                   consequence: "命令行工具的小缓存，用到时会重新生成"))
+                                   consequence: tr("命令行工具的小缓存，用到时会重新生成")))
         }
         return ProviderOutput(items: items, softPaths: [])
     }

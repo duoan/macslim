@@ -18,9 +18,9 @@ struct TrashView: View {
         VStack(alignment: .leading, spacing: 20) {
             GroupBox {
                 VStack(alignment: .leading, spacing: 10) {
-                    row("Deep Clean 放进去的", formatBytes(deepCleanBytes))
+                    row(tr("Deep Clean 放进去的"), formatBytes(deepCleanBytes))
                     Divider()
-                    row("整个废纸篓", entireBytes.map(formatBytes) ?? "需要完全磁盘访问权限才能查看")
+                    row(tr("整个废纸篓"), entireBytes.map(formatBytes) ?? tr("需要完全磁盘访问权限才能查看"))
                 }
                 .padding(8)
             }
@@ -74,8 +74,8 @@ struct TrashView: View {
     }
 
     private var titleList: String {
-        let shown = deepCleanTitles.prefix(8).joined(separator: "、")
-        return deepCleanTitles.count > 8 ? "\(shown) 等 \(deepCleanTitles.count) 项" : shown
+        let shown = deepCleanTitles.prefix(8).joined(separator: tr("、"))
+        return deepCleanTitles.count > 8 ? tr("\(shown) 等 \(deepCleanTitles.count) 项") : shown
     }
 
     /// 废纸篓可能有几十 GB，统计放到后台，不卡界面。
@@ -101,9 +101,9 @@ struct TrashView: View {
         do {
             let result = all ? try await manager.emptyEntireTrash(sessionID: UUID())
                              : try await manager.purgeDeepCleanItems(sessionID: UUID())
-            var text = "已永久删除 \(formatBytes(result.bytes))。"
+            var text = tr("已永久删除 \(formatBytes(result.bytes))。")
             if !result.failures.isEmpty {
-                text += "\n有 \(result.failures.count) 项删除失败（通常是缺少完全磁盘访问权限）：\n"
+                text += tr("\n有 \(result.failures.count) 项删除失败（通常是缺少完全磁盘访问权限）：\n")
                 text += result.failures.prefix(5).joined(separator: "\n")
             }
             message = text
@@ -112,7 +112,7 @@ struct TrashView: View {
                 snapshotHint = after - before < result.bytes / 2
             }
         } catch {
-            message = "清空失败：\(error.localizedDescription)"
+            message = tr("清空失败：\(error.localizedDescription)")
         }
         await load()
         await model.refreshOverview()

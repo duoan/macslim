@@ -97,7 +97,7 @@ struct SpaceLensView: View {
                 if let frame = proxy.plotFrame {
                     let rect = geo[frame]
                     VStack(spacing: 2) {
-                        Text(stack.isEmpty ? "家目录" : current.lastPathComponent).font(.headline).lineLimit(1)
+                        Text(stack.isEmpty ? tr("家目录") : current.lastPathComponent).font(.headline).lineLimit(1)
                         Text(formatBytes(slices.reduce(0) { $0 + $1.bytes })).foregroundStyle(.secondary).monospacedDigit()
                     }
                     .frame(maxWidth: rect.width * 0.45)

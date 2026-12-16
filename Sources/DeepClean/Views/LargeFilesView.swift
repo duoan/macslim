@@ -83,7 +83,7 @@ struct LargeFilesView: View {
             TableColumn("大小") { f in Text(formatBytes(f.bytes)).monospacedDigit() }
                 .width(min: 70, ideal: 80, max: 100)
             TableColumn("最后使用") { f in
-                Text(f.lastUsed == .distantPast ? "未知" : f.lastUsed.formatted(date: .abbreviated, time: .omitted))
+                Text(f.lastUsed == .distantPast ? tr("未知") : f.lastUsed.formatted(date: .abbreviated, time: .omitted))
             }
             .width(min: 90, ideal: 110, max: 130)
             TableColumn("位置") { f in

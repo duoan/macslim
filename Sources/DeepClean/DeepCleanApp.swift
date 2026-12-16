@@ -12,6 +12,9 @@ struct DeepCleanApp: App {
                 .frame(minWidth: 900, minHeight: 600)
                 .task { await model.refreshOverview() }
         }
+        Settings {
+            SettingsView()
+        }
     }
 }
 

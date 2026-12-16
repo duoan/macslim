@@ -144,7 +144,7 @@ public struct Evictor: Sendable {
         for file in files {
             let item = CleanItem(ruleID: "manual.evict", title: file.url.lastPathComponent, category: .apps, safety: .review,
                                  action: .trash, paths: [file.url], bytes: file.bytes,
-                                 consequence: "文件留在 iCloud 里，需要时会重新下载")
+                                 consequence: tr("文件留在 iCloud 里，需要时会重新下载"))
             do {
                 try ubiquity.evict(file.url)
                 total += file.bytes

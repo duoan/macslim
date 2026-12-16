@@ -75,15 +75,15 @@ public struct StaticRuleProvider: ItemProvider {
             let used = item.paths.compactMap(Verdict.newestModification).max()
             (item.safety, item.consequence) = Verdict.byRecentUse(
                 used, now: env.now, withinDays: 14,
-                inUse: { "\(Verdict.ago($0))还在用（Claude 本地任务的虚拟机），删了下次用要重新下载" },
-                idle: { $0.map { "已经 \($0) 天没用了，需要时 Claude 会重新下载" } ?? "需要时 Claude 会重新下载" })
+                inUse: { tr("\(Verdict.ago($0))还在用（Claude 本地任务的虚拟机），删了下次用要重新下载") },
+                idle: { $0.map { tr("已经 \($0) 天没用了，需要时 Claude 会重新下载") } ?? tr("需要时 Claude 会重新下载") })
         case "chrome.onDeviceModel":
             if ChromeOnDeviceAI(home: env.home).isDisabled {
                 item.safety = .safe
-                item.consequence = "Chrome 里已经关掉端侧 AI，删了不会再下载回来"
+                item.consequence = tr("Chrome 里已经关掉端侧 AI，删了不会再下载回来")
             } else {
                 item.safety = .review
-                item.consequence = "只删文件 Chrome 会自动再下载回来。到\"系统数据\"页一键关掉，才能真正腾出空间"
+                item.consequence = tr("只删文件 Chrome 会自动再下载回来。到\"系统数据\"页一键关掉，才能真正腾出空间")
             }
         default:
             break
@@ -96,48 +96,48 @@ public enum BuiltInRules {
     private static let chrome = "~/Library/Application Support/Google/Chrome"
     private static let chromeID = ["com.google.Chrome"]
     private static let xcodeID = ["com.apple.dt.Xcode"]
-    private static let redownload = "按需重新下载"
+    private static let redownload = tr("按需重新下载")
 
     public static let all: [StaticRule] = [
-        StaticRule(id: "chrome.serviceWorker", title: "Chrome · 网站离线数据", category: .browser, safety: .safe,
+        StaticRule(id: "chrome.serviceWorker", title: tr("Chrome · 网站离线数据"), category: .browser, safety: .safe,
                    patterns: ["\(chrome)/*/Service Worker/CacheStorage", "\(chrome)/*/Service Worker/ScriptCache"],
-                   target: .matched, ownerBundleIDs: chromeID, consequence: "网站会重新下载离线数据"),
-        StaticRule(id: "chrome.cache", title: "Chrome · 网页缓存", category: .browser, safety: .safe,
+                   target: .matched, ownerBundleIDs: chromeID, consequence: tr("网站会重新下载离线数据")),
+        StaticRule(id: "chrome.cache", title: tr("Chrome · 网页缓存"), category: .browser, safety: .safe,
                    patterns: ["\(chrome)/*/Cache", "\(chrome)/*/Code Cache", "\(chrome)/*/GPUCache",
                               "~/Library/Caches/Google/Chrome/*/Cache", "~/Library/Caches/Google/Chrome/*/Code Cache"],
-                   target: .matched, ownerBundleIDs: chromeID, consequence: "网页会重新缓存，首次打开稍慢"),
-        StaticRule(id: "chrome.onDeviceModel", title: "Chrome · 端侧 AI 模型", category: .browser, safety: .review,
+                   target: .matched, ownerBundleIDs: chromeID, consequence: tr("网页会重新缓存，首次打开稍慢")),
+        StaticRule(id: "chrome.onDeviceModel", title: tr("Chrome · 端侧 AI 模型"), category: .browser, safety: .review,
                    patterns: ["\(chrome)/OptGuideOnDeviceModel"],
-                   target: .matched, ownerBundleIDs: chromeID, consequence: "Chrome 会自动重新下载"),
-        StaticRule(id: "claude.vmBundles", title: "Claude 虚拟机镜像", category: .apps, safety: .review,
+                   target: .matched, ownerBundleIDs: chromeID, consequence: tr("Chrome 会自动重新下载")),
+        StaticRule(id: "claude.vmBundles", title: tr("Claude 虚拟机镜像"), category: .apps, safety: .review,
                    patterns: ["~/Library/Application Support/Claude/vm_bundles"],
                    target: .matched, ownerBundleIDs: ["com.anthropic.claudefordesktop"],
-                   consequence: "用到本地 agent 时会重新下载"),
-        StaticRule(id: "vscode.shipIt", title: "VS Code 更新包", category: .apps, safety: .safe,
+                   consequence: tr("用到本地 agent 时会重新下载")),
+        StaticRule(id: "vscode.shipIt", title: tr("VS Code 更新包"), category: .apps, safety: .safe,
                    patterns: ["~/Library/Caches/com.microsoft.VSCode.ShipIt"],
-                   target: .matched, ownerBundleIDs: ["com.microsoft.VSCode"], consequence: "下次更新时会重新下载"),
-        StaticRule(id: "lark.updates", title: "飞书更新包", category: .apps, safety: .safe,
+                   target: .matched, ownerBundleIDs: ["com.microsoft.VSCode"], consequence: tr("下次更新时会重新下载")),
+        StaticRule(id: "lark.updates", title: tr("飞书更新包"), category: .apps, safety: .safe,
                    patterns: ["~/Library/Application Support/LarkShell/update/update.noindex",
                               "~/Library/Application Support/LarkShell/update/update_downloading"],
-                   target: .matched, ownerBundleIDs: ["com.electron.lark"], consequence: "飞书会在需要时重新下载更新"),
-        StaticRule(id: "xcode.derivedData", title: "Xcode 编译缓存", category: .developer, safety: .safe,
+                   target: .matched, ownerBundleIDs: ["com.electron.lark"], consequence: tr("飞书会在需要时重新下载更新")),
+        StaticRule(id: "xcode.derivedData", title: tr("Xcode 编译缓存"), category: .developer, safety: .safe,
                    patterns: ["~/Library/Developer/Xcode/DerivedData"],
-                   target: .contents, ownerBundleIDs: xcodeID, consequence: "下次编译会慢一些"),
-        StaticRule(id: "xcode.archives", title: "Xcode 归档", category: .developer, safety: .review,
+                   target: .contents, ownerBundleIDs: xcodeID, consequence: tr("下次编译会慢一些")),
+        StaticRule(id: "xcode.archives", title: tr("Xcode 归档"), category: .developer, safety: .review,
                    patterns: ["~/Library/Developer/Xcode/Archives"],
-                   target: .contents, ownerBundleIDs: xcodeID, consequence: "删了就不能再从这些归档导出或重新上传 App"),
-        StaticRule(id: "simulator.caches", title: "模拟器缓存", category: .developer, safety: .safe,
+                   target: .contents, ownerBundleIDs: xcodeID, consequence: tr("删了就不能再从这些归档导出或重新上传 App")),
+        StaticRule(id: "simulator.caches", title: tr("模拟器缓存"), category: .developer, safety: .safe,
                    patterns: ["~/Library/Developer/CoreSimulator/Caches"],
-                   target: .contents, ownerBundleIDs: ["com.apple.iphonesimulator"], consequence: "会自动重建"),
-        StaticRule(id: "npm.cache", title: "npm 缓存", category: .developer, safety: .safe,
+                   target: .contents, ownerBundleIDs: ["com.apple.iphonesimulator"], consequence: tr("会自动重建")),
+        StaticRule(id: "npm.cache", title: tr("npm 缓存"), category: .developer, safety: .safe,
                    patterns: ["~/.npm/_cacache"], target: .matched, ownerBundleIDs: [], consequence: redownload),
-        StaticRule(id: "pip.cache", title: "pip 缓存", category: .developer, safety: .safe,
+        StaticRule(id: "pip.cache", title: tr("pip 缓存"), category: .developer, safety: .safe,
                    patterns: ["~/Library/Caches/pip"], target: .matched, ownerBundleIDs: [], consequence: redownload),
-        StaticRule(id: "uv.cache", title: "uv 缓存（Python）", category: .developer, safety: .safe,
+        StaticRule(id: "uv.cache", title: tr("uv 缓存（Python）"), category: .developer, safety: .safe,
                    patterns: ["~/.cache/uv"], target: .matched, ownerBundleIDs: [], consequence: redownload),
-        StaticRule(id: "homebrew.cache", title: "Homebrew 下载缓存", category: .developer, safety: .safe,
+        StaticRule(id: "homebrew.cache", title: tr("Homebrew 下载缓存"), category: .developer, safety: .safe,
                    patterns: ["~/Library/Caches/Homebrew"], target: .contents, ownerBundleIDs: [], consequence: redownload),
-        StaticRule(id: "user.logs", title: "用户日志", category: .logs, safety: .safe,
-                   patterns: ["~/Library/Logs/*"], target: .matched, ownerBundleIDs: [], consequence: "只删日志，不影响应用"),
+        StaticRule(id: "user.logs", title: tr("用户日志"), category: .logs, safety: .safe,
+                   patterns: ["~/Library/Logs/*"], target: .matched, ownerBundleIDs: [], consequence: tr("只删日志，不影响应用")),
     ]
 }

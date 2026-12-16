@@ -174,9 +174,9 @@ struct CleanReportSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("清理完成：处理了 \(formatBytes(report.bytes))").font(.title2.bold())
             List {
-                section("已完成", report.outcomes.filter { if case .done = $0.status { true } else { false } })
-                section("已跳过", report.outcomes.filter { if case .skipped = $0.status { true } else { false } })
-                section("失败", report.outcomes.filter { if case .failed = $0.status { true } else { false } })
+                section(tr("已完成"), report.outcomes.filter { if case .done = $0.status { true } else { false } })
+                section(tr("已跳过"), report.outcomes.filter { if case .skipped = $0.status { true } else { false } })
+                section(tr("失败"), report.outcomes.filter { if case .failed = $0.status { true } else { false } })
             }
             .frame(minHeight: 220)
             Text("ⓘ 移到废纸篓后，要清空废纸篓才会真正释放空间")
@@ -214,9 +214,9 @@ struct CleanReportSheet: View {
     private func detail(_ status: CleanStatus) -> String {
         switch status {
         case .done(let bytes): formatBytes(bytes)
-        case .skipped(.appRunning(let ids)): "需先退出 \(ids.map(model.appName(for:)).joined(separator: "、"))"
-        case .skipped(.protected): "受保护"
-        case .skipped(.appNotRemoved): "应用本身没删掉，残留文件没动"
+        case .skipped(.appRunning(let ids)): tr("需先退出 \(ids.map(model.appName(for:)).joined(separator: tr("、")))")
+        case .skipped(.protected): tr("受保护")
+        case .skipped(.appNotRemoved): tr("应用本身没删掉，残留文件没动")
         case .failed(let message): message
         }
     }

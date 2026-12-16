@@ -101,8 +101,8 @@ struct UsageBar: View {
                 ForEach(cleanable, id: \.0) { category, bytes in
                     legend(category.color, "\(category.displayName) \(formatBytes(bytes))")
                 }
-                legend(.gray.opacity(0.55), "其他已用")
-                legend(.gray.opacity(0.15), "可用")
+                legend(.gray.opacity(0.55), tr("其他已用"))
+                legend(.gray.opacity(0.15), tr("可用"))
             }
             .font(.caption)
             if cleanable.isEmpty {

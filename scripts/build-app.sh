@@ -14,6 +14,9 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/DeepClean"
 cp scripts/Info.plist "$APP/Contents/Info.plist"
 cp scripts/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# 界面文字：中文原文 + 英文翻译（改了界面文字先跑 scripts/extract-strings.sh，再补 Localization/en.json）
+python3 scripts/apply-translations.py
+xcrun xcstringstool compile Localization/Localizable.xcstrings --output-directory "$APP/Contents/Resources"
 
 if security find-identity -p codesigning 2>/dev/null | grep -q "$IDENTITY"; then
     codesign --force --sign "$IDENTITY" --identifier local.deepclean.app "$APP"

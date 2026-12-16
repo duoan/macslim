@@ -25,7 +25,7 @@ public struct SkippedPath: Hashable, Sendable {
         self.reason = reason
     }
 
-    public static let noPermission = "无权限，已跳过"
+    public static let noPermission = tr("无权限，已跳过")
 }
 
 public struct ScanProgress: Sendable {
@@ -74,7 +74,7 @@ public struct Scanner: Sendable {
                 if let output {
                     outputs[index] = output
                 } else {
-                    skipped.append(SkippedPath(url: env.home, reason: "扫描失败：\(providers[index].id)"))
+                    skipped.append(SkippedPath(url: env.home, reason: tr("扫描失败：\(providers[index].id)")))
                 }
             }
         }

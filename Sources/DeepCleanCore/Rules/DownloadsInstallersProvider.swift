@@ -20,9 +20,9 @@ public struct DownloadsInstallersProvider: ItemProvider {
             return url
         }
         guard !old.isEmpty else { return ProviderOutput(items: [], softPaths: []) }
-        let item = CleanItem(ruleID: "downloads.installers", title: "下载文件夹里的旧安装包", category: .apps,
+        let item = CleanItem(ruleID: "downloads.installers", title: tr("下载文件夹里的旧安装包"), category: .apps,
                              safety: .safe, action: .trash, paths: old,
-                             consequence: "放了一周以上的安装包，装完就用不上了；需要时可以重新下载")
+                             consequence: tr("放了一周以上的安装包，装完就用不上了；需要时可以重新下载"))
         return ProviderOutput(items: [item], softPaths: [])
     }
 }

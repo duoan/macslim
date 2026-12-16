@@ -149,7 +149,7 @@ public struct Cleaner: Sendable {
                                        message: ([command.executable] + command.arguments).joined(separator: " "))
             } else {
                 let message = String(decoding: output.stderr, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-                status = .failed(message.isEmpty ? "命令退出码 \(output.status)" : message)
+                status = .failed(message.isEmpty ? tr("命令退出码 \(output.status)") : message)
                 record = HistoryRecord(sessionID: sessionID, kind: .failed, ruleID: item.ruleID, title: item.title,
                                        originalPath: item.paths.first?.path, trashPath: nil, bytes: 0, message: message)
             }

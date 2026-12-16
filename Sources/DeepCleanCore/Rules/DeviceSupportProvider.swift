@@ -17,9 +17,9 @@ public struct DeviceSupportProvider: ItemProvider {
             old += versions.filter { $0.0 != newest.0 }.map(\.0)
         }
         guard !old.isEmpty else { return ProviderOutput(items: [], softPaths: []) }
-        let item = CleanItem(ruleID: "xcode.deviceSupport", title: "旧的设备调试符号", category: .developer,
+        let item = CleanItem(ruleID: "xcode.deviceSupport", title: tr("旧的设备调试符号"), category: .developer,
                              safety: .safe, action: .trash, paths: old.sorted { $0.path < $1.path },
-                             ownerBundleIDs: ["com.apple.dt.Xcode"], consequence: "连接对应设备时会重新生成")
+                             ownerBundleIDs: ["com.apple.dt.Xcode"], consequence: tr("连接对应设备时会重新生成"))
         return ProviderOutput(items: [item], softPaths: [])
     }
 

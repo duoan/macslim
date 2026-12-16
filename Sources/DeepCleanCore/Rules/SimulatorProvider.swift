@@ -42,10 +42,10 @@ public struct SimulatorProvider: ItemProvider {
                     let booted = device.lastBootedAt.flatMap { ISO8601DateFormatter().date(from: $0) }
                     let (safety, why) = Verdict.byRecentUse(
                         booted, now: env.now, withinDays: 30,
-                        inUse: { "\(Verdict.ago($0))还启动过；删了这台模拟器上装的应用和数据就没了" },
-                        idle: { $0.map { "已经 \($0) 天没启动了，需要时在 Xcode 里再建一台" } ?? "从来没启动过，需要时在 Xcode 里再建一台" })
+                        inUse: { tr("\(Verdict.ago($0))还启动过；删了这台模拟器上装的应用和数据就没了") },
+                        idle: { $0.map { tr("已经 \($0) 天没启动了，需要时在 Xcode 里再建一台") } ?? tr("从来没启动过，需要时在 Xcode 里再建一台") })
                     items.append(CleanItem(
-                        ruleID: "simulator.device.\(device.udid)", title: "模拟器 \(device.name)（\(runtimeName)）",
+                        ruleID: "simulator.device.\(device.udid)", title: tr("模拟器 \(device.name)（\(runtimeName)）"),
                         category: .developer, safety: safety,
                         action: .run(ShellCommand(executable: Self.xcrun, arguments: ["simctl", "delete", device.udid])),
                         paths: [dir(device.udid)], ownerBundleIDs: ["com.apple.iphonesimulator"],
@@ -55,9 +55,9 @@ public struct SimulatorProvider: ItemProvider {
         }
         if !unavailable.isEmpty {
             items.insert(CleanItem(
-                ruleID: "simulator.unavailable", title: "已失效的模拟器", category: .developer, safety: .safe,
+                ruleID: "simulator.unavailable", title: tr("已失效的模拟器"), category: .developer, safety: .safe,
                 action: .run(ShellCommand(executable: Self.xcrun, arguments: ["simctl", "delete", "unavailable"])),
-                paths: unavailable, consequence: "这些模拟器对应的系统版本已不存在，无法再使用"), at: 0)
+                paths: unavailable, consequence: tr("这些模拟器对应的系统版本已不存在，无法再使用")), at: 0)
         }
         return ProviderOutput(items: items, softPaths: [])
     }

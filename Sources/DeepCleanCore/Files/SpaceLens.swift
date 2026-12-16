@@ -76,7 +76,7 @@ public enum SpaceLens {
         var result = keep.map { SpaceSlice(id: $0.url.path, name: $0.name, bytes: $0.bytes, node: $0) }
         if keep.count < sorted.count {
             let rest = sorted[keep.count...].reduce(Int64(0)) { $0 + $1.bytes }
-            result.append(SpaceSlice(id: "其他", name: "其他", bytes: rest, node: nil))
+            result.append(SpaceSlice(id: "其他", name: tr("其他"), bytes: rest, node: nil))
         }
         return result
     }

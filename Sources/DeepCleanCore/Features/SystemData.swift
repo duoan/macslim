@@ -63,11 +63,11 @@ public struct SystemDataScanner: Sendable {
 
     /// 常见文件夹名 → 中文名。
     static let friendlyNames: [String: String] = [
-        "LarkShell": "飞书", "Lark": "飞书", "Google": "Chrome 等 Google 应用", "JetBrains": "JetBrains IDE",
-        "Code": "VS Code", "Sogou": "搜狗输入法", "com.tencent.xinWeChat": "微信", "Claude": "Claude",
+        "LarkShell": tr("飞书"), "Lark": tr("飞书"), "Google": tr("Chrome 等 Google 应用"), "JetBrains": "JetBrains IDE",
+        "Code": "VS Code", "Sogou": tr("搜狗输入法"), "com.tencent.xinWeChat": tr("微信"), "Claude": "Claude",
         "orca": "Orca", "Zed": "Zed", "obsidian": "Obsidian", "Codex": "Codex", "Antigravity": "Antigravity",
-        "com.baidu.BaiduNetdisk-mac": "百度网盘", "Caches": "缓存", "Slack": "Slack", "discord": "Discord",
-        "Microsoft": "Microsoft 应用", "Firefox": "Firefox", "zoom.us": "Zoom",
+        "com.baidu.BaiduNetdisk-mac": tr("百度网盘"), "Caches": tr("缓存"), "Slack": "Slack", "discord": "Discord",
+        "Microsoft": tr("Microsoft 应用"), "Firefox": "Firefox", "zoom.us": "Zoom",
     ]
 
     func friendly(_ name: String) -> String {
@@ -77,7 +77,7 @@ public struct SystemDataScanner: Sendable {
         if let app = installedApps.first(where: { lower == $0.bundleID.lowercased() || lower.hasSuffix("." + $0.bundleID.lowercased()) }) {
             return app.name
         }
-        if lower.hasPrefix("com.apple.") || lower.contains(".com.apple.") { return "系统组件" }
+        if lower.hasPrefix("com.apple.") || lower.contains(".com.apple.") { return tr("系统组件") }
         return name
     }
 
@@ -141,45 +141,45 @@ public struct SystemDataScanner: Sendable {
         let (appTotal, appTop) = await appData
         let (boxTotal, boxTop) = await containers
         var parts: [SystemDataPart] = [
-            SystemDataPart(id: "appData", title: "应用数据", bytes: appTotal,
-                           explanation: "各应用自己的数据：聊天记录、设置、索引、下载的模型。能清的缓存已经在\"智能扫描\"里列出来了",
+            SystemDataPart(id: "appData", title: tr("应用数据"), bytes: appTotal,
+                           explanation: tr("各应用自己的数据：聊天记录、设置、索引、下载的模型。能清的缓存已经在\"智能扫描\"里列出来了"),
                            verdict: .keep, top: appTop),
-            SystemDataPart(id: "containers", title: "沙盒应用数据", bytes: boxTotal,
-                           explanation: boxTotal == nil ? "需要完全磁盘访问权限才能看"
-                               : "微信等 App Store 应用的全部数据（聊天记录、文件）。要清就在那个应用自己的\"存储空间\"设置里清",
+            SystemDataPart(id: "containers", title: tr("沙盒应用数据"), bytes: boxTotal,
+                           explanation: boxTotal == nil ? tr("需要完全磁盘访问权限才能看")
+                               : tr("微信等 App Store 应用的全部数据（聊天记录、文件）。要清就在那个应用自己的\"存储空间\"设置里清"),
                            verdict: .keep, top: boxTop),
         ]
         if let ai {
-            parts.append(SystemDataPart(id: "appleAI", title: "Apple 智能、Siri、听写和翻译的模型", bytes: ai,
-                                        explanation: "系统下载的 AI 模型，受系统完整性保护（SIP），任何应用都删不了。关掉这些功能后，macOS 会在需要空间时自己删",
+            parts.append(SystemDataPart(id: "appleAI", title: tr("Apple 智能、Siri、听写和翻译的模型"), bytes: ai,
+                                        explanation: tr("系统下载的 AI 模型，受系统完整性保护（SIP），任何应用都删不了。关掉这些功能后，macOS 会在需要空间时自己删"),
                                         verdict: .locked, top: []))
         }
         if let apple {
-            parts.append(SystemDataPart(id: "appleAssets", title: "字体、词典等系统资源", bytes: apple,
-                                        explanation: "macOS 按需下载的字体、词典、语言数据等，受系统保护，系统自己管理",
+            parts.append(SystemDataPart(id: "appleAssets", title: tr("字体、词典等系统资源"), bytes: apple,
+                                        explanation: tr("macOS 按需下载的字体、词典、语言数据等，受系统保护，系统自己管理"),
                                         verdict: .locked, top: []))
         }
         if let update {
-            parts.append(SystemDataPart(id: "macUpdate", title: "macOS 更新安装包", bytes: update,
-                                        explanation: "系统在后台下载好、还没装的更新。装好更新后会自动删除",
+            parts.append(SystemDataPart(id: "macUpdate", title: tr("macOS 更新安装包"), bytes: update,
+                                        explanation: tr("系统在后台下载好、还没装的更新。装好更新后会自动删除"),
                                         verdict: .locked, top: []))
         }
         if let preboot = await prebootBytes() {
-            parts.append(SystemDataPart(id: "preboot", title: "启动文件和待安装的系统更新", bytes: preboot,
-                                        explanation: "开机要用的系统文件，加上已经下载、等着安装的 macOS 更新。装完更新并重启后会变小",
+            parts.append(SystemDataPart(id: "preboot", title: tr("启动文件和待安装的系统更新"), bytes: preboot,
+                                        explanation: tr("开机要用的系统文件，加上已经下载、等着安装的 macOS 更新。装完更新并重启后会变小"),
                                         verdict: .locked, top: []))
         }
         if let vm {
-            parts.append(SystemDataPart(id: "vm", title: "睡眠镜像和虚拟内存", bytes: vm,
-                                        explanation: "合盖休眠和内存不够时用的，系统自己管理，不能删", verdict: .locked, top: []))
+            parts.append(SystemDataPart(id: "vm", title: tr("睡眠镜像和虚拟内存"), bytes: vm,
+                                        explanation: tr("合盖休眠和内存不够时用的，系统自己管理，不能删"), verdict: .locked, top: []))
         }
         if let temp {
-            parts.append(SystemDataPart(id: "temp", title: "临时文件", bytes: temp,
-                                        explanation: "系统和应用的临时文件，重启后系统会清掉一部分", verdict: .keep, top: []))
+            parts.append(SystemDataPart(id: "temp", title: tr("临时文件"), bytes: temp,
+                                        explanation: tr("系统和应用的临时文件，重启后系统会清掉一部分"), verdict: .keep, top: []))
         }
         if let dev {
-            parts.append(SystemDataPart(id: "devTools", title: "命令行工具和开发环境", bytes: dev,
-                                        explanation: "pip、uv、npm 等工具装的东西。其中的缓存在\"开发者垃圾\"里", verdict: .keep, top: []))
+            parts.append(SystemDataPart(id: "devTools", title: tr("命令行工具和开发环境"), bytes: dev,
+                                        explanation: tr("pip、uv、npm 等工具装的东西。其中的缓存在\"开发者垃圾\"里"), verdict: .keep, top: []))
         }
         return parts
     }

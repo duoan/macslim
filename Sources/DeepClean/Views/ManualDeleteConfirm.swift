@@ -57,28 +57,28 @@ struct ManualDeleteConfirm: ViewModifier {
 
     private var title: String {
         switch request.map(ManualDeleteKind.init) {
-        case .forbidden: "受保护的位置，不能删除"
-        case .personal: "这是你的个人文件，确定要移到废纸篓吗？"
-        default: "移到废纸篓？"
+        case .forbidden: tr("受保护的位置，不能删除")
+        case .personal: tr("这是你的个人文件，确定要移到废纸篓吗？")
+        default: tr("移到废纸篓？")
         }
     }
 
     private func message(for targets: [ManualDeleteTarget]) -> String {
         let total = formatBytes(targets.reduce(0) { $0 + $1.bytes })
         let names = targets.prefix(8).map(\.url.lastPathComponent).joined(separator: "\n")
-            + (targets.count > 8 ? "\n……等 \(targets.count) 项" : "")
+            + (targets.count > 8 ? tr("\n……等 \(targets.count) 项") : "")
         switch ManualDeleteKind(targets) {
         case .forbidden(let urls):
-            return "照片图库、钥匙串、邮件这类资料库和系统文件夹，Deep Clean 不会删除：\n"
+            return tr("照片图库、钥匙串、邮件这类资料库和系统文件夹，Deep Clean 不会删除：\n")
                 + urls.prefix(8).map(\.lastPathComponent).joined(separator: "\n")
         case .iCloud:
-            return "其中有 iCloud 文件，移到废纸篓会从你所有设备的 iCloud 中删除。只想腾出这台 Mac 的空间，请用\"移除下载\"。\n\n\(names)\n\n共 \(total)"
+            return tr("其中有 iCloud 文件，移到废纸篓会从你所有设备的 iCloud 中删除。只想腾出这台 Mac 的空间，请用\"移除下载\"。\n\n\(names)\n\n共 \(total)")
         case .personal:
             let inside = Array(Set(targets.flatMap(\.protectedInside))).sorted()
-            let note = inside.isEmpty ? "" : "里面有个人数据或应用数据（\(inside.prefix(5).joined(separator: "、"))），对应的应用最好先退出。\n\n"
-            return "\(note)\(names)\n\n共 \(total)，之后可以在\"清理记录\"里恢复。"
+            let note = inside.isEmpty ? "" : tr("里面有个人数据或应用数据（\(inside.prefix(5).joined(separator: tr("、")))），对应的应用最好先退出。\n\n")
+            return tr("\(note)\(names)\n\n共 \(total)，之后可以在\"清理记录\"里恢复。")
         case .plain:
-            return "\(names)\n\n共 \(total)，之后可以在\"清理记录\"里恢复。"
+            return tr("\(names)\n\n共 \(total)，之后可以在\"清理记录\"里恢复。")
         }
     }
 }
@@ -94,6 +94,6 @@ extension ManualDeleteTarget {
     /// 交给 Cleaner 的条目（以 .manual 的身份清理）。
     func cleanItem(ruleID: String) -> CleanItem {
         CleanItem(ruleID: ruleID, title: url.lastPathComponent, category: .apps, safety: .review, action: .trash,
-                  paths: [url], bytes: bytes, consequence: "手动选择的文件")
+                  paths: [url], bytes: bytes, consequence: tr("手动选择的文件"))
     }
 }
