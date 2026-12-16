@@ -47,7 +47,7 @@ KEYCHAIN_ARGS=()
 [ -n "${SIGN_KEYCHAIN:-}" ] && KEYCHAIN_ARGS=(--keychain "$SIGN_KEYCHAIN")
 codesign --force --sign "$IDENTITY" ${KEYCHAIN_ARGS[@]+"${KEYCHAIN_ARGS[@]}"} --identifier "$BUNDLE_ID" "$APP"
 codesign --verify --strict "$APP"
-echo "$NAME $VERSION ($BUILD_NUMBER) → $APP，签名：$IDENTITY"
+echo "$NAME $VERSION ($BUILD_NUMBER) → ${APP}，签名：$IDENTITY"
 
 if [ "${MACSLIM_NO_INSTALL:-${DEEPCLEAN_NO_INSTALL:-}}" = 1 ]; then
     exit 0

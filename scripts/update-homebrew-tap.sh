@@ -27,4 +27,4 @@ fi
 git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
     commit -m "macslim $VERSION"
 git push origin HEAD
-echo "已更新 $TAP_REPO：macslim $VERSION"
+echo "已更新 ${TAP_REPO}：macslim $VERSION"

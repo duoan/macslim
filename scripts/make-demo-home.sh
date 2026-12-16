@@ -165,4 +165,4 @@ age Movies 240; age Documents/Archive 400; age Downloads 35; age "Movies/Family 
 one ".Trash/old-presentation.key" 64
 fill ".Trash/node_modules" 120
 
-echo "演示家目录已就绪：$ROOT（底稿在 $BASES）"
+echo "演示家目录已就绪：${ROOT}（底稿在 ${BASES}）"
