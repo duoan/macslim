@@ -146,6 +146,19 @@ final class FakeQuitter: AppQuitting, @unchecked Sendable {
         #expect(part.verdict == .locked)
     }
 
+    /// 打开页面时先显示上次量的结果，不用干等。
+    @Test func lastMeasurementCanBeShownRightAway() throws {
+        let h = try TempHome()
+        let store = SystemDataHistory(fileURL: h.url("history.json"))
+        #expect(store.latest() == nil)
+        try store.record(["appData": 10, "vm": 5], titles: [:], now: Date(timeIntervalSince1970: 1_000_000))
+        #expect(store.latest() == ["appData": 10, "vm": 5])
+        let vm = try #require(SystemDataScanner.part(id: "vm", bytes: 5, top: []))
+        #expect(vm.verdict == .locked)
+        #expect(vm.bytes == 5)
+        #expect(SystemDataScanner.part(id: "nope", bytes: 5, top: []) == nil)
+    }
+
     @Test func historyReportsWhatGrew() throws {
         let h = try TempHome()
         let store = SystemDataHistory(fileURL: h.url("history.json"))

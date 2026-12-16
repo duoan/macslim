@@ -230,6 +230,7 @@
 "模拟器系统 %@": "Simulator runtime %@",
 "模拟器缓存": "Simulator caches",
 "正在扫描…": "Scanning…",
+"正在更新…": "Updating…",
 "正在测量（要十几秒）…": "Measuring (takes 10–20 seconds)…",
 "正在计算 %@ 里每一项的大小…": "Measuring each item in %@…",
 "残留文件": "Leftover files",

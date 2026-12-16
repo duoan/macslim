@@ -7,6 +7,7 @@ struct SystemDataView: View {
     @Environment(AppModel.self) private var model
 
     @State private var parts: [SystemDataPart]?
+    @State private var measuring = false
     @State private var change: SystemDataHistory.Change?
     @State private var chrome = ChromeState()
     @State private var runtimes: [SimulatorRuntime] = []
@@ -40,7 +41,7 @@ struct SystemDataView: View {
                 simulatorRows
                 appleIntelligenceRow
             }
-            Section("系统数据里都有什么") {
+            Section {
                 if let parts {
                     ForEach(parts.sorted { ($0.bytes ?? -1) > ($1.bytes ?? -1) }) { partRow($0) }
                 } else {
@@ -49,11 +50,19 @@ struct SystemDataView: View {
                         Text("正在测量（要十几秒）…").foregroundStyle(.secondary)
                     }
                 }
+            } header: {
+                HStack {
+                    Text("系统数据里都有什么")
+                    if measuring && parts != nil {
+                        ProgressView().controlSize(.mini)
+                        Text("正在更新…").foregroundStyle(.secondary)
+                    }
+                }
             }
         }
         .toolbar {
             Button("重新测量", systemImage: "arrow.clockwise") { Task { await load() } }
-                .disabled(parts == nil || busy != nil)
+                .disabled(measuring || busy != nil)
         }
         .task { await load() }
         .confirmationDialog("关掉 Chrome 端侧 AI？", isPresented: $confirmChrome, titleVisibility: .visible) {
@@ -198,20 +207,29 @@ struct SystemDataView: View {
 
     private func load() async {
         let env = model.env
+        let history = SystemDataHistory(fileURL: SystemDataHistory.defaultURL(home: env.home))
+        // 先显示上次量的结果，新的量完再换上。
+        if parts == nil, let cached = history.latest() {
+            parts = cached.keys.sorted().compactMap { SystemDataScanner.part(id: $0, bytes: cached[$0], top: []) }
+        }
+        measuring = true
         let ai = ChromeOnDeviceAI(home: env.home)
-        chrome = ChromeState(present: ai.isPresent, disabled: ai.isDisabled,
-                             modelBytes: await Task.detached { DiskUsage.allocatedSize(of: ai.modelDir).bytes }.value)
         appleAI = AppleIntelligence.isEnabled(home: env.home)
-        if !env.isFixture { runtimes = await SimulatorRuntimes.list(runner: env.commandRunner) }
-
         let scanner = SystemDataScanner(home: env.home, installedApps: model.installedApps,
                                         tempDirs: env.isFixture ? [] : SystemDataScanner.userTempDirs(),
                                         runner: env.isFixture ? nil : env.commandRunner)
-        let measured = await Task.detached(priority: .userInitiated) { await scanner.measure() }.value
-        parts = measured
-        let sizes = Dictionary(uniqueKeysWithValues: measured.compactMap { p in p.bytes.map { (p.id, $0) } })
-        let titles = Dictionary(uniqueKeysWithValues: measured.map { ($0.id, $0.title) })
-        change = try? SystemDataHistory(fileURL: SystemDataHistory.defaultURL(home: env.home)).record(sizes, titles: titles)
+        async let modelBytes = Task.detached { DiskUsage.allocatedSize(of: ai.modelDir).bytes }.value
+        async let listed = env.isFixture ? [] : SimulatorRuntimes.list(runner: env.commandRunner)
+        async let measured = Task.detached(priority: .userInitiated) { await scanner.measure() }.value
+
+        chrome = ChromeState(present: ai.isPresent, disabled: ai.isDisabled, modelBytes: await modelBytes)
+        runtimes = await listed
+        let fresh = await measured
+        parts = fresh
+        measuring = false
+        let sizes = Dictionary(uniqueKeysWithValues: fresh.compactMap { p in p.bytes.map { (p.id, $0) } })
+        let titles = Dictionary(uniqueKeysWithValues: fresh.map { ($0.id, $0.title) })
+        change = try? history.record(sizes, titles: titles)
     }
 
     private func disableChromeAI() async {

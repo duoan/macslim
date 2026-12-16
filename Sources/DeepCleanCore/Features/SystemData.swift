@@ -107,7 +107,7 @@ public struct SystemDataScanner: Sendable {
         return (total, Array(top))
     }
 
-    func size(_ urls: [URL]) -> Int64? {
+    func size(_ urls: [URL]) async -> Int64? {
         let existing = urls.filter(FileSystem.lexists)
         guard !existing.isEmpty else { return nil }
         return existing.reduce(0) { $0 + DiskUsage.allocatedSize(of: $1).bytes }
@@ -124,64 +124,67 @@ public struct SystemDataScanner: Sendable {
         func assets(_ include: (String) -> Bool) -> [URL] {
             assetNames.filter(include).map { assetsDir.appending(path: $0, directoryHint: .isDirectory) }
         }
-        // 模拟器系统不在这里算：页面上方单独列出，可以一键删。
-        let update = size(assets { $0.contains("MacSoftwareUpdate") })
+        // 模拟器系统不在这里算：页面上方单独列出，可以一键删。各部分同时量。
         let isAI = { (name: String) in Self.aiAssetMarkers.contains { name.localizedCaseInsensitiveContains($0) } }
-        let ai = size(assets(isAI))
-        let apple = size(assets { !isAI($0) && !$0.contains("SimulatorRuntime") && !$0.contains("MacSoftwareUpdate") })
-
-        let vm = size(((try? FileManager.default.contentsOfDirectory(atPath: vmDir.path)) ?? [])
-            .map { vmDir.appending(path: $0, directoryHint: .notDirectory) })
-        let temp = size(tempDirs)
+        let updateDirs = assets { $0.contains("MacSoftwareUpdate") }
+        let aiDirs = assets(isAI)
+        let appleDirs = assets { !isAI($0) && !$0.contains("SimulatorRuntime") && !$0.contains("MacSoftwareUpdate") }
+        let vmFiles = ((try? FileManager.default.contentsOfDirectory(atPath: vmDir.path)) ?? [])
+            .map { vmDir.appending(path: $0, directoryHint: .notDirectory) }
         let devDirs = [".local", ".npm", ".cargo", ".rustup", ".gradle", ".m2", ".docker", ".ollama", ".conda",
                        "miniconda3", "anaconda3", ".pyenv", ".cache", ".bun", ".deno", ".nvm", ".volta"]
             .map { home.appending(path: $0, directoryHint: .isDirectory) }
-        let dev = size(devDirs)
+        async let update = size(updateDirs)
+        async let ai = size(aiDirs)
+        async let apple = size(appleDirs)
+        async let vm = size(vmFiles)
+        async let temp = size(tempDirs)
+        async let dev = size(devDirs)
+        async let preboot = prebootBytes()
 
         let (appTotal, appTop) = await appData
         let (boxTotal, boxTop) = await containers
-        var parts: [SystemDataPart] = [
-            SystemDataPart(id: "appData", title: tr("应用数据"), bytes: appTotal,
-                           explanation: tr("各应用自己的数据：聊天记录、设置、索引、下载的模型。能清的缓存已经在\"智能扫描\"里列出来了"),
-                           verdict: .keep, top: appTop),
-            SystemDataPart(id: "containers", title: tr("沙盒应用数据"), bytes: boxTotal,
-                           explanation: boxTotal == nil ? tr("需要完全磁盘访问权限才能看")
-                               : tr("微信等 App Store 应用的全部数据（聊天记录、文件）。要清就在那个应用自己的\"存储空间\"设置里清"),
-                           verdict: .keep, top: boxTop),
+        let bytes: [(String, Int64?, [SystemDataPart.NamedSize])] = [
+            ("appData", appTotal, appTop), ("containers", boxTotal, boxTop), ("appleAI", await ai, []),
+            ("appleAssets", await apple, []), ("macUpdate", await update, []), ("preboot", await preboot, []),
+            ("vm", await vm, []), ("temp", await temp, []), ("devTools", await dev, []),
         ]
-        if let ai {
-            parts.append(SystemDataPart(id: "appleAI", title: tr("Apple 智能、Siri、听写和翻译的模型"), bytes: ai,
-                                        explanation: tr("系统下载的 AI 模型，受系统完整性保护（SIP），任何应用都删不了。关掉这些功能后，macOS 会在需要空间时自己删"),
-                                        verdict: .locked, top: []))
+        return bytes.compactMap { Self.part(id: $0.0, bytes: $0.1, top: $0.2) }
+    }
+
+    /// 按 id 写好标题和说明。bytes 为 nil（没有这一部分）时返回 nil，只有两类应用数据会显示"没权限读"。
+    public static func part(id: String, bytes: Int64?, top: [SystemDataPart.NamedSize]) -> SystemDataPart? {
+        func make(_ title: String, _ explanation: String, _ verdict: SystemDataPart.Verdict) -> SystemDataPart {
+            SystemDataPart(id: id, title: title, bytes: bytes, explanation: explanation, verdict: verdict, top: top)
         }
-        if let apple {
-            parts.append(SystemDataPart(id: "appleAssets", title: tr("字体、词典等系统资源"), bytes: apple,
-                                        explanation: tr("macOS 按需下载的字体、词典、语言数据等，受系统保护，系统自己管理"),
-                                        verdict: .locked, top: []))
+        switch id {
+        case "appData":
+            return make(tr("应用数据"), tr("各应用自己的数据：聊天记录、设置、索引、下载的模型。能清的缓存已经在\"智能扫描\"里列出来了"), .keep)
+        case "containers":
+            return make(tr("沙盒应用数据"), bytes == nil ? tr("需要完全磁盘访问权限才能看")
+                            : tr("微信等 App Store 应用的全部数据（聊天记录、文件）。要清就在那个应用自己的\"存储空间\"设置里清"), .keep)
+        default:
+            break
         }
-        if let update {
-            parts.append(SystemDataPart(id: "macUpdate", title: tr("macOS 更新安装包"), bytes: update,
-                                        explanation: tr("系统在后台下载好、还没装的更新。装好更新后会自动删除"),
-                                        verdict: .locked, top: []))
+        guard bytes != nil else { return nil }
+        switch id {
+        case "appleAI":
+            return make(tr("Apple 智能、Siri、听写和翻译的模型"), tr("系统下载的 AI 模型，受系统完整性保护（SIP），任何应用都删不了。关掉这些功能后，macOS 会在需要空间时自己删"), .locked)
+        case "appleAssets":
+            return make(tr("字体、词典等系统资源"), tr("macOS 按需下载的字体、词典、语言数据等，受系统保护，系统自己管理"), .locked)
+        case "macUpdate":
+            return make(tr("macOS 更新安装包"), tr("系统在后台下载好、还没装的更新。装好更新后会自动删除"), .locked)
+        case "preboot":
+            return make(tr("启动文件和待安装的系统更新"), tr("开机要用的系统文件，加上已经下载、等着安装的 macOS 更新。装完更新并重启后会变小"), .locked)
+        case "vm":
+            return make(tr("睡眠镜像和虚拟内存"), tr("合盖休眠和内存不够时用的，系统自己管理，不能删"), .locked)
+        case "temp":
+            return make(tr("临时文件"), tr("系统和应用的临时文件，重启后系统会清掉一部分"), .keep)
+        case "devTools":
+            return make(tr("命令行工具和开发环境"), tr("pip、uv、npm 等工具装的东西。其中的缓存在\"开发者垃圾\"里"), .keep)
+        default:
+            return nil
         }
-        if let preboot = await prebootBytes() {
-            parts.append(SystemDataPart(id: "preboot", title: tr("启动文件和待安装的系统更新"), bytes: preboot,
-                                        explanation: tr("开机要用的系统文件，加上已经下载、等着安装的 macOS 更新。装完更新并重启后会变小"),
-                                        verdict: .locked, top: []))
-        }
-        if let vm {
-            parts.append(SystemDataPart(id: "vm", title: tr("睡眠镜像和虚拟内存"), bytes: vm,
-                                        explanation: tr("合盖休眠和内存不够时用的，系统自己管理，不能删"), verdict: .locked, top: []))
-        }
-        if let temp {
-            parts.append(SystemDataPart(id: "temp", title: tr("临时文件"), bytes: temp,
-                                        explanation: tr("系统和应用的临时文件，重启后系统会清掉一部分"), verdict: .keep, top: []))
-        }
-        if let dev {
-            parts.append(SystemDataPart(id: "devTools", title: tr("命令行工具和开发环境"), bytes: dev,
-                                        explanation: tr("pip、uv、npm 等工具装的东西。其中的缓存在\"开发者垃圾\"里"), verdict: .keep, top: []))
-        }
-        return parts
     }
 }
 
@@ -224,6 +227,13 @@ public struct SystemDataHistory: Sendable {
 
     public static func defaultURL(home: URL) -> URL {
         home.appending(path: "Library/Application Support/Deep Clean/system-data.json", directoryHint: .notDirectory)
+    }
+
+    /// 最近一次记下的各部分大小（打开页面时先显示它）。
+    public func latest() -> [String: Int64]? {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return (try? decoder.decode([Snapshot].self, from: Data(contentsOf: fileURL)))?.last?.parts
     }
 
     /// 记下这次的大小；和最近一次至少一小时前的记录比较。第一次（或没有够早的记录）返回 nil。
