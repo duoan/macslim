@@ -69,4 +69,21 @@ import Testing
         #expect(!text.contains(h.root.path))
         #expect(text.contains("完全磁盘访问权限"))
     }
+
+    /// --paths 显示的是会被移到废纸篓的那个路径：符号链接是它自己，不是它指向的地方（可能是"文稿"里的论文）。
+    @Test func pathsShowTheSymlinkNotItsTarget() throws {
+        let h = try TempHome()
+        let link = try h.symlink("Library/Caches/thesis-link", to: try h.dir("Documents/Thesis"))
+        let item = CleanItem(ruleID: "caches.other", title: "x", category: .systemCache, safety: .safe, action: .trash,
+                             paths: [link], bytes: 4096, consequence: "")
+        let result = ScanResult(items: [item], skipped: [], softPaths: [], duration: .zero)
+        let text = CommandLineTool.report(result, home: h.root, running: [], showPaths: true, hasFullDiskAccess: true)
+        #expect(text.contains("~/Library/Caches/thesis-link"))
+        #expect(!text.contains("Documents/Thesis"))
+        // 家目录换一种写法传进来（/var/… 和 /private/var/…）：照样缩成 ~
+        let otherHome = URL(filePath: otherSpelling(of: h.root.path), directoryHint: .isDirectory)
+        let other = CommandLineTool.report(result, home: otherHome, running: [], showPaths: true, hasFullDiskAccess: true)
+        #expect(other.contains("~/Library/Caches/thesis-link"))
+        #expect(!other.contains(h.root.path))
+    }
 }

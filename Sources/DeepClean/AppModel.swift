@@ -156,7 +156,8 @@ final class AppModel {
         if force { spaceCache[url] = nil }
         // 测量整个目录树很慢，放到主线程外面。
         let isDiskRoot = !env.isFixture && url.standardizedFileURL.path == "/"
-        let skips = isDiskRoot ? SpaceLens.diskRootSkips : []
+        // 整个磁盘的地图每一层都要跳过：点进 /System 时 /System/Volumes 会把数据卷再量一遍（设备号和 / 一样）
+        let skips = SpaceLens.skips(mapRoot: env.diskMapRoot)
         let result = await Task.detached(priority: .userInitiated) {
             await SpaceLens.children(of: url, skipping: skips) { done, pending in
                 await self.showPartialSpace(url, nodes: done, pending: pending)

@@ -166,10 +166,29 @@ import Testing
         #expect(idle.paths.map(\.lastPathComponent).sorted() == ["caches", "index"])
 
         // 应用的"上次打开"很旧，但索引刚写过（IDE 一直开着）：按最新的算
-        try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: h.url("\(root)/index").path)
+        try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: h.url("\(root)/index/x").path)
         let busy = try #require(try await JetBrainsProvider(isRegistered: { _ in true }).items(in: testEnvironment(h, lastUsed: longAgo))
             .items.first { $0.ruleID == "jetbrains.current.PyCharm2026.3" })
         #expect(busy.safety == .review)
+    }
+
+    /// 在 Mac瘦身 里把 IDE 缓存移到废纸篓再恢复：文件夹自己的修改时间变成了现在，里面的文件还是旧的。
+    /// 这不是在用 IDE：只看文件的修改时间（往下两层），不看文件夹的。
+    @Test func restoredIDECacheDoesNotLookUsed() async throws {
+        let h = try TempHome()
+        let root = "Library/Caches/JetBrains/PyCharm2026.3"
+        let old = now - 60 * day
+        try h.file("\(root)/caches/x", bytes: 1_000, modified: old)
+        try h.file("\(root)/index/stubs/x", bytes: 1_000, modified: old)
+        for dir in [root, "\(root)/caches", "\(root)/index", "\(root)/index/stubs"] {
+            try FileManager.default.setAttributes([.modificationDate: now], ofItemAtPath: h.url(dir).path)
+        }
+        let longAgo: @Sendable (URL) -> Date? = { _ in old }
+        let cache = try #require(try await JetBrainsProvider(isRegistered: { _ in true })
+            .items(in: testEnvironment(h, now: now, lastUsed: longAgo)).items.first { $0.ruleID == "jetbrains.current.PyCharm2026.3" })
+        #expect(cache.safety == .safe)
+        #expect(cache.consequence.contains("60 天"))
+        #expect(Verdict.newestModification(h.url("\(root)/index")).map { abs($0.timeIntervalSince(old)) < 2 } == true)
     }
 
     // MARK: 复审修复

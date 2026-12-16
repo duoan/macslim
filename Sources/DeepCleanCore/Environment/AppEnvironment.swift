@@ -13,11 +13,17 @@ public struct AppEnvironment: Sendable {
     public var commandRunner: any CommandRunning
     public var runningApps: any RunningAppsProviding
     public var isFixture: Bool
-    /// 界面上显示的路径：家目录里的写成 ~/…。两边都解析符号链接：/private/tmp 和 /tmp 是同一个地方。
-    public func displayPath(_ url: URL) -> String {
-        let home = self.home.resolvingSymlinksInPath().path
-        let path = url.resolvingSymlinksInPath().path
-        return path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
+    /// 界面上显示的路径：家目录里的写成 ~/…。
+    public func displayPath(_ url: URL) -> String { Self.displayPath(url, home: home) }
+
+    /// 路径本身不解析符号链接：符号链接显示它自己（移到废纸篓的是它），不是它指向的地方。
+    /// 只在和家目录比较时认几种写法：/var、/tmp 是 /private/var、/private/tmp 的符号链接，是同一个地方。
+    static func displayPath(_ url: URL, home: URL) -> String {
+        let path = url.path
+        var homes = [home.path, home.resolvingSymlinksInPath().path]
+        homes += homes.map { $0.hasPrefix("/private/") ? String($0.dropFirst("/private".count)) : "/private" + $0 }
+        guard let home = homes.first(where: { path.hasPrefix($0 + "/") }) else { return path }
+        return "~" + path.dropFirst(home.count)
     }
 
     /// 拍截图用的演示家目录（scripts/make-demo-home.sh 放了标记）：界面上不提"测试家目录"，

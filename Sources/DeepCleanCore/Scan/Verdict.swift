@@ -18,17 +18,18 @@ enum Verdict {
         return d < withinDays ? (.review, inUse(d)) : (.safe, idle(d))
     }
 
-    /// 文件夹和它下一层里最新的修改时间（大目录不往深处走）。
+    /// 里面的文件最新的修改时间（往下两层，大目录不往深处走）；url 是文件就是它自己的。
+    /// 只看文件，不看文件夹自己的修改时间：东西移到废纸篓再放回来（在 Mac瘦身 里恢复）也会改文件夹的修改时间。
     static func newestModification(_ url: URL) -> Date? {
-        let keys: [URLResourceKey] = [.contentModificationDateKey]
-        var newest = try? url.resourceValues(forKeys: Set(keys)).contentModificationDate
-        let children = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: keys)) ?? []
-        for child in children {
-            if let d = try? child.resourceValues(forKeys: Set(keys)).contentModificationDate, d > (newest ?? .distantPast) {
-                newest = d
-            }
+        let keys: [URLResourceKey] = [.contentModificationDateKey, .isDirectoryKey]
+        func newest(_ url: URL, _ depth: Int) -> Date? {
+            guard let v = try? url.resourceValues(forKeys: Set(keys)) else { return nil }
+            guard v.isDirectory == true else { return v.contentModificationDate }
+            guard depth > 0 else { return nil }
+            let children = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: keys)) ?? []
+            return children.compactMap { newest($0, depth - 1) }.max()
         }
-        return newest
+        return newest(url, 2)
     }
 }
 

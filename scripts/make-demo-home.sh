@@ -127,7 +127,11 @@ fill "Library/Application Support/Slack/Service Worker" 650
 fill .cursor/extensions 340   # Cursor 已经卸载，家目录里的隐藏文件夹还在
 
 # ── 项目：依赖和编译产物 ─────────────────────────────────
-proj() { mkdir -p "Projects/$1/.git"; echo "ref: refs/heads/main" > "Projects/$1/.git/HEAD"; touch "Projects/$1/.git/index" "Projects/$1/README.md"; }
+# 空的 git 索引（版本 2、没有文件、全 0 校验和）：读不懂的索引 MacSlim 当成"都被 git 管着"，项目就不会列出来
+proj() {
+    mkdir -p "Projects/$1/.git"; echo "ref: refs/heads/main" > "Projects/$1/.git/HEAD"; touch "Projects/$1/README.md"
+    { printf 'DIRC\000\000\000\002\000\000\000\000'; head -c 20 /dev/zero; } > "Projects/$1/.git/index"
+}
 proj weather-app;   echo '{"name":"weather-app"}' > Projects/weather-app/package.json
 fill_small Projects/weather-app/node_modules 640
 proj ml-experiments; touch Projects/ml-experiments/train.py

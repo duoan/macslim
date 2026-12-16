@@ -53,11 +53,8 @@ public enum CommandLineTool {
     public static func report(_ result: ScanResult, home: URL, running: Set<String>, showPaths: Bool,
                               hasFullDiskAccess: Bool) -> String {
         var lines: [String] = []
-        let homePath = home.resolvingSymlinksInPath().path
-        func shown(_ url: URL) -> String {
-            let path = url.resolvingSymlinksInPath().path
-            return path.hasPrefix(homePath + "/") ? "~" + path.dropFirst(homePath.count) : path
-        }
+        // 显示会被移到废纸篓的那个路径：符号链接是它自己，不是它指向的地方
+        func shown(_ url: URL) -> String { AppEnvironment.displayPath(url, home: home) }
         for category in CleanCategory.allCases {
             let items = result.items.filter { $0.category == category }
             guard !items.isEmpty else { continue }
