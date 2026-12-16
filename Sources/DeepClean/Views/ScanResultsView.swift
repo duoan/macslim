@@ -175,6 +175,7 @@ struct CleanReportSheet: View {
             Text("清理完成：处理了 \(formatBytes(report.bytes))").font(.title2.bold())
             List {
                 section(tr("已完成"), report.outcomes.filter { if case .done = $0.status { true } else { false } })
+                section(tr("部分完成"), report.outcomes.filter { if case .partial = $0.status { true } else { false } })
                 section(tr("已跳过"), report.outcomes.filter { if case .skipped = $0.status { true } else { false } })
                 section(tr("失败"), report.outcomes.filter { if case .failed = $0.status { true } else { false } })
             }
@@ -201,10 +202,20 @@ struct CleanReportSheet: View {
         if !outcomes.isEmpty {
             Section(title) {
                 ForEach(outcomes, id: \.item.id) { o in
-                    HStack {
-                        Text(o.item.title)
-                        Spacer()
-                        Text(detail(o.status)).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(o.item.title)
+                            Spacer()
+                            Text(detail(o.status)).foregroundStyle(.secondary)
+                        }
+                        // 部分完成：没动的路径逐条列出来，不然看起来像全清了
+                        ForEach(notMoved(o.status), id: \.self) { f in
+                            Text(verbatim: "\(model.env.displayPath(f.url))：\(f.reason)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                                .truncationMode(.middle)
+                        }
                     }
                 }
             }
@@ -214,10 +225,16 @@ struct CleanReportSheet: View {
     private func detail(_ status: CleanStatus) -> String {
         switch status {
         case .done(let bytes): formatBytes(bytes)
+        case .partial(let bytes, let failures): tr("\(formatBytes(bytes))，\(failures.count) 项没删")
         case .skipped(.appRunning(let ids)): tr("需先退出 \(ids.map(model.appName(for:)).joined(separator: tr("、")))")
         case .skipped(.protected): tr("受保护")
         case .skipped(.appNotRemoved): tr("应用本身没删掉，残留文件没动")
         case .failed(let message): message
         }
+    }
+
+    private func notMoved(_ status: CleanStatus) -> [PathFailure] {
+        if case .partial(_, let failures) = status { return failures }
+        return []
     }
 }

@@ -379,7 +379,8 @@ struct SystemDataView: View {
                 message = tr("\(app.name)的数据（\(formatBytes(freed))）已移到废纸篓。到\"废纸篓\"页清空就能腾出空间")
             }
             if !failed.isEmpty {
-                showAlert(tr("有一部分没能删除"), failed.prefix(5).joined(separator: "\n"))
+                let more = failed.count > 5 ? tr("\n……等 \(failed.count) 项") : ""
+                showAlert(freed > 0 ? tr("有一部分没能删除") : tr("没能删除"), failed.prefix(5).joined(separator: "\n") + more)
             }
         case .stillRunning:
             showAlert(tr("\(app.name)没有退出"), tr("可能有没保存的内容。先退出\(app.name)再点一次，什么都还没删。"))
@@ -395,6 +396,7 @@ struct SystemDataView: View {
         let report = await model.clean([runtime.deleteItem], origin: .manual)
         switch report.outcomes.first?.status {
         case .done: message = tr("已删除 \(runtime.name) 模拟器系统，腾出 \(formatBytes(runtime.bytes))")
+        case .partial(_, let failures): showAlert(tr("有一部分没能删除"), failures.map(\.reason).joined(separator: "\n"))
         case .failed(let why): showAlert(tr("没能删除"), why)
         case .skipped, .none: showAlert(tr("没能删除"), tr("模拟器正在使用，先退出 Simulator 和 Xcode 再试"))
         }

@@ -142,3 +142,106 @@ import Testing
         #expect(policy.protectedChildren(within: h.url("Library/Caches")) == [])
     }
 }
+
+/// QA #2：照片图库放在家目录里哪儿都删不掉，装着照片图库的文件夹也删不掉（README 的承诺）。
+@Suite struct PhotosLibraryProtectionTests {
+    let h: TempHome
+    let policy: ProtectionPolicy
+
+    init() throws {
+        h = try TempHome()
+        policy = testPolicy(h)
+        try h.file("Pictures/Photos Library.photoslibrary/database/Photos.sqlite")
+        try h.file("Pictures/Archive/Family 2019.photoslibrary/database/Photos.sqlite")
+        try h.file("Movies/Photos Library.photoslibrary/database/Photos.sqlite")
+        try h.file("Pictures/Trips/beach.jpg")
+        try h.file("Downloads/Old/a.zip")
+    }
+
+    /// 不在 ~/Pictures 下面一层的照片图库也是第一级保护，手动选也删不掉（大文件页靠 protection(of:) 显示受保护）。
+    @Test func librariesAnywhereInHomeAreHard() {
+        #expect(!policy.permits(h.url("Pictures/Photos Library.photoslibrary"), origin: .manual))
+        #expect(!policy.permits(h.url("Pictures/Archive/Family 2019.photoslibrary"), origin: .manual))
+        #expect(!policy.permits(h.url("Movies/Photos Library.photoslibrary"), origin: .manual))
+        #expect(policy.protection(of: h.url("Movies/Photos Library.photoslibrary")) == .hard)
+        #expect(policy.protection(of: h.url("Movies/Photos Library.photoslibrary/database/Photos.sqlite")) == .hard)
+        #expect(policy.protection(of: h.url("Documents/Old.PhotosLibrary")) == .hard)
+    }
+
+    /// 删一个装着照片图库的文件夹（不管图库在多深的地方）就等于删了图库。
+    @Test func foldersHoldingALibraryAreHard() throws {
+        try h.file("Documents/Backup/2019/Old.photoslibrary/database/Photos.sqlite")
+        // 找的时候跳过依赖和 git 仓库，旁边的图库照样找得到
+        try h.file("Projects/album/node_modules/x/index.js")
+        try h.file("Projects/album/.git/HEAD")
+        try h.file("Projects/album/media/Album.photoslibrary/database/Photos.sqlite")
+        #expect(policy.protection(within: h.url("Pictures/Archive")) == .hard)
+        #expect(!policy.permits(h.url("Pictures/Archive"), origin: .manual))
+        #expect(policy.protection(within: h.url("Documents/Backup")) == .hard)
+        #expect(!policy.permits(h.url("Documents/Backup"), origin: .manual))
+        #expect(policy.protection(within: h.url("Projects/album")) == .hard)
+    }
+
+    /// 没有图库的文件夹不受影响；里面只有指向图库的替身也不算（删文件夹只会移走替身）。
+    @Test func foldersWithoutALibraryAreUnaffected() throws {
+        try h.symlink("Downloads/Old/photos", to: h.url("Movies/Photos Library.photoslibrary"))
+        #expect(policy.protection(within: h.url("Pictures/Trips")) == .soft)
+        #expect(policy.protection(within: h.url("Downloads/Old")) == .none)
+        #expect(policy.permits(h.url("Downloads/Old"), origin: .rule))
+    }
+}
+
+/// QA #2：路径中间经过替身（符号链接）时，按它真正指到的位置判断保护级别；最后一段是替身的话不解析。
+@Suite struct SymlinkedAncestorTests {
+    let h: TempHome
+    let policy: ProtectionPolicy
+
+    init() throws {
+        h = try TempHome()
+        policy = testPolicy(h)
+        try h.file("Library/Keychains/login.keychain-db", bytes: 10_000)
+        try h.symlink("Library/Caches/kc", to: h.url("Library/Keychains"))
+    }
+
+    /// ~/Library/Caches/kc → ~/Library/Keychains：经过它的路径就是钥匙串，规则和手动都删不掉。
+    @Test func pathThroughALinkIntoKeychainsIsHard() {
+        let viaLink = h.url("Library/Caches/kc/login.keychain-db")
+        #expect(policy.protection(of: viaLink) == .hard)
+        #expect(policy.protection(within: viaLink) == .hard)
+        #expect(!policy.permits(viaLink, origin: .rule))
+        #expect(!policy.permits(viaLink, origin: .manual))
+    }
+
+    /// 替身本身按替身算：删它只是把替身移走，指到的钥匙串不动。
+    @Test func theLinkItselfIsJudgedAsALink() {
+        #expect(policy.protection(within: h.url("Library/Caches/kc")) == .none)
+        #expect(policy.permits(h.url("Library/Caches/kc"), origin: .rule))
+    }
+
+    /// 替身指到家目录和应用程序目录以外：不在允许的范围里，谁都不删。
+    @Test func linkLeadingOutsideTheAllowedRootsIsRefused() throws {
+        let outside = try TempHome()
+        try outside.file("data/x", bytes: 100)
+        try h.symlink("Library/Caches/ext", to: outside.url("data"))
+        let viaLink = h.url("Library/Caches/ext/x")
+        #expect(!policy.isWithinAllowedRoots(viaLink))
+        #expect(!policy.permits(viaLink, origin: .manual))
+    }
+
+    /// 临时目录在 /var 下，而 /var 是指向 /private/var 的替身：家目录和路径用哪种写法，结果都一样。
+    @Test func varAndPrivateVarSpellingsAgree() throws {
+        let real = h.root.path
+        let other = real.hasPrefix("/private/") ? String(real.dropFirst("/private".count)) : "/private" + real
+        let alias = URL(filePath: other, directoryHint: .isDirectory)
+        try #require(FileSystem.lexists(alias))
+        let aliasPolicy = ProtectionPolicy(home: alias, applicationsDirs: [alias.appending(path: "Applications")])
+        for p in [policy, aliasPolicy] {
+            for home in [h.root, alias] {
+                #expect(p.protection(of: home.appending(path: "Library/Keychains/x")) == .hard)
+                #expect(p.protection(of: home) == .hard)
+                #expect(p.permits(home.appending(path: "Library/Caches/foo"), origin: .rule))
+                #expect(p.isWithinAllowedRoots(home.appending(path: "Applications/Foo.app")))
+            }
+        }
+    }
+}

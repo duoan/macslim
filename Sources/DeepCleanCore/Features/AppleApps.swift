@@ -59,7 +59,7 @@ public enum AppleApps {
     }
 
     public enum Result: Sendable {
-        /// failed：没能移到废纸篓的路径（比如没有完全磁盘访问权限）。
+        /// failed：没删的东西，一条一句话：没能移到废纸篓的路径和原因（比如没有完全磁盘访问权限），或者应用还开着。
         case done(freed: Int64, failed: [String])
         /// 应用没能退出（可能有没保存的东西），什么都没删。
         case stillRunning
@@ -72,7 +72,11 @@ public enum AppleApps {
         let failed = report.outcomes.flatMap { outcome -> [String] in
             switch outcome.status {
             case .done: []
+            case .partial(_, let failures):
+                failures.map { "\(($0.url.path as NSString).abbreviatingWithTildeInPath)：\($0.reason)" }
             case .failed(let why): [why]
+            // 退出应用和清理前的检查问的不是同一个来源（假家目录里退出是空操作），这时应用其实还开着
+            case .skipped(.appRunning): [tr("\(app.name)正在运行，没有删")]
             case .skipped: [tr("受保护，没有删")]
             }
         }

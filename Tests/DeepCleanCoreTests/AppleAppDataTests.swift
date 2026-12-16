@@ -77,6 +77,37 @@ final class StubbornQuitter: AppQuitting, @unchecked Sendable {
         #expect(FileSystem.lexists(h.url("Library/Keychains/login.keychain-db")))
     }
 
+    /// QA #2：有一部分路径没能移到废纸篓（没权限），要把这些路径报出来，不能当作全删了。
+    @Test func pathsThatCouldNotBeMovedAreReported() async throws {
+        let h = try TempHome()
+        try h.file("Music/Music/Media.localized/Music/a.m4a", bytes: 20_000)
+        let stuck = try h.file("Library/Caches/com.apple.Music/SubscriptionPlayCache/blob", bytes: 20_000)
+        try h.chmod("Library/Caches/com.apple.Music", 0o555)
+        let music = try #require(AppleApps.scan(home: h.root).first { $0.id == "com.apple.Music" })
+        let result = await AppleApps.remove(music, quitter: SetQuitter(running: []), cleaner: cleaner(h))
+        guard case .done(let freed, let failed) = result else { Issue.record("没删：\(result)"); return }
+        #expect(FileSystem.lexists(stuck))
+        #expect(!FileSystem.lexists(h.url("Music/Music")))
+        #expect(freed >= 20_000)
+        #expect(failed.count == 1)
+        #expect(failed.first?.contains("com.apple.Music/SubscriptionPlayCache") == true)
+    }
+
+    /// QA #2：退出应用的和清理时检查的不是同一个来源（假家目录里退出是空操作），应用还开着就说还开着，不说"受保护"。
+    @Test func aRunningAppIsNotReportedAsProtected() async throws {
+        let h = try TempHome()
+        try fill(h)
+        let mail = try #require(AppleApps.scan(home: h.root).first { $0.id == "com.apple.mail" })
+        let running = Cleaner(policy: testPolicy(h), trasher: DirectoryTrasher(trashDirectory: h.url(".Trash")),
+                              history: HistoryStore(fileURL: h.url("h.jsonl")),
+                              runningApps: FakeRunningApps(ids: ["com.apple.mail"]), commandRunner: FakeCommandRunner())
+        let result = await AppleApps.remove(mail, quitter: SetQuitter(running: []), cleaner: running)
+        guard case .done(let freed, let failed) = result else { Issue.record("\(result)"); return }
+        #expect(freed == 0)
+        #expect(failed == ["邮件正在运行，没有删"])
+        #expect(FileSystem.lexists(h.url("Library/Mail/V10")))
+    }
+
     @Test func nothingIsDeletedWhenTheAppWontQuit() async throws {
         let h = try TempHome()
         try fill(h)

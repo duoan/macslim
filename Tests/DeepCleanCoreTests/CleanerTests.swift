@@ -94,6 +94,49 @@ import Testing
         #expect(FileSystem.lexists(target))
     }
 
+    /// QA #2：~/Library/Caches/kc 指向 ~/Library/Keychains 时，经过它的路径就是真的钥匙串，不能移走。
+    @Test func linkedFolderCannotReachTheKeychain() async throws {
+        let keychain = try h.file("Library/Keychains/login.keychain-db", bytes: 10_000)
+        try h.symlink("Library/Caches/kc", to: h.url("Library/Keychains"))
+        let viaLink = h.url("Library/Caches/kc/login.keychain-db")
+        for origin in [DeleteOrigin.rule, .manual] {
+            let report = await cleaner().clean([item("caches.other", [viaLink])], origin: origin)
+            #expect(report.outcomes.first?.status == .skipped(.protected(viaLink)))
+        }
+        #expect(FileSystem.lexists(keychain))
+    }
+
+    /// QA #2：一条路径移走了、另一条没权限移不走，不能报成全部完成：报部分完成，列出没动的路径和原因。
+    @Test func partialFailureIsNotReportedAsDone() async throws {
+        try h.file("Library/Caches/ok/x", bytes: 10_000)
+        let stuck = try h.file("Library/Caches/locked/y", bytes: 10_000)
+        try h.chmod("Library/Caches/locked", 0o555)
+        let report = await cleaner().clean([item("caches.other", [h.url("Library/Caches/ok"), stuck])], origin: .rule)
+        #expect(FileSystem.lexists(stuck))
+        #expect(!exists("Library/Caches/ok"))
+        guard case .partial(let bytes, let failures) = report.outcomes.first?.status else {
+            Issue.record("not partial: \(String(describing: report.outcomes.first?.status))"); return
+        }
+        #expect(bytes >= 10_000)
+        #expect(report.bytes == bytes)
+        #expect(failures.map(\.url) == [stuck])
+        #expect(failures.allSatisfy { !$0.reason.isEmpty })
+        #expect(report.outcomes.first?.error != nil)
+        #expect(try await history.all().map(\.kind) == [.trashed, .failed])
+    }
+
+    /// 同一项里有一条路径受保护（规则不能碰），其他的移走了：也是部分完成，原因写"受保护"。
+    @Test func protectedPathInsideAnItemIsReported() async throws {
+        try h.file("Library/Caches/ok/x", bytes: 10_000)
+        let doc = try h.file("Documents/a.txt")
+        let report = await cleaner().clean([item("c", [h.url("Library/Caches/ok"), doc])], origin: .rule)
+        #expect(FileSystem.lexists(doc))
+        guard case .partial(_, let failures) = report.outcomes.first?.status else {
+            Issue.record("not partial: \(String(describing: report.outcomes.first?.status))"); return
+        }
+        #expect(failures == [PathFailure(url: doc, reason: "受保护")])
+    }
+
     @Test func commandItemRunsAndRecords() async throws {
         let cmd = ShellCommand(executable: "/usr/bin/xcrun", arguments: ["simctl", "delete", "unavailable"])
         var i = item("simulator.unavailable", [h.url("Library/Developer/CoreSimulator/Devices/X")])

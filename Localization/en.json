@@ -26,6 +26,7 @@
 "%@ 自己更新时把旧版本改名留着，现在用的是旁边的新版本": "%@ kept a renamed copy of the old version when it updated itself; the new version next to it is the one in use",
 "%@%@\n\n共 %@，之后可以在\"清理记录\"里恢复。": "%@%@\n\n%@ in total. You can restore it later from History.",
 "%@。\n\n会先退出%@。文件先移到废纸篓，清空废纸篓之前都能放回去。": "%@.\n\n%@ will be quit first. Files go to the Trash, so you can put them back until you empty it.",
+"%@正在运行，没有删": "%@ is running, not deleted",
 "%@没有退出": "%@ didn't quit",
 "%@的数据（%@）已移到废纸篓。到\"废纸篓\"页清空就能腾出空间": "%@ data (%@) moved to the Trash. Empty it on the Trash page to free the space",
 "%@还启动过；删了这台模拟器上装的应用和数据就没了": "Booted %@. Deleting it removes the apps and data on this simulator",
@@ -36,6 +37,7 @@
 "%@（命令行工具缓存）": "%@ (command-line tool cache)",
 "%@（容器缓存）": "%@ (container cache)",
 "%@（已卸载）留下的数据": "%@ (uninstalled) leftover data",
+"%@，%lld 项没删": "%@, %lld not deleted",
 "%lld 个位置无权限，已跳过": [
 "Skipped %lld location without permission",
 "Skipped %lld locations without permission"
@@ -426,6 +428,7 @@
 "选择一个应用": "Choose an app",
 "邮件": "Mail",
 "邮件 · 打开过的附件副本": "Mail · Copies of opened attachments",
+"部分完成": "Partly done",
 "都是缓存，系统和程序用到时会自动重新生成；正在运行的程序的缓存不动": "All caches, recreated automatically when the system or programs need them. Caches of running programs are left alone",
 "里面有个人数据或应用数据（%@），对应的应用最好先退出。\n\n": "It contains personal or app data (%@). Quit those apps first.\n\n",
 "重新打开 Mac瘦身后生效": "Takes effect after MacSlim reopens",

@@ -9,16 +9,37 @@ public enum SkipReason: Hashable, Sendable {
     case appNotRemoved
 }
 
+/// 一条没能移到废纸篓的路径，和原因（没有权限、受保护……）。
+public struct PathFailure: Hashable, Sendable {
+    public var url: URL
+    public var reason: String
+
+    public init(url: URL, reason: String) {
+        self.url = url
+        self.reason = reason
+    }
+}
+
 public enum CleanStatus: Hashable, Sendable {
     case done(bytes: Int64)
+    /// 一部分路径移到了废纸篓（腾出 bytes），另一部分没有：不能报成全部完成。
+    case partial(bytes: Int64, failures: [PathFailure])
     case skipped(SkipReason)
     case failed(String)
+
+    /// 真正移走的大小（.done 和 .partial）。
+    public var freedBytes: Int64 {
+        switch self {
+        case .done(let bytes), .partial(let bytes, _): bytes
+        case .skipped, .failed: 0
+        }
+    }
 }
 
 public struct CleanOutcome: Sendable {
     public var item: CleanItem
     public var status: CleanStatus
-    /// status 为 .failed 时的原始错误（卸载页用它判断是权限问题还是别的）。
+    /// status 为 .failed 或 .partial 时第一个原始错误（卸载页用它判断是权限问题还是别的）。
     public var error: (any Error)?
 
     public init(item: CleanItem, status: CleanStatus, error: (any Error)? = nil) {
@@ -94,10 +115,7 @@ public struct Cleaner: Sendable {
             }
             outcomes.append(CleanOutcome(item: item, status: status, error: error))
         }
-        let bytes = outcomes.reduce(Int64(0)) { total, outcome in
-            if case .done(let b) = outcome.status { return total + b }
-            return total
-        }
+        let bytes = outcomes.reduce(Int64(0)) { $0 + $1.status.freedBytes }
         return CleanReport(sessionID: sessionID, outcomes: outcomes, bytes: bytes)
     }
 
@@ -107,11 +125,14 @@ public struct Cleaner: Sendable {
         var succeeded = 0
         var protected: [URL] = []
         var failures: [any Error] = []
+        // 按 item 里的顺序记下每条没动的路径：有的移走了、有的没有时要逐条报出来。
+        var notMoved: [PathFailure] = []
 
         for url in item.paths {
             guard FileSystem.lexists(url) else { continue }
             guard policy.permits(url, origin: origin) else {
                 protected.append(url)
+                notMoved.append(PathFailure(url: url, reason: tr("受保护")))
                 continue
             }
             let size = DiskUsage.allocatedSize(of: url).bytes
@@ -124,6 +145,7 @@ public struct Cleaner: Sendable {
                                              fileID: FileSystem.identity(trashed)))
             } catch {
                 failures.append(error)
+                notMoved.append(PathFailure(url: url, reason: error.localizedDescription))
                 records.append(HistoryRecord(sessionID: sessionID, kind: .failed, ruleID: item.ruleID, title: item.title,
                                              originalPath: url.path, trashPath: nil, bytes: 0,
                                              message: error.localizedDescription))
@@ -131,7 +153,9 @@ public struct Cleaner: Sendable {
         }
         try? await history.append(records)
 
-        if succeeded > 0 { return (.done(bytes: bytes), nil) }
+        if succeeded > 0 {
+            return notMoved.isEmpty ? (.done(bytes: bytes), nil) : (.partial(bytes: bytes, failures: notMoved), failures.first)
+        }
         if let first = failures.first { return (.failed(first.localizedDescription), first) }
         if let first = protected.first { return (.skipped(.protected(first)), nil) }
         return (.done(bytes: 0), nil)
