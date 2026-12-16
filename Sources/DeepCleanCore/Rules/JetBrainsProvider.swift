@@ -1,7 +1,7 @@
 import Foundation
 
-/// 每个 JetBrains 产品只保留最新版本：更旧版本的缓存、日志、设置都算安全；最新版本的缓存算需判断，
-/// 最新版本的设置和插件交给保护策略（soft）。
+/// 每个 JetBrains 产品只保留正在用的版本（装着的 IDE 的数据目录）：其他版本的缓存、日志、设置都算安全；
+/// 正在用的版本的缓存单独列出，设置和插件交给保护策略（soft）。
 public struct JetBrainsProvider: ItemProvider {
     public let id = "jetbrains"
 
@@ -43,26 +43,45 @@ public struct JetBrainsProvider: ItemProvider {
             }
         }
 
+        // 装着的 IDE 用哪个数据目录（product-info.json 的 dataDirectoryName），那个版本就是正在用的。
+        var installed: [String: String] = [:]  // 小写的数据目录名 → bundle ID
+        for app in env.installedApps {
+            let info = app.url.appending(path: "Contents/Resources/product-info.json", directoryHint: .notDirectory)
+            guard let data = try? Data(contentsOf: info),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let dir = json["dataDirectoryName"] as? String else { continue }
+            installed[dir.lowercased()] = app.bundleID
+        }
+
         let products = Dictionary(grouping: found.keys, by: \.product)
         var items: [CleanItem] = []
         var softPaths: [URL] = []
         for product in products.keys.sorted() {
             let versions = products[product]!.sorted()
-            guard let newest = versions.last else { continue }
-            for v in versions.dropLast() {
+            var current = Set(versions.filter { installed[$0.name.lowercased()] != nil })
+            if current.isEmpty {
+                // 没找到装着的 IDE：退回到"最新的、在缓存或设置目录里有文件夹的版本"。只有日志的版本（试用版、EAP）不算。
+                if let newest = versions.last(where: { found[$0]?[Self.cachesRoot] != nil || found[$0]?[Self.supportRoot] != nil }) {
+                    current = [newest]
+                }
+            }
+            for v in versions where !current.contains(v) {
                 let urls = found[v]!.sorted { $0.key < $1.key }.map(\.value)
                 items.append(CleanItem(ruleID: "jetbrains.old.\(v.name)", title: "\(v.display) 旧版本数据",
                                        category: .developer, safety: .safe, action: .trash, paths: urls,
                                        consequence: "旧版本 IDE 的缓存、日志和设置，新版本不再使用"))
             }
-            if let cache = found[newest]?[Self.cachesRoot] {
-                items.append(CleanItem(ruleID: "jetbrains.current.\(newest.name)", title: "\(newest.display) 当前缓存",
-                                       category: .developer, safety: .review, action: .trash, paths: [cache],
-                                       ownerBundleIDs: ["com.jetbrains.\(product.lowercased())"],
-                                       consequence: "下次打开 IDE 会重建索引"))
-            }
-            if let support = found[newest]?[Self.supportRoot] {
-                softPaths.append(support)
+            for v in versions where current.contains(v) {
+                if let cache = found[v]?[Self.cachesRoot] {
+                    let owner = installed[v.name.lowercased()] ?? "com.jetbrains.\(product.lowercased())"
+                    items.append(CleanItem(ruleID: "jetbrains.current.\(v.name)", title: "\(v.display) 当前缓存",
+                                           category: .developer, safety: .review, action: .trash, paths: [cache],
+                                           ownerBundleIDs: [owner],
+                                           consequence: "下次打开 IDE 会重建索引"))
+                }
+                if let support = found[v]?[Self.supportRoot] {
+                    softPaths.append(support)
+                }
             }
         }
         return ProviderOutput(items: items, softPaths: softPaths)
