@@ -44,6 +44,26 @@ import Testing
                                    h.url("Library/Containers/com.foo.Bar/Data/Library/Caches/b").path])
     }
 
+    /// QA #2：Android Studio（Caches/Google/AndroidStudio*）和老版本 IDE（直接在 Caches 下）的 Local History、workspace 不进"其他缓存"。
+    @Test func ideLocalHistoryIsNeverInOtherCaches() async throws {
+        let h = try TempHome()
+        let kept = try [h.file("Library/Caches/Google/AndroidStudio2025.1/LocalHistory/changes.storageData", bytes: 50_000),
+                        h.file("Library/Caches/Google/AndroidStudio2025.1/workspace/2abc.xml"),
+                        h.file("Library/Caches/AndroidStudio4.0/LocalHistory/changes.storageData"),
+                        h.file("Library/Caches/IntelliJIdea2019.3/workspace/2abc.xml")]
+        try h.file("Library/Caches/Google/AndroidStudio2025.1/caches/x", bytes: 50_000)
+        try h.file("Library/Caches/Google/Earth/x")
+        try h.file("Library/Caches/AndroidStudio4.0/caches/x")
+        try h.file("Library/Caches/com.apple.helpd/x")
+        let out = try await LibraryCachesProvider().items(in: testEnvironment(h))
+        let other = try #require(out.items.first { $0.ruleID == "caches.other" })
+        for file in kept {
+            #expect(!other.paths.contains { file.path.hasPrefix($0.path + "/") }, "\(file.path) is in caches.other")
+        }
+        #expect(other.paths.map { String($0.path.dropFirst(h.url("Library/Caches").path.count + 1)) }.sorted()
+                == ["AndroidStudio4.0/caches", "Google/AndroidStudio2025.1/caches", "Google/Earth", "com.apple.helpd"])
+    }
+
     @Test func smallDotCacheFoldersFold() async throws {
         let h = try TempHome()
         try h.dir(".cache/codex-runtimes")

@@ -30,6 +30,18 @@ public struct JetBrainsProvider: ItemProvider {
     static func hasCleanableContent(_ cache: URL) -> Bool {
         LibraryCachesProvider.children(of: cache).contains { !keepInCache.contains($0) }
     }
+
+    /// 是 IntelliJ 系 IDE（JetBrains 的、Android Studio）的缓存目录：里面有 Local History 或 workspace。
+    static func holdsKept(_ dir: URL) -> Bool {
+        keepInCache.contains { FileSystem.lexists(dir.appending(path: $0, directoryHint: .isDirectory)) }
+    }
+
+    /// IDE 的缓存目录拆成 Local History 和 workspace 以外的子项；别的文件夹原样返回。
+    static func withoutKept(_ dir: URL) -> [URL] {
+        guard holdsKept(dir) else { return [dir] }
+        return LibraryCachesProvider.children(of: dir).filter { !keepInCache.contains($0) }
+            .map { dir.appending(path: $0, directoryHint: .inferFromPath) }
+    }
     private static let supportRoot = 2
 
     struct Version: Hashable, Comparable {
@@ -91,7 +103,10 @@ public struct JetBrainsProvider: ItemProvider {
                 }
             }
             for v in versions where !current.contains(v) {
-                let urls = found[v]!.sorted { $0.key < $1.key }.map(\.value)
+                // 旧版本的 Local History 也是代码的修改记录：留着
+                let urls = found[v]!.sorted { $0.key < $1.key }
+                    .flatMap { $0.key == Self.cachesRoot ? Self.withoutKept($0.value) : [$0.value] }
+                guard !urls.isEmpty else { continue }
                 items.append(CleanItem(ruleID: "jetbrains.old.\(v.name)", title: tr("\(v.display) 旧版本数据"),
                                        category: .developer, safety: .safe, action: .trash, paths: urls,
                                        consequence: removed

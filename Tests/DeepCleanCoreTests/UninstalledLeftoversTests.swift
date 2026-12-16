@@ -91,9 +91,11 @@ import Testing
         #expect(items.count == 4, "\(items.keys.sorted())")
     }
 
-    /// 一堆几 KB 的残留（卸载了的浏览器留个空文件夹）：合成一项，不一个个列。
+    /// 一堆几 KB 的残留合成一项，不一个个列；浏览器的不合进来（这一项预勾，浏览器资料里可能有密码和书签）。
     @Test func tinyLeftoversAreMergedIntoOneItem() async throws {
         let h = try TempHome()
+        try h.file("Library/Application Support/Slack/x", bytes: 100)
+        try h.file("Library/Application Support/Notion/x", bytes: 100)
         try h.file("Library/Application Support/Arc/x", bytes: 100)
         try h.file("Library/Application Support/Vivaldi/x", bytes: 100)
         try h.file("Library/Application Support/Zed/x", bytes: 2_000_000)
@@ -102,8 +104,8 @@ import Testing
         let byID = Dictionary(uniqueKeysWithValues: out.items.map { ($0.ruleID, $0) })
         #expect(Set(byID.keys) == ["leftover.dev.zed.Zed", "leftover.small"])
         let small = try #require(byID["leftover.small"])
-        #expect(small.paths.map(\.lastPathComponent).sorted() == ["Arc", "Vivaldi"])
-        #expect(small.consequence.contains("Arc") && small.consequence.contains("Vivaldi"))
+        #expect(small.paths.map(\.lastPathComponent).sorted() == ["Notion", "Slack"])
+        #expect(small.consequence.contains("Slack") && small.consequence.contains("Notion"))
         #expect(small.safety == .safe)
     }
 
@@ -179,5 +181,94 @@ import Testing
         let h = try TempHome()
         try h.file("Library/Containers/com.tencent.xinWeChat/Data/x")
         #expect(try await scan(h, fda: false).isEmpty)
+    }
+
+    // MARK: QA #2：还装着的工具、家目录里的配置文件夹、浏览器资料
+
+    /// QA #2：pyenv、mise、asdf、fnm、`pip install --user` 装的命令也算装着（systemDirs 传空的，不受这台 Mac 装了什么影响）。
+    @Test func commandsInstalledThroughVersionManagersAreFound() throws {
+        for bin in [".pyenv/shims/aider", ".pyenv/versions/3.12.1/bin/aider", ".local/share/mise/shims/aider",
+                    ".local/share/mise/installs/python/3.12.1/bin/aider", ".asdf/shims/aider", ".asdf/installs/python/3.12.1/bin/aider",
+                    "Library/Python/3.12/bin/aider", ".local/share/fnm/node-versions/v22.1.0/installation/bin/aider",
+                    "Library/Application Support/fnm/node-versions/v22.1.0/installation/bin/aider",
+                    ".claude/local/claude"] {  // Claude Code 早期的"本地安装"
+            let h = try TempHome()
+            let name = URL(filePath: bin).lastPathComponent
+            try h.file(bin, bytes: 100)
+            #expect(!UninstalledLeftoversProvider.commandInstalled(name, home: h.root, systemDirs: []), "not executable: \(bin)")
+            try h.chmod(bin, 0o755)
+            #expect(UninstalledLeftoversProvider.commandInstalled(name, home: h.root, systemDirs: []), "\(bin)")
+        }
+        let empty = try TempHome()
+        #expect(!UninstalledLeftoversProvider.commandInstalled("aider", home: empty.root, systemDirs: []))
+        // 家目录以外的地方（Homebrew、PATH 等）由 systemDirs 传进来
+        let other = try TempHome()
+        try other.file("bin/aider", bytes: 100)
+        try other.chmod("bin/aider", 0o755)
+        #expect(UninstalledLeftoversProvider.commandInstalled("aider", home: empty.root, systemDirs: [other.url("bin").path]))
+    }
+
+    /// QA #2：命令装在 pyenv 的 shim 里，它的 ~/.aider（聊天记录、API 密钥）不是残留。
+    @Test func homeFolderOfToolInstalledThroughShimStays() async throws {
+        let h = try TempHome()
+        try h.file(".aider/chat-history.md", bytes: 20_000)
+        try h.file(".aider/oauth-keys.env", bytes: 200)
+        try h.file(".pyenv/shims/aider", bytes: 100)
+        try h.chmod(".pyenv/shims/aider", 0o755)
+        let provider = UninstalledLeftoversProvider(
+            minimumBytes: 0, ownName: "someone", isRegistered: { _ in false },
+            commandExists: { UninstalledLeftoversProvider.commandInstalled($0, home: $1, systemDirs: []) })
+        let out = try await provider.items(in: testEnvironment(h, fda: true, now: Date().addingTimeInterval(30 * 86_400)))
+        #expect(out.items.isEmpty, "\(out.items.map(\.ruleID))")
+    }
+
+    /// QA #2：Claude 桌面应用也用 ~/.claude（CLAUDE.md、agents、skills），它装着或者系统知道它装在别处，就不动。
+    @Test func claudeFolderStaysWhileClaudeAppIsInstalled() async throws {
+        let h = try TempHome()
+        try h.file(".claude/CLAUDE.md", bytes: 4_000)
+        try h.file(".claude/agents/reviewer.md", bytes: 4_000)
+        try h.file(".claude/settings.json", bytes: 1_000)
+        let desktop = InstalledApp(url: h.url("Applications/Claude.app"), bundleID: "com.anthropic.claudefordesktop", name: "Claude")
+        #expect(try await scan(h, apps: [desktop]).isEmpty)
+        #expect(try await scan(h, registered: ["com.anthropic.claudefordesktop"]).isEmpty)
+    }
+
+    /// QA #2：家目录里的工具文件夹（设置、登录信息、历史记录）工具真不在了也不预勾，说明里写清楚；很小的不合进预勾的那一项。
+    @Test func homeFoldersOfToolsAreNeverPreTicked() async throws {
+        let h = try TempHome()
+        try h.file(".claude/CLAUDE.md", bytes: 4_000)
+        try h.file(".aider/oauth-keys.env", bytes: 200)
+        try h.file(".codex/auth.json")
+        try h.file("Library/Application Support/Codex/x")
+        let items = try await scan(h)
+        #expect(Set(items.keys) == ["leftover.com.anthropic.claudefordesktop", "leftover.cli.aider", "leftover.com.openai.codex"])
+        for item in items.values {
+            #expect(item.safety == .review, "\(item.ruleID)")
+            #expect(item.consequence.contains("设置、登录信息和历史记录"), "\(item.consequence)")
+        }
+        #expect(items["leftover.cli.aider"]?.consequence.contains("~/.aider") == true)
+        let out = try await UninstalledLeftoversProvider(minimumBytes: 1_000_000, ownName: "someone", isRegistered: { _ in false },
+                                                         commandExists: { _, _ in false })
+            .items(in: testEnvironment(h, fda: true, now: Date().addingTimeInterval(30 * 86_400)))
+        #expect(out.items.isEmpty, "\(out.items.map { ($0.ruleID, $0.paths.map(\.lastPathComponent)) })")
+    }
+
+    /// QA #2：卸载了的浏览器的资料（密码、书签、浏览记录）不预勾；不在清单里的浏览器按 Login Data 这类文件认出来。
+    @Test func browserLeftoversAreNeverPreTicked() async throws {
+        let h = try TempHome()
+        let brave = "Library/Application Support/BraveSoftware/Brave-Browser/Default"
+        for name in ["Login Data", "Bookmarks", "History", "Cookies"] { try h.file("\(brave)/\(name)", bytes: 30_000) }
+        try h.file("Library/Application Support/Firefox/Profiles/abc.default-release/logins.json", bytes: 30_000)
+        try h.file("Library/Application Support/Firefox/Profiles/abc.default-release/places.sqlite", bytes: 30_000)
+        try h.file("Library/Application Support/com.example.Surf/Default/Login Data", bytes: 30_000)
+        try h.file("Library/Preferences/com.example.Surf.plist")
+        try h.file("Library/Containers/com.duckduckgo.macos.browser/Data/Library/x", bytes: 30_000)
+        let items = try await scan(h)
+        #expect(Set(items.keys) == ["leftover.com.brave.Browser", "leftover.org.mozilla.firefox", "leftover.com.example.Surf",
+                                    "leftover.com.duckduckgo.macos"])
+        for item in items.values {
+            #expect(item.safety == .review, "\(item.ruleID)")
+            #expect(item.consequence.contains("密码、书签和浏览记录"), "\(item.consequence)")
+        }
     }
 }

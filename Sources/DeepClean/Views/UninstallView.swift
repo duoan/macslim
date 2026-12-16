@@ -121,7 +121,13 @@ struct UninstallView: View {
                     }
                     Section("残留文件") {
                         if let leftovers {
-                            if leftovers.isEmpty { Text("没有找到残留").foregroundStyle(.secondary) }
+                            // 同一个应用装了两份：~/Library 里的数据两份共用，LeftoverFinder 不列，这里说明为什么
+                            if let copy = LeftoverFinder.otherCopies(of: entry.app, among: apps.map(\.app)).first {
+                                Text("另一份 \(entry.app.name) 还装着（\(model.env.displayPath(copy.url))），两份共用的设置和数据留给它，不算残留。")
+                                    .foregroundStyle(.secondary)
+                            } else if leftovers.isEmpty {
+                                Text("没有找到残留").foregroundStyle(.secondary)
+                            }
                             ForEach(leftovers) { leftoverRow($0) }
                         } else {
                             ProgressView().controlSize(.small)

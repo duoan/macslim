@@ -260,5 +260,16 @@ private func backdate(_ url: URL, to date: Date) throws {
         #expect(item.paths.map(\.lastPathComponent) == ["agy.1796916553437748000.old"])
         #expect(item.safety == .safe)
     }
+
+    /// QA #2：自己手动做的备份（deploy.bak、deploy.old、带日期的 deploy.20240101.old）不是更新留下的，不动。
+    @Test func handMadeScriptBackupsStay() async throws {
+        let h = try TempHome()
+        try h.file("bin/deploy", bytes: 2_000)
+        for name in ["deploy.bak", "deploy.old", "deploy.20240101.old", "deploy.1796916553.bak", "deploy.old.1796916553"] {
+            try h.file("bin/\(name)", bytes: 2_000)
+        }
+        let out = try await OldToolVersionsProvider().items(in: testEnvironment(h))
+        #expect(out.items.isEmpty, "\(out.items.flatMap(\.paths).map(\.lastPathComponent))")
+    }
 }
 
