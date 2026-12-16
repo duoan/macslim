@@ -210,3 +210,56 @@ import Testing
         #expect(HistoryRecord.fate(of: first, in: records) == nil)
     }
 }
+
+/// 审查 C1：应用本身没删掉，就不能动它的残留文件。
+@Suite struct UninstallOrderTests {
+    /// 只让 .app 移动失败，其他路径正常移进假废纸篓。
+    struct AppFailingTrasher: Trasher {
+        let inner: DirectoryTrasher
+        func trash(_ url: URL) throws -> URL {
+            if url.pathExtension == "app" { throw CocoaError(.fileWriteNoPermission) }
+            return try inner.trash(url)
+        }
+    }
+
+    let h: TempHome
+    let app: URL
+    let container: URL
+
+    init() throws {
+        h = try TempHome()
+        app = try h.file("Applications/Foo.app/Contents/x", bytes: 10).deletingLastPathComponent().deletingLastPathComponent()
+        container = try h.file("Library/Containers/com.foo.Foo/data", bytes: 10).deletingLastPathComponent()
+    }
+
+    private func cleaner(_ trasher: any Trasher, running: Set<String> = []) -> Cleaner {
+        Cleaner(policy: testPolicy(h), trasher: trasher, history: HistoryStore(fileURL: h.url("h.jsonl")),
+                runningApps: FakeRunningApps(ids: running), commandRunner: FakeCommandRunner())
+    }
+
+    @Test func failedAppLeavesLeftoversInPlace() async throws {
+        let trasher = AppFailingTrasher(inner: DirectoryTrasher(trashDirectory: h.url(".Trash")))
+        let report = await cleaner(trasher).uninstall(app: item("uninstall.app", [app]),
+                                                      leftovers: [item("uninstall.leftover", [container])])
+        #expect(FileSystem.lexists(app))
+        #expect(FileSystem.lexists(container))
+        guard case .failed = report.outcomes.first?.status else { Issue.record("app should fail"); return }
+        #expect(report.outcomes.last?.status == .skipped(.appNotRemoved))
+    }
+
+    @Test func runningAppLeavesLeftoversInPlace() async throws {
+        let report = await cleaner(DirectoryTrasher(trashDirectory: h.url(".Trash")), running: ["com.foo.Foo"])
+            .uninstall(app: item("uninstall.app", [app], owners: ["com.foo.Foo"]),
+                       leftovers: [item("uninstall.leftover", [container])])
+        #expect(FileSystem.lexists(container))
+        #expect(report.outcomes.last?.status == .skipped(.appNotRemoved))
+    }
+
+    @Test func removedAppThenTrashesLeftovers() async throws {
+        let report = await cleaner(DirectoryTrasher(trashDirectory: h.url(".Trash")))
+            .uninstall(app: item("uninstall.app", [app]), leftovers: [item("uninstall.leftover", [container])])
+        #expect(!FileSystem.lexists(app) && !FileSystem.lexists(container))
+        #expect(report.outcomes.count == 2)
+        #expect(report.bytes > 0)
+    }
+}

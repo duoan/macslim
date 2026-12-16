@@ -15,9 +15,12 @@ public struct HistoryRecord: Codable, Hashable, Sendable, Identifiable {
     public var trashPath: String?
     public var bytes: Int64
     public var message: String?
+    /// .trashed 记录：移进废纸篓之后那个项目的身份（见 FileSystem.identity）。旧记录没有这个字段。
+    public var fileID: String?
 
     public init(id: UUID = UUID(), sessionID: UUID, date: Date = Date(), kind: Kind, ruleID: String?, title: String,
-                originalPath: String?, trashPath: String?, bytes: Int64, message: String? = nil) {
+                originalPath: String?, trashPath: String?, bytes: Int64, message: String? = nil,
+                fileID: String? = nil) {
         self.id = id
         self.sessionID = sessionID
         self.date = date
@@ -28,6 +31,7 @@ public struct HistoryRecord: Codable, Hashable, Sendable, Identifiable {
         self.trashPath = trashPath
         self.bytes = bytes
         self.message = message
+        self.fileID = fileID
     }
 }
 

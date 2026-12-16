@@ -227,9 +227,10 @@ struct UninstallView: View {
 
     private func uninstall(_ entry: AppEntry) {
         let app = entry.app
-        var items = [CleanItem(ruleID: "uninstall.app", title: app.name, category: .apps, safety: .review, action: .trash,
-                               paths: [app.url], bytes: entry.bytes ?? 0, ownerBundleIDs: [app.bundleID],
-                               consequence: "应用会移到废纸篓")]
+        let appItem = CleanItem(ruleID: "uninstall.app", title: app.name, category: .apps, safety: .review, action: .trash,
+                                paths: [app.url], bytes: entry.bytes ?? 0, ownerBundleIDs: [app.bundleID],
+                                consequence: "应用会移到废纸篓")
+        var items: [CleanItem] = []
         for l in (leftovers ?? []) where checked.contains(l.url) {
             items.append(CleanItem(ruleID: "uninstall.leftover", title: "\(app.name) · \(l.url.lastPathComponent)",
                                    category: .apps, safety: .review, action: .trash, paths: [l.url], bytes: l.bytes,
@@ -237,7 +238,7 @@ struct UninstallView: View {
         }
         busy = true
         Task {
-            let r = await model.clean(items, origin: .uninstall)
+            let r = await model.uninstall(app: appItem, leftovers: items)
             busy = false
             if let appOutcome = r.outcomes.first, case .failed = appOutcome.status, let error = appOutcome.error {
                 hint = UninstallFailureHint.classify(error, appURL: app.url)

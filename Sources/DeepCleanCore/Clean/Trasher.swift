@@ -12,7 +12,9 @@ public struct SystemTrasher: Trasher {
     public func trash(_ url: URL) throws -> URL {
         var result: NSURL?
         try FileManager.default.trashItem(at: url, resultingItemURL: &result)
-        return (result as URL?) ?? url
+        // 不知道它进了废纸篓的哪里，就不能记录原路径冒充废纸篓位置（以后"清空"会删掉原位置上新长出来的东西）。
+        guard let result else { throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: url.path]) }
+        return result as URL
     }
 }
 

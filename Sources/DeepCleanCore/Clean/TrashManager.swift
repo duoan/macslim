@@ -35,8 +35,19 @@ public struct TrashManager: Sendable {
         return records.reversed().filter { r in
             guard r.kind == .trashed, let path = r.trashPath, latest[path] == .trashed,
                   seen.insert(path).inserted else { return false }
-            return FileSystem.lexists(URL(filePath: path))
+            return isOurs(r)
         }.reversed()
+    }
+
+    /// 废纸篓里这个位置上的，确实还是 Deep Clean 当初放进去的那一个：
+    /// 直接在废纸篓目录下，而且文件身份和记录的一致。用户在 Finder 里清空废纸篓后自己又扔进同名文件，
+    /// 或者记录指向废纸篓以外的地方，都不算。没记身份的旧记录也不算。
+    private func isOurs(_ r: HistoryRecord) -> Bool {
+        guard let path = r.trashPath, let fileID = r.fileID else { return false }
+        let url = URL(filePath: path)
+        let parent = url.deletingLastPathComponent().standardizedFileURL.resolvingSymlinksInPath().path
+        let trash = trashDirectory.standardizedFileURL.resolvingSymlinksInPath().path
+        return parent == trash && FileSystem.identity(url) == fileID
     }
 
     public func deepCleanTrashSize() async throws -> Int64 {
@@ -54,7 +65,7 @@ public struct TrashManager: Sendable {
             }
             let from = URL(filePath: trashPath)
             let to = URL(filePath: originalPath)
-            guard FileSystem.lexists(from) else {
+            guard isOurs(r) else {
                 outcomes.append(.missing(r))
                 continue
             }

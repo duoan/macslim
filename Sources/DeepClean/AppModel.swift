@@ -175,6 +175,13 @@ final class AppModel {
         return report
     }
 
+    func uninstall(app: CleanItem, leftovers: [CleanItem]) async -> CleanReport {
+        refreshRunningApps()
+        let report = await env.makeCleaner(extraSoftPaths: lastResult?.softPaths ?? []).uninstall(app: app, leftovers: leftovers)
+        await refreshOverview()
+        return report
+    }
+
     func quitApps(_ bundleIDs: [String]) {
         for id in bundleIDs {
             for app in NSRunningApplication.runningApplications(withBundleIdentifier: id) {

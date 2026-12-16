@@ -42,14 +42,21 @@ public enum PathPattern {
 }
 
 /// 不跟随符号链接的文件系统小工具。
-enum FileSystem {
-    static func lexists(_ url: URL) -> Bool {
+public enum FileSystem {
+    public static func lexists(_ url: URL) -> Bool {
         var st = stat()
         return lstat(url.path, &st) == 0
     }
 
+    /// 文件的身份（设备号:inode，不跟随符号链接）。同一个卷里移动不会变，用来认出"还是当初那个文件"。
+    public static func identity(_ url: URL) -> String? {
+        var st = stat()
+        guard lstat(url.path, &st) == 0 else { return nil }
+        return "\(st.st_dev):\(st.st_ino)"
+    }
+
     /// 是目录，而且不是指向目录的符号链接。
-    static func isRealDirectory(_ url: URL) -> Bool {
+    public static func isRealDirectory(_ url: URL) -> Bool {
         var st = stat()
         return lstat(url.path, &st) == 0 && (st.st_mode & S_IFMT) == S_IFDIR
     }

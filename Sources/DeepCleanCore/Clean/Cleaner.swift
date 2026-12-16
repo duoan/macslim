@@ -5,6 +5,8 @@ public enum SkipReason: Hashable, Sendable {
     case appRunning([String])
     /// 路径受保护，或不在允许的根目录下。
     case protected(URL)
+    /// 卸载时应用本身没删掉，所以没动它的残留文件。
+    case appNotRemoved
 }
 
 public enum CleanStatus: Hashable, Sendable {
@@ -56,7 +58,25 @@ public struct Cleaner: Sendable {
     }
 
     public func clean(_ items: [CleanItem], origin: DeleteOrigin) async -> CleanReport {
+        await clean(items, origin: origin, sessionID: UUID())
+    }
+
+    /// 卸载：先删应用本身。应用还在（删失败、正在运行、受保护），残留文件一个都不动——
+    /// 否则应用还装着，它的数据却进了废纸篓。
+    public func uninstall(app: CleanItem, leftovers: [CleanItem]) async -> CleanReport {
         let sessionID = UUID()
+        var report = await clean([app], origin: .uninstall, sessionID: sessionID)
+        if app.paths.contains(where: FileSystem.lexists) {
+            report.outcomes += leftovers.map { CleanOutcome(item: $0, status: .skipped(.appNotRemoved)) }
+            return report
+        }
+        let rest = await clean(leftovers, origin: .uninstall, sessionID: sessionID)
+        report.outcomes += rest.outcomes
+        report.bytes += rest.bytes
+        return report
+    }
+
+    private func clean(_ items: [CleanItem], origin: DeleteOrigin, sessionID: UUID) async -> CleanReport {
         var outcomes: [CleanOutcome] = []
         for item in items {
             let running = item.runningOwners(in: runningApps.runningBundleIDs())
@@ -100,7 +120,8 @@ public struct Cleaner: Sendable {
                 bytes += size
                 succeeded += 1
                 records.append(HistoryRecord(sessionID: sessionID, kind: .trashed, ruleID: item.ruleID, title: item.title,
-                                             originalPath: url.path, trashPath: trashed.path, bytes: size))
+                                             originalPath: url.path, trashPath: trashed.path, bytes: size,
+                                             fileID: FileSystem.identity(trashed)))
             } catch {
                 failures.append(error)
                 records.append(HistoryRecord(sessionID: sessionID, kind: .failed, ruleID: item.ruleID, title: item.title,

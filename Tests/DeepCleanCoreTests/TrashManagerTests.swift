@@ -106,4 +106,52 @@ import Testing
         #expect(try await manager.deepCleanItemsInTrash().isEmpty)
         #expect(try await history.all().last?.kind == .purged)
     }
+    // MARK: 审查 C2 / I1：只认 Deep Clean 自己放进去的那一个文件
+
+    /// Deep Clean 移走 Installer.dmg 之后，用户在 Finder 里清空了废纸篓，又自己扔进一个同名文件。
+    private func reusedTrashPath() async throws -> URL {
+        try await cleanCache("Installer.dmg")
+        try FileManager.default.removeItem(at: h.url(".Trash/Installer.dmg"))
+        return try h.file(".Trash/Installer.dmg/mine", bytes: 5_000)
+    }
+
+    @Test func purgeSkipsUsersOwnItemAtReusedTrashPath() async throws {
+        let mine = try await reusedTrashPath()
+        #expect(try await manager.deepCleanItemsInTrash().isEmpty)
+        _ = try await manager.purgeDeepCleanItems(sessionID: UUID())
+        #expect(FileSystem.lexists(mine))
+    }
+
+    @Test func restoreSkipsUsersOwnItemAtReusedTrashPath() async throws {
+        let mine = try await reusedTrashPath()
+        let records = try await history.all()
+        let record = try #require(records.first { $0.kind == .trashed })
+        #expect(await manager.restore([record], sessionID: UUID()) == [.missing(record)])
+        #expect(FileSystem.lexists(mine))
+        #expect(!exists("Library/Caches/Installer.dmg"))
+    }
+
+    @Test func purgeAndRestoreIgnoreRecordsPointingOutsideTrash() async throws {
+        let live = try h.file("Library/Caches/live/data", bytes: 1_000).deletingLastPathComponent()
+        let record = HistoryRecord(sessionID: UUID(), kind: .trashed, ruleID: "c", title: "live",
+                                   originalPath: h.url("Library/Caches/other").path, trashPath: live.path, bytes: 1_000,
+                                   fileID: FileSystem.identity(live))
+        try await history.append([record])
+        #expect(try await manager.deepCleanItemsInTrash().isEmpty)
+        _ = try await manager.purgeDeepCleanItems(sessionID: UUID())
+        #expect(await manager.restore([record], sessionID: UUID()) == [.missing(record)])
+        #expect(FileSystem.lexists(live))
+        #expect(!exists("Library/Caches/other"))
+    }
+
+    @Test func recordsWithoutIdentityAreNotPurged() async throws {
+        let f = try h.file(".Trash/old", bytes: 1_000)
+        try await history.append([HistoryRecord(sessionID: UUID(), kind: .trashed, ruleID: "c", title: "old",
+                                                originalPath: h.url("Library/Caches/old").path, trashPath: f.path,
+                                                bytes: 1_000)])
+        #expect(try await manager.deepCleanItemsInTrash().isEmpty)
+        _ = try await manager.purgeDeepCleanItems(sessionID: UUID())
+        #expect(FileSystem.lexists(f))
+    }
 }
+

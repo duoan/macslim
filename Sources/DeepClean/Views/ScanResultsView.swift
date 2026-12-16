@@ -198,6 +198,7 @@ struct CleanReportSheet: View {
         case .done(let bytes): formatBytes(bytes)
         case .skipped(.appRunning(let ids)): "需先退出 \(ids.map(model.appName(for:)).joined(separator: "、"))"
         case .skipped(.protected): "受保护"
+        case .skipped(.appNotRemoved): "应用本身没删掉，残留文件没动"
         case .failed(let message): message
         }
     }
