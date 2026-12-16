@@ -8,6 +8,8 @@
 	<string>Deep Clean</string>
 	<key>CFBundleDisplayName</key>
 	<string>Deep Clean</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleExecutable</key>
 	<string>DeepClean</string>
 	<key>CFBundlePackageType</key>

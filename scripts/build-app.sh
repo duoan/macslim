@@ -13,6 +13,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/DeepClean"
 cp scripts/Info.plist "$APP/Contents/Info.plist"
+cp scripts/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 if security find-identity -p codesigning 2>/dev/null | grep -q "$IDENTITY"; then
     codesign --force --sign "$IDENTITY" --identifier local.deepclean.app "$APP"
