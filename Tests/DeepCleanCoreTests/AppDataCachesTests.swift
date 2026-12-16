@@ -1,0 +1,128 @@
+import Foundation
+import Testing
+@testable import DeepCleanCore
+
+@Suite struct AppDataCachesTests {
+    let support = "Library/Application Support"
+    let lark = InstalledApp(url: URL(filePath: "/Applications/Lark.app"), bundleID: "com.electron.lark", name: "Feishu")
+    let code = InstalledApp(url: URL(filePath: "/Applications/Visual Studio Code.app"), bundleID: "com.microsoft.VSCode", name: "Visual Studio Code")
+    let zed = InstalledApp(url: URL(filePath: "/Applications/Zed.app"), bundleID: "dev.zed.Zed", name: "Zed")
+
+    private func scan(_ h: TempHome, apps: [InstalledApp], fda: Bool = false) async throws -> [String: CleanItem] {
+        let out = try await AppDataCachesProvider(minimumBytes: 0).items(in: testEnvironment(h, apps: apps, fda: fda))
+        return Dictionary(uniqueKeysWithValues: out.items.map { ($0.ruleID, $0) })
+    }
+
+    private func names(_ item: CleanItem?, under h: TempHome, _ root: String) -> [String] {
+        (item?.paths ?? []).map { String($0.path.dropFirst(h.url(root).path.count + 1)) }.sorted()
+    }
+
+    /// 应用自己文件夹里的网页、图形、脚本缓存：按应用合成一项，聊天记录、Cookie、设置不动。
+    @Test func findsChromiumCachesInsideAppFolders() async throws {
+        let h = try TempHome()
+        let lk = "\(support)/LarkShell"
+        try h.file("\(lk)/GraphiteDawnCache/x")
+        try h.file("\(lk)/aha/users/u1/profile_explorer/Service Worker/CacheStorage/x")
+        try h.file("\(lk)/aha/users/u1/profile_explorer/Service Worker/Database/x")
+        try h.file("\(lk)/aha/users/u1/profile_explorer/Cookies")
+        try h.file("\(lk)/aha/users/u1/profile_explorer/Cache/Cache_Data/x")
+        try h.file("\(lk)/sdk_storage/u1/messages.db")
+        try h.file("\(support)/Code/WebStorage/2/CacheStorage/x")
+        try h.file("\(support)/Code/CachedData/abc/x")
+        try h.file("\(support)/Code/User/workspaceStorage/x/state.vscdb")
+        try h.file("\(support)/Code/Partitions/p/Code Cache/js/x")
+        try h.file("\(support)/Zed/node/cache/x")  // 不是 Chromium 缓存名字：不认
+
+        let items = try await scan(h, apps: [lark, code, zed])
+        let feishu = try #require(items["appcache.LarkShell"])
+        #expect(names(feishu, under: h, lk) == ["GraphiteDawnCache", "aha/users/u1/profile_explorer/Cache",
+                                                 "aha/users/u1/profile_explorer/Service Worker/CacheStorage"])
+        #expect(feishu.title == "飞书 · 应用内缓存")
+        #expect(feishu.ownerBundleIDs == ["com.electron.lark"])
+        #expect(feishu.safety == .safe)
+        let vscode = try #require(items["appcache.Code"])
+        #expect(names(vscode, under: h, "\(support)/Code") == ["CachedData", "Partitions/p/Code Cache", "WebStorage/2/CacheStorage"])
+        #expect(vscode.ownerBundleIDs == ["com.microsoft.VSCode"])
+        #expect(items["appcache.Zed"] == nil)
+    }
+
+    /// Chrome 已有自己的规则；找不到应用的（已经卸载了）缓存没用了，也建议清。
+    @Test func skipsChromeAndOwnerlessFolders() async throws {
+        let h = try TempHome()
+        try h.file("\(support)/Google/Chrome/Default/Cache/x")
+        try h.file("\(support)/Mystery/GPUCache/x")
+        try h.file("\(support)/baidunetdisk/Cache/x")
+        let netdisk = InstalledApp(url: URL(filePath: "/Applications/BaiduNetdisk_mac.app"),
+                                   bundleID: "com.baidu.BaiduNetdisk-mac", name: "BaiduNetdisk_mac")
+        let items = try await scan(h, apps: [netdisk])
+        #expect(items.keys.filter { $0.contains("Google") }.isEmpty)
+        let mystery = try #require(items["appcache.Mystery"])
+        #expect(mystery.safety == .safe)
+        #expect(mystery.consequence.contains("卸载"))
+        #expect(mystery.ownerBundleIDs.isEmpty)
+        #expect(items["appcache.baidunetdisk"]?.ownerBundleIDs == ["com.baidu.BaiduNetdisk-mac"])
+    }
+
+    /// 沙盒应用（App Store 版 Teams 等）把同样的缓存放在自己的容器里，主人就是容器名。
+    @Test func findsCachesInsideAppContainers() async throws {
+        let h = try TempHome()
+        let teams = "Library/Containers/UBF8T346G9.com.microsoft.teams/Data/Library/Application Support/Microsoft/Teams"
+        try h.file("\(teams)/Cache/x")
+        try h.file("\(teams)/IndexedDB/x")
+        let items = try await scan(h, apps: [], fda: true)
+        let item = try #require(items["appcache.UBF8T346G9.com.microsoft.teams"])
+        #expect(item.paths.map(\.lastPathComponent) == ["Cache"])
+        #expect(item.ownerBundleIDs == ["com.microsoft.teams"])
+        #expect(item.safety == .safe)
+        #expect(try await scan(h, apps: [], fda: false)["appcache.UBF8T346G9.com.microsoft.teams"] == nil)
+    }
+
+    /// 飞书的 aha 文件夹受保护（里面有登录信息），但它里面的浏览器缓存可以删。
+    @Test func cacheFoldersInsideProtectedAppDataCanBeTrashed() throws {
+        let h = try TempHome()
+        let policy = testPolicy(h)
+        let profile = "\(support)/LarkShell/aha/users/u1/profile_explorer"
+        #expect(policy.protection(of: h.url("\(profile)/Service Worker/CacheStorage")) == .none)
+        #expect(policy.protection(of: h.url("\(profile)/Cache")) == .none)
+        #expect(policy.protection(of: h.url("\(profile)/Cookies")) == .soft)
+        #expect(policy.protection(of: h.url("\(profile)/Service Worker/Database")) == .soft)
+        #expect(policy.protection(of: h.url("\(support)/LarkShell/aha")) == .soft)
+    }
+}
+
+final class SetQuitter: AppQuitting, @unchecked Sendable {
+    var running: Set<String>
+    var quitCalls: [String] = []
+    var relaunched: [String] = []
+    init(running: Set<String>) { self.running = running }
+    func isRunning(_ bundleID: String) -> Bool { running.contains(bundleID) }
+    func quit(_ bundleID: String) async -> Bool {
+        quitCalls.append(bundleID)
+        running.remove(bundleID)
+        return true
+    }
+    func relaunch(_ bundleID: String) { relaunched.append(bundleID) }
+}
+
+@Suite struct AppCacheCleanupTests {
+    /// 一键清理：退出飞书、清掉、再打开；Claude 正在用，不退出也不清。
+    @Test func quitsOwnersCleansAndReopensButNeverQuitsClaude() async throws {
+        let h = try TempHome()
+        try h.file("Library/Application Support/LarkShell/GPUCache/x", bytes: 10_000)
+        try h.file("Library/Application Support/Claude/GPUCache/x", bytes: 10_000)
+        let apps = [InstalledApp(url: URL(filePath: "/Applications/Lark.app"), bundleID: "com.electron.lark", name: "Feishu")]
+        let items = try await AppDataCachesProvider(minimumBytes: 0).items(in: testEnvironment(h, apps: apps)).items
+        #expect(items.count == 2)
+        let quitter = SetQuitter(running: ["com.electron.lark", "com.anthropic.claudefordesktop"])
+        let cleaner = Cleaner(policy: testPolicy(h), trasher: DirectoryTrasher(trashDirectory: h.url(".Trash")),
+                              history: HistoryStore(fileURL: h.url("h.jsonl")), runningApps: FakeRunningApps(),
+                              commandRunner: FakeCommandRunner())
+        let result = await AppCacheCleanup(quitter: quitter, cleaner: cleaner).run(items)
+        #expect(result.freed >= 10_000)
+        #expect(result.skipped == ["Claude · 应用内缓存"])
+        #expect(quitter.quitCalls == ["com.electron.lark"])
+        #expect(quitter.relaunched == ["com.electron.lark"])
+        #expect(!FileSystem.lexists(h.url("Library/Application Support/LarkShell/GPUCache")))
+        #expect(FileSystem.lexists(h.url("Library/Application Support/Claude/GPUCache")))
+    }
+}

@@ -158,3 +158,44 @@ public enum SimulatorRuntimes {
         }.sorted { $0.bytes > $1.bytes }
     }
 }
+
+/// 一键清理应用内缓存：先退出用到这些缓存的应用，清完再把它们打开。
+/// Claude 和 Deep Clean 自己绝不退出：它们的缓存这次跳过。
+public struct AppCacheCleanup: Sendable {
+    public static let neverQuit: Set<String> = ["com.anthropic.claudefordesktop", "local.deepclean.app", "local.deepclean.test"]
+
+    public struct Result: Sendable {
+        public var freed: Int64
+        /// 因为应用还开着而没清的项目标题。
+        public var skipped: [String]
+    }
+
+    let quitter: any AppQuitting
+    let cleaner: Cleaner
+
+    public init(quitter: any AppQuitting, cleaner: Cleaner) {
+        self.quitter = quitter
+        self.cleaner = cleaner
+    }
+
+    public func run(_ items: [CleanItem]) async -> Result {
+        var quitted: [String] = []
+        var ready: [CleanItem] = []
+        var skipped: [String] = []
+        for item in items {
+            var clear = true
+            for id in item.ownerBundleIDs where !quitted.contains(id) && quitter.isRunning(id) {
+                guard !Self.neverQuit.contains(id.lowercased()) else {
+                    clear = false
+                    continue
+                }
+                if await quitter.quit(id) { quitted.append(id) } else { clear = false }
+            }
+            if clear { ready.append(item) } else { skipped.append(item.title) }
+        }
+        let report = await cleaner.clean(ready, origin: .rule)
+        for id in quitted { quitter.relaunch(id) }
+        let failed = report.outcomes.filter { if case .done = $0.status { false } else { true } }.map(\.item.title)
+        return Result(freed: report.bytes, skipped: skipped + failed)
+    }
+}

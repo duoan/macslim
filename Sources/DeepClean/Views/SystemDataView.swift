@@ -16,6 +16,8 @@ struct SystemDataView: View {
     @State private var message: String?
     @State private var confirmChrome = false
     @State private var confirmRuntime: SimulatorRuntime?
+    @State private var appCaches: [(item: CleanItem, bytes: Int64)] = []
+    @State private var confirmAppCaches = false
 
     struct ChromeState {
         var present = false
@@ -37,6 +39,7 @@ struct SystemDataView: View {
                 }
             }
             Section("一键关掉占空间的功能") {
+                appCachesRow
                 chromeRow
                 simulatorRows
                 appleIntelligenceRow
@@ -71,6 +74,12 @@ struct SystemDataView: View {
         } message: {
             Text(chromeConfirmText)
         }
+        .confirmationDialog("清理应用内缓存？", isPresented: $confirmAppCaches, titleVisibility: .visible) {
+            Button("清理 \(formatBytes(appCachesTotal))") { Task { await cleanAppCaches() } }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text(appCachesConfirmText)
+        }
         .confirmationDialog("删除这个模拟器系统？", isPresented: Binding(get: { confirmRuntime != nil },
                                                                  set: { if !$0 { confirmRuntime = nil } }),
                             titleVisibility: .visible, presenting: confirmRuntime) { runtime in
@@ -82,6 +91,40 @@ struct SystemDataView: View {
     }
 
     // MARK: - 功能
+
+    private var appCachesTotal: Int64 { appCaches.reduce(0) { $0 + $1.bytes } }
+
+    private var appCachesConfirmText: String {
+        let quitter = model.env.appQuitter
+        let owners = appCaches.flatMap(\.item.ownerBundleIDs)
+        let toQuit = appCaches.filter { entry in
+            entry.item.ownerBundleIDs.contains { quitter.isRunning($0) && !AppCacheCleanup.neverQuit.contains($0.lowercased()) }
+        }.map { appName($0.item) }
+        let kept = owners.contains { quitter.isRunning($0) && AppCacheCleanup.neverQuit.contains($0.lowercased()) }
+        var text = tr("把这些应用的网页、图形和脚本缓存移到废纸篓，聊天记录、登录和设置不动。")
+        if !toQuit.isEmpty {
+            text += tr("\n\n会先退出 \(toQuit.joined(separator: tr("、")))，清完自动重新打开。")
+        }
+        if kept { text += tr("\n\nClaude 正在用，它的缓存这次跳过。") }
+        return text
+    }
+
+    private func appName(_ item: CleanItem) -> String {
+        item.title.components(separatedBy: " · ").first ?? item.title
+    }
+
+    private var appCachesRow: some View {
+        let top = appCaches.sorted { $0.bytes > $1.bytes }.prefix(5)
+            .map { "\(appName($0.item)) \(formatBytes($0.bytes))" }.joined(separator: " · ")
+        return featureRow(icon: "square.stack.3d.up", title: tr("应用内缓存"),
+                          detail: appCaches.isEmpty ? tr("没有找到能清的应用内缓存")
+                              : tr("飞书、VS Code 这类应用存在自己文件夹里的网页和图形缓存，算在\"系统数据\"里。") + "\n" + top,
+                          bytes: appCachesTotal) {
+            if !appCaches.isEmpty {
+                actionButton(id: "appcache", title: tr("清理")) { confirmAppCaches = true }
+            }
+        }
+    }
 
     private var chromeConfirmText: String {
         var steps = [tr("关掉 Chrome 设置里的\"端侧 AI\"，以后不再下载模型")]
@@ -221,9 +264,11 @@ struct SystemDataView: View {
         async let modelBytes = Task.detached { DiskUsage.allocatedSize(of: ai.modelDir).bytes }.value
         async let listed = env.isFixture ? [] : SimulatorRuntimes.list(runner: env.commandRunner)
         async let measured = Task.detached(priority: .userInitiated) { await scanner.measure() }.value
+        async let caches = Self.findAppCaches(env.refreshedScanEnvironment())
 
         chrome = ChromeState(present: ai.isPresent, disabled: ai.isDisabled, modelBytes: await modelBytes)
         runtimes = await listed
+        appCaches = await caches
         let fresh = await measured
         parts = fresh
         measuring = false
@@ -266,6 +311,31 @@ struct SystemDataView: View {
         case .skipped, .none: showAlert(tr("没能删除"), tr("模拟器正在使用，先退出 Simulator 和 Xcode 再试"))
         }
         busy = nil
+        await load()
+    }
+
+    private nonisolated static func findAppCaches(_ env: ScanEnvironment) async -> [(item: CleanItem, bytes: Int64)] {
+        await Task.detached(priority: .userInitiated) {
+            let items = (try? await AppDataCachesProvider().items(in: env).items) ?? []
+            return items.filter { $0.safety == .safe }.map { item in
+                (item, item.paths.reduce(Int64(0)) { $0 + DiskUsage.allocatedSize(of: $1).bytes })
+            }
+        }.value
+    }
+
+    private func cleanAppCaches() async {
+        busy = "appcache"
+        message = nil
+        let env = model.env
+        model.refreshRunningApps()
+        let cleanup = AppCacheCleanup(quitter: env.appQuitter, cleaner: env.makeCleaner(extraSoftPaths: []))
+        let result = await cleanup.run(appCaches.map(\.item))
+        message = tr("应用内缓存 \(formatBytes(result.freed)) 已移到废纸篓。到\"废纸篓\"页清空就能腾出空间")
+        if !result.skipped.isEmpty {
+            message! += tr("（没清：\(result.skipped.map { $0.components(separatedBy: " · ").first ?? $0 }.joined(separator: tr("、"))) 还开着）")
+        }
+        busy = nil
+        await model.refreshOverview()
         await load()
     }
 

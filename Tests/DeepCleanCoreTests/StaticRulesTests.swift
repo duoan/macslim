@@ -24,6 +24,28 @@ import Testing
         #expect(!result.items.contains { $0.paths.contains { $0.lastPathComponent == "Cookies" } })
     }
 
+    /// 邮件里打开过的附件副本、播客下载的节目：都能重新得到；邮件本身、聊天记录、自己导入的歌不碰。
+    @Test func mailAttachmentCopiesAndPodcastDownloads() async throws {
+        let h = try TempHome()
+        let mail = "Library/Containers/com.apple.mail/Data/Library/Mail Downloads"
+        let pods = "Library/Group Containers/243LU875E5.groups.com.apple.podcasts/Library/Cache"
+        try h.file("\(mail)/A1B2/report.pdf", bytes: 10_000)
+        try h.file("\(pods)/E1.mp3", bytes: 10_000)
+        try h.file("\(pods)/E2.m4a", bytes: 10_000)
+        try h.file("\(pods)/../Documents/MTLibrary.sqlite", bytes: 10_000)
+        try h.file("Library/Mail/V10/INBOX.mbox/1.emlx", bytes: 10_000)
+        try h.file("Music/Music/Media.localized/Music/A/song.mp3", bytes: 10_000)
+        let result = await scan(h)
+        let m = try #require(result.items.first { $0.ruleID == "mail.downloads" })
+        #expect(m.paths.map(\.lastPathComponent) == ["A1B2"])
+        #expect(m.safety == .safe)
+        #expect(m.ownerBundleIDs == ["com.apple.mail"])
+        let p = try #require(result.items.first { $0.ruleID == "podcasts.downloads" })
+        #expect(p.paths.map(\.lastPathComponent).sorted() == ["E1.mp3", "E2.m4a"])
+        #expect(p.ownerBundleIDs == ["com.apple.podcasts"])
+        #expect(!result.items.contains { $0.paths.contains { $0.pathExtension == "emlx" || $0.path.contains("/Music/Music/") } })
+    }
+
     @Test func serviceWorkerCacheIsItsOwnItem() async throws {
         let h = try TempHome()
         try h.file("\(chrome)/Default/Service Worker/CacheStorage/abc/1", bytes: 10_000)

@@ -33,6 +33,38 @@
         }
       }
     },
+    "\n\nClaude 正在用，它的缓存这次跳过。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\n\nClaude is in use, so its cache is skipped this time."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\n\nClaude 正在用，它的缓存这次跳过。"
+          }
+        }
+      }
+    },
+    "\n\n会先退出 %@，清完自动重新打开。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\n\n%@ will quit first and reopen automatically when done."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\n\n会先退出 %@，清完自动重新打开。"
+          }
+        }
+      }
+    },
     "\n……等 %lld 项": {
       "localizations": {
         "en": {
@@ -105,6 +137,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@  —  %@"
+          }
+        }
+      }
+    },
+    "%@ · 应用内缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · In-app cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 应用内缓存"
           }
         }
       }
@@ -1925,6 +1973,22 @@
         }
       }
     },
+    "在邮件里点开附件时存的副本，附件本身还在邮件里，邮件不受影响": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copies saved when you opened attachments in Mail. The attachments stay in your email; mail isn't affected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在邮件里点开附件时存的副本，附件本身还在邮件里，邮件不受影响"
+          }
+        }
+      }
+    },
     "大小": {
       "localizations": {
         "en": {
@@ -2525,6 +2589,38 @@
         }
       }
     },
+    "应用内缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In-app caches"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用内缓存"
+          }
+        }
+      }
+    },
+    "应用内缓存 %@ 已移到废纸篓。到\"废纸篓\"页清空就能腾出空间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ of in-app caches moved to the Trash. Empty it on the Trash page to free the space"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用内缓存 %@ 已移到废纸篓。到\"废纸篓\"页清空就能腾出空间"
+          }
+        }
+      }
+    },
     "应用卸载": {
       "localizations": {
         "en": {
@@ -2877,6 +2973,22 @@
         }
       }
     },
+    "想再听时播客会重新下载，订阅不受影响": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podcasts downloads them again when you want to listen; subscriptions aren't affected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "想再听时播客会重新下载，订阅不受影响"
+          }
+        }
+      }
+    },
     "手动选择的文件": {
       "localizations": {
         "en": {
@@ -3065,6 +3177,22 @@
         }
       }
     },
+    "把这些应用的网页、图形和脚本缓存移到废纸篓，聊天记录、登录和设置不动。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moves these apps' web, graphics and script caches to the Trash. Chats, logins and settings stay."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把这些应用的网页、图形和脚本缓存移到废纸篓，聊天记录、登录和设置不动。"
+          }
+        }
+      }
+    },
     "按名字猜的": {
       "localizations": {
         "en": {
@@ -3173,6 +3301,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "搜狗输入法"
+          }
+        }
+      }
+    },
+    "播客 · 下载的节目": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podcasts · Downloaded episodes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播客 · 下载的节目"
           }
         }
       }
@@ -3609,6 +3753,22 @@
         }
       }
     },
+    "没找到 %@ 这个应用，像是已经卸载了，留下的缓存没用了": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ isn't installed anymore, so its leftover cache is of no use"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没找到 %@ 这个应用，像是已经卸载了，留下的缓存没用了"
+          }
+        }
+      }
+    },
     "没有": {
       "localizations": {
         "en": {
@@ -3685,6 +3845,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有找到残留"
+          }
+        }
+      }
+    },
+    "没有找到能清的应用内缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No in-app caches to clean"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有找到能清的应用内缓存"
           }
         }
       }
@@ -3817,6 +3993,38 @@
         }
       }
     },
+    "清理": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理"
+          }
+        }
+      }
+    },
+    "清理 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理 %@"
+          }
+        }
+      }
+    },
     "清理完成：处理了 %@": {
       "localizations": {
         "en": {
@@ -3829,6 +4037,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "清理完成：处理了 %@"
+          }
+        }
+      }
+    },
+    "清理应用内缓存？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean in-app caches?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理应用内缓存？"
           }
         }
       }
@@ -4377,6 +4601,22 @@
         }
       }
     },
+    "网页、图形和脚本缓存，%@ 下次打开会重新生成，聊天记录和设置不受影响": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web, graphics and script caches. %@ rebuilds them next time it opens; chats and settings aren't affected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网页、图形和脚本缓存，%@ 下次打开会重新生成，聊天记录和设置不受影响"
+          }
+        }
+      }
+    },
     "网页会重新缓存，首次打开稍慢": {
       "localizations": {
         "en": {
@@ -4617,6 +4857,22 @@
         }
       }
     },
+    "邮件 · 打开过的附件副本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mail · Copies of opened attachments"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "邮件 · 打开过的附件副本"
+          }
+        }
+      }
+    },
     "都是缓存，系统和程序用到时会自动重新生成；正在运行的程序的缓存不动": {
       "localizations": {
         "en": {
@@ -4841,6 +5097,22 @@
         }
       }
     },
+    "飞书、VS Code 这类应用存在自己文件夹里的网页和图形缓存，算在\"系统数据\"里。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web and graphics caches that apps like Feishu and VS Code keep in their own folders. They count toward System Data."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "飞书、VS Code 这类应用存在自己文件夹里的网页和图形缓存，算在\"系统数据\"里。"
+          }
+        }
+      }
+    },
     "飞书会在需要时重新下载更新": {
       "localizations": {
         "en": {
@@ -4869,6 +5141,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "飞书更新包"
+          }
+        }
+      }
+    },
+    "（没清：%@ 还开着）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " (Skipped: %@ still open)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（没清：%@ 还开着）"
           }
         }
       }

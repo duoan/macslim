@@ -80,9 +80,18 @@ public struct ProtectionPolicy: Sendable {
             return .hard
         }
         if softSubtrees.contains(where: { Self.matches(prefix: $0, target, exact: false) }) {
-            return .soft
+            return isAppCache(target) ? .none : .soft
         }
         return .none
+    }
+
+    /// 受保护的应用数据（飞书的 aha）里的 Chromium 缓存文件夹，本身和里面都不受保护。
+    private func isAppCache(_ target: [String]) -> Bool {
+        let support = home + ["Library", "Application Support"]
+        guard target.count > support.count, Array(target.prefix(support.count)) == support else { return false }
+        let inside = Array(target.dropFirst(support.count))
+        guard inside.count >= 2 else { return false }
+        return (2...inside.count).contains { AppDataCachesProvider.isCacheFolder(Array(inside.prefix($0))) }
     }
 
     /// 删掉 url 等于删掉它里面的一切：返回它自己的保护级别，和它里面任何受保护路径的级别中最高的那个。
