@@ -1,5 +1,5 @@
 #!/bin/bash
-# 编译 Deep Clean，组装成 .app，签名后安装到 /Applications。
+# 编译 Deep Clean，组装成 .app，签名后安装到 /Applications（DEEPCLEAN_NO_INSTALL=1 时只编译不安装）。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -22,5 +22,9 @@ else
     codesign --force --sign - --identifier local.deepclean.app "$APP"
 fi
 
+if [ "${DEEPCLEAN_NO_INSTALL:-}" = 1 ]; then
+    echo "已编译到 $APP（没有安装）"
+    exit 0
+fi
 ditto "$APP" "/Applications/Deep Clean.app"
 echo "已安装到 /Applications/Deep Clean.app"

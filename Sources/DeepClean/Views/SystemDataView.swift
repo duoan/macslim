@@ -118,11 +118,14 @@ struct SystemDataView: View {
     }
 
     private var appleIntelligenceRow: some View {
-        let locked = parts?.first { $0.id == "appleAssets" }?.bytes ?? 0
-        return featureRow(icon: "apple.intelligence", title: "Apple 智能、Siri、听写和翻译",
-                          detail: appleAI == true
-                              ? "开着。macOS 不允许其他应用替你关，点右边直接跳到那个开关"
-                              : "已经关了。剩下的模型文件在系统保护区（SIP），任何应用都删不了，macOS 需要空间时会自己删",
+        let locked = parts?.first { $0.id == "appleAI" }?.bytes ?? 0
+        let lockedNote = "模型文件在系统保护区（SIP），任何应用都删不了，macOS 需要空间时会自己删"
+        let detail: String = switch appleAI {
+        case true: "开着。macOS 不允许其他应用替你关，点右边直接跳到那个开关"
+        case false: "已经关了。剩下的" + lockedNote
+        case nil: "读不到开关状态。" + lockedNote
+        }
+        return featureRow(icon: "apple.intelligence", title: "Apple 智能、Siri、听写和翻译", detail: detail,
                           bytes: locked) {
             if appleAI == true {
                 Button("打开设置") { NSWorkspace.shared.open(AppleIntelligence.settingsURL) }

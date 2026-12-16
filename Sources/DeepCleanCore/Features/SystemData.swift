@@ -57,6 +57,10 @@ public struct SystemDataScanner: Sendable {
         }
     }
 
+    /// AssetsV2 里属于 Apple 智能 / Siri / 听写 / 翻译的资源（UAF 是 Apple 的统一 AI 资源框架）。
+    static let aiAssetMarkers = ["UAF", "Siri", "Generative", "Translation", "Speech", "ASR", "TTS", "Voice",
+                                 "ModelCatalog", "Intelligence", "Trial"]
+
     /// 常见文件夹名 → 中文名。
     static let friendlyNames: [String: String] = [
         "LarkShell": "飞书", "Lark": "飞书", "Google": "Chrome 等 Google 应用", "JetBrains": "JetBrains IDE",
@@ -122,7 +126,9 @@ public struct SystemDataScanner: Sendable {
         }
         // 模拟器系统不在这里算：页面上方单独列出，可以一键删。
         let update = size(assets { $0.contains("MacSoftwareUpdate") })
-        let apple = size(assets { !$0.contains("SimulatorRuntime") && !$0.contains("MacSoftwareUpdate") })
+        let isAI = { (name: String) in Self.aiAssetMarkers.contains { name.localizedCaseInsensitiveContains($0) } }
+        let ai = size(assets(isAI))
+        let apple = size(assets { !isAI($0) && !$0.contains("SimulatorRuntime") && !$0.contains("MacSoftwareUpdate") })
 
         let vm = size(((try? FileManager.default.contentsOfDirectory(atPath: vmDir.path)) ?? [])
             .map { vmDir.appending(path: $0, directoryHint: .notDirectory) })
@@ -143,9 +149,14 @@ public struct SystemDataScanner: Sendable {
                                : "微信等 App Store 应用的全部数据（聊天记录、文件）。要清就在那个应用自己的\"存储空间\"设置里清",
                            verdict: .keep, top: boxTop),
         ]
+        if let ai {
+            parts.append(SystemDataPart(id: "appleAI", title: "Apple 智能、Siri、听写和翻译的模型", bytes: ai,
+                                        explanation: "系统下载的 AI 模型，受系统完整性保护（SIP），任何应用都删不了。关掉这些功能后，macOS 会在需要空间时自己删",
+                                        verdict: .locked, top: []))
+        }
         if let apple {
-            parts.append(SystemDataPart(id: "appleAssets", title: "Apple 智能、Siri、听写和翻译的资源", bytes: apple,
-                                        explanation: "系统下载的语言和模型文件，受系统完整性保护（SIP），任何应用都删不了。关掉这些功能后，macOS 会在需要空间时自己删",
+            parts.append(SystemDataPart(id: "appleAssets", title: "字体、词典等系统资源", bytes: apple,
+                                        explanation: "macOS 按需下载的字体、词典、语言数据等，受系统保护，系统自己管理",
                                         verdict: .locked, top: []))
         }
         if let update {

@@ -114,6 +114,7 @@ final class FakeQuitter: AppQuitting, @unchecked Sendable {
         try h.file("Library/Application Support/Claude/vm_bundles/x", bytes: 300_000)
         try h.file("Library/Application Support/LarkShell/aha/x", bytes: 200_000)
         try h.file("assets/com_apple_MobileAsset_UAF_Siri_Understanding/x", bytes: 100_000)
+        try h.file("assets/com_apple_MobileAsset_Font8/x", bytes: 30_000)
         try h.file("assets/com_apple_MobileAsset_MacSoftwareUpdate/x", bytes: 50_000)
         try h.file("assets/com_apple_MobileAsset_iOSSimulatorRuntime/x", bytes: 70_000)
         try h.file("vm/sleepimage", bytes: 40_000)
@@ -123,9 +124,12 @@ final class FakeQuitter: AppQuitting, @unchecked Sendable {
         let appData = try #require(parts["appData"])
         #expect((appData.bytes ?? 0) >= 500_000)
         #expect(appData.top.map(\.name) == ["Claude", "飞书"])
-        #expect((parts["appleAssets"]?.bytes ?? 0) >= 100_000)
-        #expect((parts["appleAssets"]?.bytes ?? 0) < 150_000)
-        #expect(parts["appleAssets"]?.verdict == .locked)
+        // Apple 智能 / Siri 的模型单独算，字体、词典等其他系统资源另算
+        #expect((parts["appleAI"]?.bytes ?? 0) >= 100_000)
+        #expect((parts["appleAI"]?.bytes ?? 0) < 130_000)
+        #expect(parts["appleAI"]?.verdict == .locked)
+        #expect((parts["appleAssets"]?.bytes ?? 0) >= 30_000)
+        #expect((parts["appleAssets"]?.bytes ?? 0) < 60_000)
         #expect((parts["macUpdate"]?.bytes ?? 0) >= 50_000)
         #expect((parts["vm"]?.bytes ?? 0) >= 40_000)
     }
