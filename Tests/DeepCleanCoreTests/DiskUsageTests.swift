@@ -45,6 +45,22 @@ import Testing
         #expect(size.bytes >= 10_000)
     }
 
+    /// 硬链接只算一次，符号链接不跟，要跳过的路径不量，读不到的文件夹报出来。
+    @Test func hardLinksSymlinksSkipsAndUnreadableTogether() throws {
+        let h = try TempHome()
+        let f = try h.file("d/a/big", bytes: 1_000_000)
+        try FileManager.default.linkItem(at: f, to: h.url("d/a/big-link"))
+        try h.symlink("d/a/to-outside", to: h.url("outside"))
+        try h.file("outside/huge", bytes: 3_000_000)
+        try h.file("d/skip/deep/x", bytes: 2_000_000)
+        try h.file("d/locked/x", bytes: 10)
+        try h.chmod("d/locked", 0o000)
+        let r = DiskUsage.allocatedSize(of: h.url("d"), skipping: [h.url("d/skip/deep").path])
+        #expect(r.bytes >= 1_000_000)
+        #expect(r.bytes < 1_400_000, "\(r.bytes)")
+        #expect(r.unreadable.map(\.lastPathComponent) == ["locked"])
+    }
+
     @Test func missingPathIsZero() throws {
         let h = try TempHome()
         let size = DiskUsage.allocatedSize(of: h.url("nope"))

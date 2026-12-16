@@ -42,6 +42,12 @@ public enum SpaceLens {
     public static let diskRootSkips: Set<String> = ["/dev", "/home", "/net", "/Volumes", "/System/Volumes",
                                                      "/.nofollow", "/.resolve", "/.vol"]
 
+    /// 地图的每一层都要跳过的路径：从 / 开始的地图（整个磁盘）每一层都用 diskRootSkips，
+    /// 点进 /System 时 /System/Volumes 才不会被列出来、把数据卷再量一遍。测试家目录的地图什么都不跳过。
+    public static func skips(mapRoot: URL) -> Set<String> {
+        mapRoot.standardizedFileURL.path == "/" ? diskRootSkips : []
+    }
+
     /// 环形图里"读不到的部分"那一块的 id。
     public static let hiddenSliceID = "hidden"
 
@@ -94,7 +100,8 @@ public enum SpaceLens {
     /// 再加上 hidden（磁盘已用、但哪个文件夹都没算进去的部分）单独一块，放在最后。
     public static func slices(_ nodes: [SpaceNode], hidden: Int64 = 0, maxSlices: Int = 12,
                               minFraction: Double = 0.01) -> [SpaceSlice] {
-        let sorted = nodes.sorted { $0.bytes > $1.bytes }
+        // 0 字节的（空文件、空文件夹、读不到的）不画：看不见，点到最末尾时还会落在它上面
+        let sorted = nodes.filter { $0.bytes > 0 }.sorted { $0.bytes > $1.bytes }
         let total = sorted.reduce(Int64(0)) { $0 + $1.bytes }
         let bigEnough = sorted.prefix { total == 0 || Double($0.bytes) / Double(total) >= minFraction }
         let keep = bigEnough.count == sorted.count && sorted.count <= maxSlices
@@ -111,16 +118,16 @@ public enum SpaceLens {
         return result
     }
 
-    /// 环形图上点到的那一块：fraction 是从 12 点钟方向顺时针转过的比例（0..<1）。
+    /// 环形图上点到的那一块：fraction 是从 12 点钟方向顺时针转过的比例（0..<1）。0 字节的块看不见，点不到。
     public static func slice(atFraction fraction: Double, in slices: [SpaceSlice]) -> SpaceSlice? {
         let total = slices.reduce(Int64(0)) { $0 + $1.bytes }
         guard total > 0 else { return nil }
         var running = 0.0
-        for s in slices {
+        for s in slices where s.bytes > 0 {
             running += Double(s.bytes) / Double(total)
             if fraction < running { return s }
         }
-        return slices.last
+        return slices.last { $0.bytes > 0 }
     }
 
     /// 从 root 一层层点到 target 要经过的文件夹（不含 root）。target 不在 root 里面就是空的。

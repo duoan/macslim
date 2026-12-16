@@ -59,6 +59,32 @@ import Testing
         func add(_ done: Int, _ pending: Int) { list.append((done, pending)) }
     }
 
+    /// 整个磁盘的地图每一层都跳过这些路径：点进 /System 时不列出、不量 /System/Volumes
+    /// （它和 / 报的设备号一样，会把数据卷再算一遍，又慢又多出一百多 GB）。测试家目录的地图不跳过。
+    @Test func diskMapSkipsAtEveryLevel() async throws {
+        #expect(SpaceLens.skips(mapRoot: URL(filePath: "/", directoryHint: .isDirectory)) == SpaceLens.diskRootSkips)
+        #expect(SpaceLens.skips(mapRoot: URL(filePath: "/")) == SpaceLens.diskRootSkips)
+        let h = try TempHome()
+        #expect(SpaceLens.skips(mapRoot: h.root).isEmpty)
+        try h.file("System/Library/core.bin", bytes: 100_000)
+        try h.file("System/Volumes/Data/Users/me/huge.bin", bytes: 900_000)
+        let (nodes, _) = await SpaceLens.children(of: h.url("System"), skipping: [h.url("System/Volumes").path])
+        #expect(nodes.map(\.name) == ["Library"])
+    }
+
+    /// 空文件、空文件夹、读不到的文件夹是 0 字节：环形图里不画，也不合成一块 0 字节的"其他"；
+    /// 点到最末尾也不会落在看不见的一块上。
+    @Test func zeroByteChildrenGetNoSlice() {
+        let s = SpaceLens.slices([node("a", 100), node("empty", 0)])
+        #expect(s.map(\.name) == ["a"])
+        #expect(SpaceLens.slice(atFraction: 1.0, in: s)?.name == "a")
+        let many = (1...15).map { node("n\($0)", 1_000) } + [node("empty", 0)]
+        #expect(!SpaceLens.slices(many).contains { $0.bytes == 0 })
+        #expect(SpaceLens.slices([node("empty", 0)]).isEmpty)
+        let given = [SpaceSlice(id: "a", name: "a", bytes: 100, node: nil), SpaceSlice(id: "z", name: "z", bytes: 0, node: nil)]
+        #expect(SpaceLens.slice(atFraction: 1.0, in: given)?.id == "a")
+    }
+
     @Test func diskRootSkipsTheMirrorEntries() {
         for path in ["/.nofollow", "/.resolve", "/.vol", "/System/Volumes", "/dev", "/Volumes"] {
             #expect(SpaceLens.diskRootSkips.contains(path))

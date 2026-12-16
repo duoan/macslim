@@ -13,6 +13,77 @@ private func backdate(_ url: URL, to date: Date) throws {
     try fm.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
 }
 
+/// 按 git 的格式（Documentation/gitformat-index.txt）造一个索引文件：每个路径一项，按字节排序，最后是校验和。
+/// extended 里的路径带扩展标志（`git add -N` 会这样，版本 3 起才有）。版本 4 压缩路径：
+/// "去掉上一个路径末尾几个字节"（git 的变长整数）+ 剩下的部分 + NUL，不补齐。
+private func gitIndex(version: UInt32, _ paths: [String], extended: Set<String> = [],
+                      extensions: [(String, Data)] = [], hashSize: Int = 20) -> Data {
+    func u32(_ v: UInt32) -> Data { withUnsafeBytes(of: v.bigEndian) { Data($0) } }
+    func u16(_ v: UInt16) -> Data { withUnsafeBytes(of: v.bigEndian) { Data($0) } }
+    func varint(_ value: Int) -> [UInt8] {  // git 的 encode_varint
+        var v = value
+        var bytes = [UInt8(v & 127)]
+        while v >> 7 > 0 {
+            v = (v >> 7) - 1
+            bytes.insert(UInt8(128 | (v & 127)), at: 0)
+        }
+        return bytes
+    }
+    var data = Data("DIRC".utf8) + u32(version) + u32(UInt32(paths.count))
+    var previous: [UInt8] = []
+    for path in paths.sorted(by: { $0.utf8.lexicographicallyPrecedes($1.utf8) }) {
+        let name = Array(path.utf8)
+        let isExtended = extended.contains(path)
+        // ctime、mtime、dev、ino，mode，uid、gid、大小，对象名，标志（低 12 位是名字长度）
+        var entry = Data(count: 24) + u32(0o100644) + Data(count: 12) + Data(repeating: 0xAB, count: hashSize)
+        entry += u16((isExtended ? 0x4000 : 0) | UInt16(min(name.count, 0xFFF)))
+        if isExtended { entry += u16(0x2000) }  // intent-to-add
+        if version == 4 {
+            let common = zip(previous, name).prefix { $0 == $1 }.count
+            entry += varint(previous.count - common) + name[common...] + [0]
+        } else {
+            entry += name
+            entry += Data(count: 8 - entry.count % 8)  // 1 到 8 个 NUL，补到 8 的倍数
+        }
+        data += entry
+        previous = name
+    }
+    for (signature, body) in extensions { data += Data(signature.utf8) + u32(UInt32(body.count)) + body }
+    return data + Data(count: hashSize)  // 校验和（index.skipHash 时就是全 0）
+}
+
+/// 把 repo 变成 git 仓库：.git/HEAD 和 .git/index（index 为 nil 就不放索引）。
+private func gitRepo(_ h: TempHome, _ repo: String, _ index: Data?) throws {
+    try h.file("\(repo)/.git/HEAD")
+    if let index { try index.write(to: h.url("\(repo)/.git/index")) }
+}
+
+/// 装了 Xcode 命令行工具才用真的 git（没装时 /usr/bin/git 会弹窗让人装）。
+private let gitInstalled: Bool = {
+    let p = Process()
+    p.executableURL = URL(filePath: "/usr/bin/xcode-select")
+    p.arguments = ["-p"]
+    p.standardOutput = FileHandle.nullDevice
+    p.standardError = FileHandle.nullDevice
+    guard (try? p.run()) != nil else { return false }
+    p.waitUntilExit()
+    return p.terminationStatus == 0 && FileManager.default.isExecutableFile(atPath: "/usr/bin/git")
+}()
+
+/// 在 dir 里跑 git，不读用户自己的 git 配置。
+private func git(_ dir: URL, _ arguments: String...) throws {
+    let p = Process()
+    p.executableURL = URL(filePath: "/usr/bin/git")
+    p.arguments = ["-c", "user.name=test", "-c", "user.email=test@example.com"] + arguments
+    p.currentDirectoryURL = dir
+    p.environment = ["HOME": dir.path, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "PATH": "/usr/bin:/bin"]
+    p.standardOutput = FileHandle.nullDevice
+    p.standardError = FileHandle.nullDevice
+    try p.run()
+    p.waitUntilExit()
+    if p.terminationStatus != 0 { throw POSIXError(.EIO) }
+}
+
 @Suite struct ProjectArtifactsTests {
     private func scan(_ h: TempHome) async throws -> [String: CleanItem] {
         let out = try await ProjectArtifactsProvider(minimumBytes: 0).items(in: testEnvironment(h))
@@ -88,8 +159,7 @@ private func backdate(_ url: URL, to date: Date) throws {
         try h.file("Projects/tracked/CMakeLists.txt")
         try h.file("Projects/tracked/build/CMakeCache.txt")
         try h.file("Projects/tracked/build/ci/deploy.sh")
-        try h.file("Projects/tracked/.git/HEAD")
-        try Data("DIRC\0\0\0\u{2}build/ci/deploy.sh\0".utf8).write(to: h.url("Projects/tracked/.git/index"))
+        try gitRepo(h, "Projects/tracked", gitIndex(version: 2, ["CMakeLists.txt", "build/ci/deploy.sh"]))
         try h.file("Projects/real/CMakeLists.txt")
         try h.file("Projects/real/build/CMakeCache.txt")
         try h.file("Projects/real/build/CMakeFiles/x")
@@ -98,6 +168,163 @@ private func backdate(_ url: URL, to date: Date) throws {
         #expect(items["project.Projects/cm"] == nil)
         #expect(items["project.Projects/tracked"] == nil)
         #expect(names(items["project.Projects/real"], h, "Projects/real") == ["build"])
+    }
+
+    /// 对照：仓库里别的文件被 git 管着、build/ 没有（最常见的情况）：索引版本 2、3、4 都照样列出来。
+    @Test func untrackedBuildFolderInRepoIsOffered() async throws {
+        for version: UInt32 in [2, 3, 4] {
+            let h = try TempHome()
+            try h.file("Projects/app/CMakeLists.txt")
+            try h.file("Projects/app/build/CMakeCache.txt")
+            try h.file("Projects/app/buildtools/gen.sh")
+            // 名字以 build 开头的别的文件夹不算；很长的路径让版本 4 的"去掉几个字节"用上两个字节
+            let tracked = ["CMakeLists.txt", "buildtools/gen.sh", "src/\(String(repeating: "a", count: 150)).c", "src/main.c"]
+            try gitRepo(h, "Projects/app", gitIndex(version: version, tracked, extended: version >= 3 ? ["src/main.c"] : [],
+                                                    extensions: [("TREE", Data(count: 30))]))
+            try backdate(h.url("Projects"), to: Date() - 90 * day)
+            #expect(names(try await scan(h)["project.Projects/app"], h, "Projects/app") == ["build"], "index v\(version)")
+        }
+    }
+
+    /// git 的索引版本 4（index.version=4、feature.manyFiles）压缩路径：src/build/ci/deploy.sh 记成
+    /// "去掉上一个路径末尾 N 个字节" + "build/ci/deploy.sh"。要按格式还原出完整路径，不能在文件里直接找字。
+    @Test func trackedBuildFolderInIndexV4Stays() async throws {
+        let h = try TempHome()
+        for dir in ["src", "lib"] {
+            try h.file("Projects/cm/\(dir)/CMakeLists.txt")
+            try h.file("Projects/cm/\(dir)/build/CMakeCache.txt")
+        }
+        try h.file("Projects/cm/src/build/ci/deploy.sh")
+        let long = "src/\(String(repeating: "a", count: 150))/x.c"
+        try gitRepo(h, "Projects/cm", gitIndex(version: 4, ["lib/CMakeLists.txt", "src/CMakeLists.txt", long,
+                                                            "src/build/ci/deploy.sh"]))
+        try backdate(h.url("Projects"), to: Date() - 90 * day)
+        #expect(names(try await scan(h)["project.Projects/cm"], h, "Projects/cm") == ["lib/build"])
+    }
+
+    /// git worktree 和子模块里 .git 是个文件，写着 "gitdir: <路径>"（worktree 是绝对路径，子模块是相对路径）：
+    /// 索引在那个目录里。
+    @Test func trackedBuildFolderInWorktreeOrSubmoduleStays() async throws {
+        let h = try TempHome()
+        for project in ["main", "feature", "plain", "super/sub"] {
+            try h.file("Projects/\(project)/CMakeLists.txt")
+            try h.file("Projects/\(project)/build/CMakeCache.txt")
+            try h.file("Projects/\(project)/build/ci/deploy.sh")
+        }
+        let tracksBuild = gitIndex(version: 2, ["CMakeLists.txt", "build/ci/deploy.sh"])
+        try gitRepo(h, "Projects/main", tracksBuild)
+        try tracksBuild.write(to: h.file("Projects/main/.git/worktrees/feature/index"))
+        try gitIndex(version: 2, ["CMakeLists.txt"]).write(to: h.file("Projects/main/.git/worktrees/plain/index"))
+        for wt in ["feature", "plain"] {
+            try Data("gitdir: \(h.url("Projects/main/.git/worktrees/\(wt)").path)\n".utf8).write(to: h.url("Projects/\(wt)/.git"))
+        }
+        // 外面的仓库只记着子模块本身（"sub"），子模块里的文件在 .git/modules/sub/index 里
+        try gitRepo(h, "Projects/super", gitIndex(version: 2, ["sub"]))
+        try tracksBuild.write(to: h.file("Projects/super/.git/modules/sub/index"))
+        try Data("gitdir: ../.git/modules/sub\n".utf8).write(to: h.url("Projects/super/sub/.git"))
+        try backdate(h.url("Projects"), to: Date() - 90 * day)
+
+        let items = try await scan(h)
+        #expect(items["project.Projects/main"] == nil)
+        #expect(items["project.Projects/feature"] == nil)
+        #expect(items["project.Projects/super"] == nil)
+        #expect(names(items["project.Projects/plain"], h, "Projects/plain") == ["build"])  // 对照：这个 worktree 没提交 build/
+    }
+
+    /// 带重音的文件夹名：磁盘上（Foundation 建的）是 NFD，git 在 macOS 上记的是 NFC（core.precomposeunicode）。
+    /// 大小写不同也是同一个文件夹（macOS 的磁盘默认不分大小写）。
+    @Test func trackedBuildFolderUnderAccentedFolderStays() async throws {
+        let h = try TempHome()
+        for sub in ["M\u{F3}dulo", "Tools", "Libre"] {
+            try h.file("Projects/p/\(sub)/CMakeLists.txt")
+            try h.file("Projects/p/\(sub)/build/CMakeCache.txt")
+            try h.file("Projects/p/\(sub)/build/ci/deploy.sh")
+        }
+        try gitRepo(h, "Projects/p", gitIndex(version: 2, ["Libre/CMakeLists.txt", "M\u{F3}dulo/build/ci/deploy.sh",
+                                                           "tools/build/ci/deploy.sh"]))
+        try backdate(h.url("Projects"), to: Date() - 90 * day)
+        #expect(names(try await scan(h)["project.Projects/p"], h, "Projects/p") == ["Libre/build"])
+    }
+
+    /// 稀疏索引（index.sparse）把没检出的整个文件夹记成一项 "vendor/"：里面的 build/ 也算被 git 管着。
+    @Test func sparseIndexFolderEntryCoversBuildFolder() async throws {
+        let h = try TempHome()
+        try h.file("Projects/mono/CMakeLists.txt")
+        try h.file("Projects/mono/vendor/lib/CMakeLists.txt")
+        try h.file("Projects/mono/vendor/lib/build/CMakeCache.txt")
+        try gitRepo(h, "Projects/mono", gitIndex(version: 2, ["CMakeLists.txt", "vendor/"], extensions: [("sdir", Data())]))
+        try backdate(h.url("Projects"), to: Date() - 90 * day)
+        #expect(try await scan(h).isEmpty)
+    }
+
+    /// 索引读不了、看不懂（坏了、截断了、不认识的版本、拆分索引、没有索引、.git 文件指向不存在的地方）：
+    /// 宁可不列，当成被 git 管着。
+    @Test func unreadableGitIndexKeepsBuildFolders() async throws {
+        let h = try TempHome()
+        let valid = gitIndex(version: 2, ["CMakeLists.txt"])
+        let cases: [String: Data?] = [
+            "garbage": Data("DIRC\0\0\0\u{2}build/ci/deploy.sh\0".utf8),
+            "truncated": valid.prefix(valid.count - 30),
+            "v5": gitIndex(version: 5, ["CMakeLists.txt"]),
+            "split": gitIndex(version: 2, ["CMakeLists.txt"], extensions: [("link", Data(count: 20))]),
+            "noIndex": nil,
+        ]
+        for (name, index) in cases { try gitRepo(h, "Projects/\(name)", index) }
+        try h.file("Projects/dangling/.git")
+        try Data("gitdir: \(h.url("nowhere").path)\n".utf8).write(to: h.url("Projects/dangling/.git"))
+        try h.file("Projects/notGitdir/.git")
+        for name in Array(cases.keys) + ["dangling", "notGitdir"] {
+            try h.file("Projects/\(name)/CMakeLists.txt")
+            try h.file("Projects/\(name)/build/CMakeCache.txt")
+        }
+        try backdate(h.url("Projects"), to: Date() - 90 * day)
+        let items = try await scan(h)
+        #expect(items.isEmpty, "\(items.keys.sorted())")
+    }
+
+    /// 装了命令行工具时用真的 git 对一遍：索引版本 2、3、4，git worktree，带重音的文件夹。
+    @Test(.enabled(if: gitInstalled)) func realGitIndexesAgree() async throws {
+        let h = try TempHome()
+        let repo = h.url("Projects/repo")
+        for sub in ["", "M\u{F3}dulo/"] {
+            try h.file("Projects/repo/\(sub)CMakeLists.txt")
+            try h.file("Projects/repo/\(sub)build/ci/deploy.sh")
+        }
+        try h.file("Projects/repo/other/CMakeLists.txt")
+        try git(repo, "init", "-q")
+        try git(repo, "add", ".")
+        try git(repo, "commit", "-qm", "init")
+        try git(repo, "worktree", "add", "-q", "../wt")
+        try h.file("Projects/repo/new.txt")
+        try git(repo, "add", "-N", "new.txt")  // 带扩展标志的一项
+        // 编译以后才有的，没提交
+        for project in ["repo", "wt"] {
+            for sub in ["", "M\u{F3}dulo/", "other/"] { try h.file("Projects/\(project)/\(sub)build/CMakeCache.txt") }
+        }
+        for version in ["2", "3", "4"] {
+            try git(repo, "update-index", "--index-version", version)
+            try git(h.url("Projects/wt"), "update-index", "--index-version", version)
+            let items = try await scan(h)
+            #expect(names(items["project.Projects/repo"], h, "Projects/repo") == ["other/build"], "index v\(version)")
+            #expect(names(items["project.Projects/wt"], h, "Projects/wt") == ["other/build"], "worktree, index v\(version)")
+        }
+    }
+
+    /// 在 Mac瘦身 里把 node_modules 移到废纸篓再恢复，项目文件夹自己的修改时间就变成了现在：
+    /// 这不是在改项目。只看文件的修改时间，不看文件夹的。
+    @Test func restoringArtifactsDoesNotMakeProjectLookActive() async throws {
+        let h = try TempHome()
+        try h.file("Projects/web/package.json")
+        try h.file("Projects/web/src/app.js")
+        try h.file("Projects/web/node_modules/a/index.js")
+        try h.file("Projects/web/src/__pycache__/m.pyc")
+        try backdate(h.url("Projects"), to: Date() - 90 * day)
+        for dir in ["Projects/web", "Projects/web/src"] {
+            try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: h.url(dir).path)
+        }
+        let web = try #require(try await scan(h)["project.Projects/web"])
+        #expect(web.safety == .safe)
+        #expect(web.consequence.contains("90 天"))
     }
 
     /// 审查 I3：新手常把自己的脚本存在虚拟环境文件夹里。除了标准结构还有别的文件，就不当成能删的。

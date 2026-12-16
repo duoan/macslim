@@ -2,6 +2,11 @@ import Foundation
 import Testing
 @testable import DeepCleanCore
 
+/// 临时目录的另一种写法：/var/… 和 /private/var/… 是同一个地方。
+func otherSpelling(of path: String) -> String {
+    path.hasPrefix("/private/") ? String(path.dropFirst("/private".count)) : "/private" + path
+}
+
 @Suite struct AppEnvironmentTests {
     /// 改名成 MacSlim 以后：旧的"Deep Clean"数据文件夹（清理记录、备份）原样搬过来，恢复功能还能用。
     @Test func oldDataFolderMovesToNewName() throws {
@@ -42,6 +47,18 @@ import Testing
         let env = AppEnvironment.make(processEnvironment: ["DEEPCLEAN_HOME": h.root.path])
         #expect(env.displayPath(h.url("Applications/Code.app")) == "~/Applications/Code.app")
         #expect(env.displayPath(URL(filePath: "/Applications/Code.app")) == "/Applications/Code.app")
+    }
+
+    /// 符号链接显示它自己的路径（移到废纸篓的是它），不是它指向的地方；
+    /// 家目录写成 /var/… 还是 /private/var/… 都缩成 ~。
+    @Test func displayPathShowsTheSymlinkItself() throws {
+        let h = try TempHome()
+        let link = try h.symlink("Library/Caches/thesis-link", to: try h.dir("Documents/Thesis"))
+        let env = AppEnvironment.make(processEnvironment: ["DEEPCLEAN_HOME": h.root.path])
+        #expect(env.displayPath(link) == "~/Library/Caches/thesis-link")
+        #expect(env.displayPath(h.url("Documents/Thesis")) == "~/Documents/Thesis")
+        let other = URL(filePath: otherSpelling(of: h.root.path) + "/Library/Caches/thesis-link")
+        #expect(env.displayPath(other) == "~/Library/Caches/thesis-link")
     }
 
     @Test func fixtureHomeUsesDirectoryTrasherAndNoCommands() async throws {

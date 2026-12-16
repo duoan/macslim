@@ -57,19 +57,34 @@ public struct ProjectArtifactsProvider: ItemProvider {
         return true
     }
 
-    /// git 管着里面的文件（仓库把 build/ 或者 node_modules 提交了）：git 的索引里有 "<相对路径>/" 就算。
-    /// 只是在索引文件里找这串字，宁可多认几个（不删）也不漏。
-    static func isTracked(_ artifact: URL, within top: URL) -> Bool {
-        var repo = artifact.deletingLastPathComponent()
-        while repo.path.count >= top.path.count {
-            let index = repo.appending(path: ".git/index", directoryHint: .notDirectory)
-            if let data = try? Data(contentsOf: index, options: .mappedIfSafe) {
-                let rel = String(artifact.path.dropFirst(repo.path.count + 1)) + "/"
-                return data.range(of: Data(rel.utf8)) != nil
+    /// 去掉 git 管着里面文件的（仓库把 build/ 或者 node_modules 提交了）。仓库是往上（到项目文件夹为止）最近的
+    /// 有 .git 的文件夹；每个仓库的索引只读一遍。索引读不了、看不懂就当被管着：宁可不删。
+    static func untracked(_ artifacts: [URL], within top: URL) -> [URL] {
+        var result: [URL] = []
+        var repos: [String: (root: URL, gitDir: GitIndex.GitDir, artifacts: [URL])] = [:]
+        for artifact in artifacts {
+            guard let (root, gitDir) = repository(containing: artifact.deletingLastPathComponent(), within: top) else {
+                result.append(artifact)
+                continue
             }
+            repos[root.path, default: (root, gitDir, [])].artifacts.append(artifact)
+        }
+        for repo in repos.values {
+            func rel(_ url: URL) -> String { String(url.path.dropFirst(repo.root.path.count + 1)) }
+            let tracked = GitIndex.trackedFolders(repo.artifacts.map(rel), gitDir: repo.gitDir)
+            result += repo.artifacts.filter { !tracked.contains(rel($0)) }
+        }
+        return result.sorted { $0.path < $1.path }
+    }
+
+    /// 从 dir 往上（到 top 为止）最近的 git 仓库：有 .git 的文件夹和它的 git 目录。
+    static func repository(containing dir: URL, within top: URL) -> (root: URL, gitDir: GitIndex.GitDir)? {
+        var repo = dir
+        while repo.path.count >= top.path.count {
+            if let gitDir = GitIndex.gitDir(of: repo) { return (repo, gitDir) }
             repo = repo.deletingLastPathComponent()
         }
-        return false
+        return nil
     }
 
     public func items(in env: ScanEnvironment) async throws -> ProviderOutput {
@@ -88,7 +103,7 @@ public struct ProjectArtifactsProvider: ItemProvider {
             for project in LibraryCachesProvider.children(of: dir) where !project.hasPrefix(".") {
                 let url = dir.appending(path: project, directoryHint: .isDirectory)
                 guard FileSystem.isRealDirectory(url) else { continue }
-                let found = Self.artifacts(in: url).filter { !Self.isTracked($0, within: url) }
+                let found = Self.untracked(Self.artifacts(in: url), within: url)
                 guard !found.isEmpty else { continue }
                 let bytes = found.reduce(Int64(0)) { $0 + DiskUsage.allocatedSize(of: $1).bytes }
                 guard bytes >= minimumBytes else { continue }
@@ -124,6 +139,7 @@ public struct ProjectArtifactsProvider: ItemProvider {
     }
 
     /// 最后一次改这个项目：几层以内的文件（不算依赖和编译产物）和 git 的提交记录，取最新的。
+    /// 只看文件，不看文件夹自己的修改时间：把 node_modules 移到废纸篓再放回来，项目文件夹的修改时间也会变。
     static func lastWorkedOn(_ project: URL) -> Date? {
         var newest: Date?
         func note(_ url: URL) {
@@ -131,12 +147,14 @@ public struct ProjectArtifactsProvider: ItemProvider {
                newest.map({ d > $0 }) ?? true { newest = d }
         }
         func walk(_ dir: URL, _ depth: Int) {
-            note(dir)
             guard depth < 4 else { return }
             for name in entries(of: dir) {
                 let url = dir.appending(path: name, directoryHint: .inferFromPath)
                 if name == ".git" {
-                    for f in ["index", "HEAD", "FETCH_HEAD", "logs/HEAD"] { note(url.appending(path: f)) }
+                    // git worktree、子模块的 .git 是个文件，记录在它指向的 git 目录里
+                    if case .at(let gitDir)? = GitIndex.gitDir(of: dir) {
+                        for f in ["index", "HEAD", "FETCH_HEAD", "logs/HEAD"] { note(gitDir.appending(path: f)) }
+                    }
                     continue
                 }
                 if isArtifact(url) { continue }

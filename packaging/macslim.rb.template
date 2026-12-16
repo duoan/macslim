@@ -19,6 +19,7 @@ cask "macslim" do
   end
 
   zap trash: [
+    "~/Library/Application Support/Deep Clean",
     "~/Library/Application Support/MacSlim",
     "~/Library/Caches/io.github.duoan.MacSlim",
     "~/Library/HTTPStorages/io.github.duoan.MacSlim",

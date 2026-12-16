@@ -53,7 +53,8 @@ public struct SystemDataScanner: Sendable {
         [_CS_DARWIN_USER_CACHE_DIR, _CS_DARWIN_USER_TEMP_DIR].compactMap { name in
             var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
             guard confstr(name, &buffer, buffer.count) > 0 else { return nil }
-            return URL(filePath: String(cString: buffer), directoryHint: .isDirectory)
+            let path = String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+            return URL(filePath: path, directoryHint: .isDirectory)
         }
     }
 
