@@ -95,6 +95,8 @@ Space is freed when the Trash is emptied (see [Trash](#trash)).
 | **iOS simulator runtimes** | Simulator systems downloaded by Xcode. Each can be removed (Xcode downloads it again when needed). |
 | **Apple Intelligence** | Shown for information. The models sit in a protected system area that no app can delete; macOS removes them itself when it needs space. |
 
+**Data of built-in Apple apps**: Mail, Messages, Music, Podcasts and TV come with macOS and can't be removed, but if you don't use them you can delete all their data on this Mac. **Delete Data…** says exactly what you'd lose, quits the app, then moves its data to the Trash. Mail in iCloud, Gmail or Exchange downloads again next time you open Mail; mail in POP accounts and "On My Mac" mailboxes exists only on this Mac. Keychains, iCloud Drive and Photos libraries are never touched.
+
 **What's in System Data** (bottom) measures the rest: app data, caches, logs, temporary files, and more. Click **Measure Again** after cleaning.
 
 ## Developer Junk and App Caches
@@ -129,7 +131,7 @@ For JetBrains IDEs, the IDE's versioned folders are found too. Caches and logs a
 
 ## Disk Map
 
-A ring chart of your home folder. Click a folder to go inside; use **‹** to go back. Right-click a row to **Show in Finder**, **Move to Trash…**, or, for iCloud files, **Remove Download**. **Recalculate** measures again.
+A ring chart of your whole disk (Macintosh HD). Folders appear as soon as each one is measured; the whole disk takes a little while the first time. Click a slice or a row to go inside; use **‹** to go back, or **Home folder** to jump straight to yours. The gray slice is used space no folder accounts for: local snapshots, virtual memory, system updates, the recovery system and folders MacSlim may not read. Only things in your home folder and Applications can be moved to the Trash from here. Right-click a row to **Show in Finder**, **Move to Trash…**, or, for iCloud files, **Remove Download**. **Recalculate** measures again.
 
 ## Trash
 

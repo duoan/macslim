@@ -74,4 +74,13 @@ import Testing
         #expect(await env.history.fileURL.path == HistoryStore.defaultURL(home: home).path)
         #expect(env.largeFileCriteria.minBytes == 500_000_000)
     }
+
+    /// 空间地图从整个磁盘开始；测试家目录还是从家目录开始，免得量到真实磁盘。
+    @Test func diskMapStartsAtTheDiskRoot() throws {
+        let h = try TempHome()
+        let fixture = AppEnvironment.make(processEnvironment: ["DEEPCLEAN_HOME": h.root.path])
+        #expect(fixture.diskMapRoot == fixture.home)
+        // 真实环境不在测试里构造（会碰真实家目录），只测规则本身
+        #expect(AppEnvironment.diskMapRoot(home: h.root, isFixture: false).path == "/")
+    }
 }

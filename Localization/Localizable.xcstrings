@@ -301,6 +301,22 @@
         }
       }
     },
+    "%@ 的数据": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ data"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 的数据"
+          }
+        }
+      }
+    },
     "%@ 的残留文件": {
       "localizations": {
         "en": {
@@ -361,6 +377,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@%@\n\n共 %@，之后可以在\"清理记录\"里恢复。"
+          }
+        }
+      }
+    },
+    "%@。\n\n会先退出%@。文件先移到废纸篓，清空废纸篓之前都能放回去。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@.\n\n%@ will be quit first. Files go to the Trash, so you can put them back until you empty it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@。\n\n会先退出%@。文件先移到废纸篓，清空废纸篓之前都能放回去。"
+          }
+        }
+      }
+    },
+    "%@没有退出": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ didn't quit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@没有退出"
+          }
+        }
+      }
+    },
+    "%@的数据（%@）已移到废纸篓。到\"废纸篓\"页清空就能腾出空间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ data (%@) moved to the Trash. Empty it on the Trash page to free the space"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@的数据（%@）已移到废纸篓。到\"废纸篓\"页清空就能腾出空间"
           }
         }
       }
@@ -1973,6 +2037,22 @@
         }
       }
     },
+    "下载的节目、订阅和收听记录都会删掉。用 Apple 账户同步过的，下次打开播客会同步回来": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloaded episodes, subscriptions and listening history are deleted. If they sync with your Apple Account, they come back next time you open Podcasts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载的节目、订阅和收听记录都会删掉。用 Apple 账户同步过的，下次打开播客会同步回来"
+          }
+        }
+      }
+    },
     "不建议清理": {
       "localizations": {
         "en": {
@@ -2161,6 +2241,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "位置"
+          }
+        }
+      }
+    },
+    "信息": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信息"
           }
         }
       }
@@ -2389,6 +2485,38 @@
         }
       }
     },
+    "删除%@的全部数据？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete all %@ data?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除%@的全部数据？"
+          }
+        }
+      }
+    },
+    "删除数据…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Data…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除数据…"
+          }
+        }
+      }
+    },
     "删除模型": {
       "localizations": {
         "en": {
@@ -2597,6 +2725,22 @@
         }
       }
     },
+    "受保护，没有删": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected, not deleted"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受保护，没有删"
+          }
+        }
+      }
+    },
     "只删掉这台 Mac 上的副本，文件留在 iCloud 里，需要时会重新下载": {
       "localizations": {
         "en": {
@@ -2705,6 +2849,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "可用空间可能会延迟更新：系统的本地快照还占着这部分空间（常见于系统更新或 Time Machine 之后），过一段时间会自动释放。"
+          }
+        }
+      }
+    },
+    "可能有没保存的内容。先退出%@再点一次，什么都还没删。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It may have unsaved work. Quit %@ and click again; nothing has been deleted."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可能有没保存的内容。先退出%@再点一次，什么都还没删。"
           }
         }
       }
@@ -4457,6 +4617,22 @@
         }
       }
     },
+    "播客": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podcasts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播客"
+          }
+        }
+      }
+    },
     "播客 · 下载的节目": {
       "localizations": {
         "en": {
@@ -4517,6 +4693,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "整个废纸篓"
+          }
+        }
+      }
+    },
+    "整个磁盘要量一会儿，量完会记住": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measuring the whole disk takes a moment; the result is kept"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整个磁盘要量一会儿，量完会记住"
           }
         }
       }
@@ -4661,6 +4853,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "最后使用"
+          }
+        }
+      }
+    },
+    "有一部分没能删除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some items couldn't be deleted"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有一部分没能删除"
           }
         }
       }
@@ -5561,6 +5769,22 @@
         }
       }
     },
+    "磁盘已经用掉、但哪个文件夹都没算进去的部分：本地快照、虚拟内存、系统更新、恢复系统，以及没有权限读的文件夹": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used disk space that no folder accounts for: local snapshots, virtual memory, system updates, the recovery system, and folders MacSlim isn't allowed to read"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "磁盘已经用掉、但哪个文件夹都没算进去的部分：本地快照、虚拟内存、系统更新、恢复系统，以及没有权限读的文件夹"
+          }
+        }
+      }
+    },
     "移到废纸篓": {
       "localizations": {
         "en": {
@@ -5653,6 +5877,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "系统下载的 AI 模型，受系统完整性保护（SIP），任何应用都删不了。关掉这些功能后，macOS 会在需要空间时自己删"
+          }
+        }
+      }
+    },
+    "系统保留、快照和读不到的": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System reserved, snapshots and unreadable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统保留、快照和读不到的"
           }
         }
       }
@@ -5913,6 +6153,22 @@
         }
       }
     },
+    "苹果自带应用的数据": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data of built-in Apple apps"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "苹果自带应用的数据"
+          }
+        }
+      }
+    },
     "装包时下载的压缩包，装好以后就用不上了，由 conda 自己清理；你的环境不受影响": {
       "localizations": {
         "en": {
@@ -5941,6 +6197,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "要用时重新装依赖、重新编译就回来了"
+          }
+        }
+      }
+    },
+    "视频": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TV"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频"
           }
         }
       }
@@ -6021,6 +6293,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "跟随系统"
+          }
+        }
+      }
+    },
+    "还在量 %lld 项": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still measuring %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还在量 %lld 项"
           }
         }
       }
@@ -6121,6 +6409,22 @@
         }
       }
     },
+    "这些应用是 macOS 自带的，删不掉；不用它们的话，可以把它们在这台 Mac 上的数据整个删掉。会先退出应用，文件先进废纸篓。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These apps come with macOS and can't be removed. If you don't use them, you can delete all their data on this Mac. The app is quit first and files go to the Trash."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些应用是 macOS 自带的，删不掉；不用它们的话，可以把它们在这台 Mac 上的数据整个删掉。会先退出应用，文件先进废纸篓。"
+          }
+        }
+      }
+    },
     "这只是扫描，没有改动任何文件。要清理，请打开 Mac瘦身。": {
       "localizations": {
         "en": {
@@ -6133,6 +6437,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "这只是扫描，没有改动任何文件。要清理，请打开 Mac瘦身。"
+          }
+        }
+      }
+    },
+    "这台 Mac 上下载的电影和剧集都会删掉，包括你自己导入的视频。买过的可以重新下载": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Movies and shows downloaded to this Mac are deleted, including videos you imported yourself. Purchases can be downloaded again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台 Mac 上下载的电影和剧集都会删掉，包括你自己导入的视频。买过的可以重新下载"
+          }
+        }
+      }
+    },
+    "这台 Mac 上的所有聊天记录和附件都会删掉。iPhone 上的不受影响": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All chats and attachments on this Mac are deleted. Your iPhone is not affected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台 Mac 上的所有聊天记录和附件都会删掉。iPhone 上的不受影响"
+          }
+        }
+      }
+    },
+    "这台 Mac 上的所有邮件、附件、邮件规则和签名都会删掉。iCloud、Gmail、Exchange 这类账户的邮件还在服务器上，下次打开邮件会重新下载；POP 账户和\"我的 Mac 上\"的邮件只有这一份": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All mail, attachments, rules and signatures on this Mac are deleted. Mail in iCloud, Gmail, Exchange and similar accounts stays on the server and downloads again next time you open Mail; POP accounts and \"On My Mac\" mailboxes exist only here"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台 Mac 上的所有邮件、附件、邮件规则和签名都会删掉。iCloud、Gmail、Exchange 这类账户的邮件还在服务器上，下次打开邮件会重新下载；POP 账户和\"我的 Mac 上\"的邮件只有这一份"
           }
         }
       }
@@ -6229,6 +6581,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "选择一个应用"
+          }
+        }
+      }
+    },
+    "邮件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mail"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "邮件"
           }
         }
       }
@@ -6457,6 +6825,22 @@
         }
       }
     },
+    "音乐": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Music"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音乐"
+          }
+        }
+      }
+    },
     "音乐 · Apple Music 离线下载的歌": {
       "localizations": {
         "en": {
@@ -6485,6 +6869,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "音乐 · 旧资料库备份"
+          }
+        }
+      }
+    },
+    "音乐资料库和这台 Mac 上的所有歌都会删掉，包括你自己导入的。Apple Music 里的和买过的可以重新下载": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your music library and every song on this Mac are deleted, including songs you imported. Apple Music and purchased songs can be downloaded again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音乐资料库和这台 Mac 上的所有歌都会删掉，包括你自己导入的。Apple Music 里的和买过的可以重新下载"
           }
         }
       }

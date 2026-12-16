@@ -40,6 +40,10 @@ enum SidebarSection: Hashable, CaseIterable {
 struct SpaceLevel {
     var nodes: [SpaceNode]
     var unreadable: [URL]
+    /// 整个磁盘那一层：磁盘已用、但哪个文件夹都没算进去的部分（快照、系统保留、没权限读的）。
+    var hidden: Int64 = 0
+    /// 还在量的子项名字；空表示这一层量完了。
+    var pending: [String] = []
 }
 
 enum ScanState {
@@ -151,8 +155,24 @@ final class AppModel {
         if !force, spaceCache[url] != nil { return }
         if force { spaceCache[url] = nil }
         // 测量整个目录树很慢，放到主线程外面。
-        let result = await Task.detached(priority: .userInitiated) { await SpaceLens.children(of: url) }.value
-        spaceCache[url] = SpaceLevel(nodes: result.nodes, unreadable: result.unreadable)
+        let isDiskRoot = !env.isFixture && url.standardizedFileURL.path == "/"
+        let skips = isDiskRoot ? SpaceLens.diskRootSkips : []
+        let result = await Task.detached(priority: .userInitiated) {
+            await SpaceLens.children(of: url, skipping: skips) { done, pending in
+                await self.showPartialSpace(url, nodes: done, pending: pending)
+            }
+        }.value
+        var level = SpaceLevel(nodes: result.nodes, unreadable: result.unreadable)
+        if isDiskRoot, let volume = try? VolumeInfo.current() {
+            level.hidden = max(0, volume.used - result.nodes.reduce(0) { $0 + $1.bytes })
+        }
+        spaceCache[url] = level
+    }
+
+    /// 量完一个先显示一个；这一层已经量完（或者被重新计算清掉了）就不再用半成品覆盖。
+    private func showPartialSpace(_ url: URL, nodes: [SpaceNode], pending: [String]) {
+        if let level = spaceCache[url], level.pending.isEmpty { return }
+        spaceCache[url] = SpaceLevel(nodes: nodes, unreadable: [], pending: pending)
     }
 
     /// 删了东西之后，这一路上每一层的大小都变了。

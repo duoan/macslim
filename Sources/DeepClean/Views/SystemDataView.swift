@@ -20,6 +20,8 @@ struct SystemDataView: View {
     @State private var confirmAppCaches = false
     @State private var leftovers: [(item: CleanItem, bytes: Int64)] = []
     @State private var confirmLeftovers = false
+    @State private var appleApps: [AppleAppData] = []
+    @State private var confirmApple: AppleAppData?
 
     struct ChromeState {
         var present = false
@@ -46,6 +48,16 @@ struct SystemDataView: View {
                 chromeRow
                 simulatorRows
                 appleIntelligenceRow
+            }
+            if !appleApps.isEmpty {
+                Section {
+                    ForEach(appleApps) { appleAppRow($0) }
+                } header: {
+                    Text("苹果自带应用的数据")
+                } footer: {
+                    Text("这些应用是 macOS 自带的，删不掉；不用它们的话，可以把它们在这台 Mac 上的数据整个删掉。会先退出应用，文件先进废纸篓。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
             Section {
                 if let parts {
@@ -88,6 +100,14 @@ struct SystemDataView: View {
             Button("取消", role: .cancel) {}
         } message: {
             Text(tr("这些应用已经卸载了：\(leftovers.map { appName($0.item) }.joined(separator: tr("、")))。它们留下的数据（包括聊天记录和设置）会移到废纸篓，清空前都能找回。"))
+        }
+        .confirmationDialog(Text(confirmApple.map { tr("删除\($0.name)的全部数据？") } ?? ""),
+                            isPresented: Binding(get: { confirmApple != nil }, set: { if !$0 { confirmApple = nil } }),
+                            titleVisibility: .visible, presenting: confirmApple) { app in
+            Button("删除 \(formatBytes(app.bytes))", role: .destructive) { Task { await removeData(of: app) } }
+            Button("取消", role: .cancel) {}
+        } message: { app in
+            Text(tr("\(app.consequence)。\n\n会先退出\(app.name)。文件先移到废纸篓，清空废纸篓之前都能放回去。"))
         }
         .confirmationDialog("删除这个模拟器系统？", isPresented: Binding(get: { confirmRuntime != nil },
                                                                  set: { if !$0 { confirmRuntime = nil } }),
@@ -207,6 +227,27 @@ struct SystemDataView: View {
         }
     }
 
+    private func appleAppRow(_ app: AppleAppData) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Group {
+                if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.id) {
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable()
+                } else {
+                    Image(systemName: "app").resizable().foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 30, height: 30)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(app.name).font(.headline)
+                Text(app.consequence).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            Text(formatBytes(app.bytes)).monospacedDigit().foregroundStyle(.secondary)
+            actionButton(id: app.id, title: tr("删除数据…")) { confirmApple = app }
+        }
+        .padding(.vertical, 4)
+    }
+
     private func featureRow(icon: String, title: String, detail: String, bytes: Int64,
                             @ViewBuilder action: () -> some View) -> some View {
         HStack(alignment: .center, spacing: 12) {
@@ -288,11 +329,14 @@ struct SystemDataView: View {
         let scanEnv = env.refreshedScanEnvironment()
         async let caches = Self.find(AppDataCachesProvider(), scanEnv)
         async let orphans = Self.find(UninstalledLeftoversProvider(), scanEnv)
+        let home = env.home
+        async let apple = Task.detached(priority: .userInitiated) { AppleApps.scan(home: home) }.value
 
         chrome = ChromeState(present: ai.isPresent, disabled: ai.isDisabled, modelBytes: await modelBytes)
         runtimes = await listed
         appCaches = await caches
         leftovers = await orphans
+        appleApps = await apple.sorted { $0.bytes > $1.bytes }
         let fresh = await measured
         parts = fresh
         measuring = false
@@ -319,6 +363,26 @@ struct SystemDataView: View {
             showAlert(tr("Chrome 没有退出"), tr("可能有没保存的网页内容。退出 Chrome 后再点一次，什么都还没改。"))
         case .failed(let why):
             showAlert(tr("没能完成"), why)
+        }
+        busy = nil
+        await model.refreshOverview()
+        await load()
+    }
+
+    private func removeData(of app: AppleAppData) async {
+        busy = app.id
+        message = nil
+        let env = model.env
+        switch await AppleApps.remove(app, quitter: env.appQuitter, cleaner: env.makeCleaner(extraSoftPaths: [])) {
+        case .done(let freed, let failed):
+            if freed > 0 {
+                message = tr("\(app.name)的数据（\(formatBytes(freed))）已移到废纸篓。到\"废纸篓\"页清空就能腾出空间")
+            }
+            if !failed.isEmpty {
+                showAlert(tr("有一部分没能删除"), failed.prefix(5).joined(separator: "\n"))
+            }
+        case .stillRunning:
+            showAlert(tr("\(app.name)没有退出"), tr("可能有没保存的内容。先退出\(app.name)再点一次，什么都还没删。"))
         }
         busy = nil
         await model.refreshOverview()

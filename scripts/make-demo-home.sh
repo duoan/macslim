@@ -106,6 +106,7 @@ fill "Library/Caches/com.tinyspeck.slackmacgap" 300
 fill "Library/Containers/com.apple.mail/Data/Library/Mail Downloads" 120
 one "Library/Group Containers/243LU875E5.groups.com.apple.podcasts/Library/Cache/episode-1.mp3" 64
 one "Library/Group Containers/243LU875E5.groups.com.apple.podcasts/Library/Cache/episode-2.mp3" 64
+fill "Library/Mail/V10/6F1C2A4E-ICLOUD/INBOX.mbox" 1200
 fill "Library/Messages/Attachments/3f" 900
 fill "Library/Messages/Attachments/a1" 700
 fill "Library/Messages/Caches/Previews" 60

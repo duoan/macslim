@@ -11,8 +11,9 @@ public struct SizeResult: Equatable, Sendable {
 }
 
 /// 计算实际分配的大小（磁盘块），不是逻辑长度。不跟随符号链接，不跨卷，硬链接只算一次。
+/// skipping 里的路径在任何一层都跳过：macOS 上 / 和 /System/Volumes/Data 报的设备号一样，"不跨卷"拦不住。
 public enum DiskUsage {
-    public static func allocatedSize(of url: URL) -> SizeResult {
+    public static func allocatedSize(of url: URL, skipping: Set<String> = []) -> SizeResult {
         let path = url.path
         var st = stat()
         guard lstat(path, &st) == 0 else { return SizeResult(bytes: 0, unreadable: []) }
@@ -38,6 +39,8 @@ public enum DiskUsage {
                     unreadable.append(URL(filePath: String(cString: entry.pointee.fts_path)))
                 case FTS_DP:
                     continue
+                case FTS_D where !skipping.isEmpty && skipping.contains(String(cString: entry.pointee.fts_path)):
+                    fts_set(fts, entry, FTS_SKIP)
                 default:
                     guard let sp = entry.pointee.fts_statp else { continue }
                     let s = sp.pointee

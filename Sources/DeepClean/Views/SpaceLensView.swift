@@ -5,17 +5,26 @@ import SwiftUI
 
 struct SpaceLensView: View {
     @Environment(AppModel.self) private var model
-    /// 从家目录往下点进去的路径；空表示家目录本身。
+    /// 从磁盘根（测试家目录时是家目录）往下点进去的路径；空表示根本身。
     @State private var stack: [URL] = []
-    @State private var selectedAngle: Double?
+    /// 鼠标停在哪一块上（只用来在中间显示它的名字，不会点进去）。
+    @State private var hovered: String?
     @State private var deleteRequest: [ManualDeleteTarget]?
     @State private var report: ReportBox?
     @State private var busy = false
 
     private static let palette: [Color] = [.blue, .purple, .pink, .orange, .yellow, .green, .teal, .cyan, .indigo, .mint, .red, .brown]
 
-    private var current: URL { stack.last ?? model.env.home }
+    private var root: URL { model.env.diskMapRoot }
+    private var current: URL { stack.last ?? root }
     private var level: SpaceLevel? { model.spaceCache[current] }
+
+    /// 根那一层的名字：磁盘名（Macintosh HD），测试家目录时叫"家目录"。
+    private var rootName: String {
+        if root == model.env.home { return tr("家目录") }
+        return (try? root.resourceValues(forKeys: [.volumeLocalizedNameKey]))?.volumeLocalizedName ?? "Macintosh HD"
+    }
+    private var currentName: String { stack.isEmpty ? rootName : current.lastPathComponent }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -24,8 +33,13 @@ struct SpaceLensView: View {
             if let level {
                 content(level)
             } else {
-                ProgressView("正在计算 \(current.lastPathComponent) 里每一项的大小…")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 6) {
+                    ProgressView("正在计算 \(currentName) 里每一项的大小…")
+                    if stack.isEmpty, root != model.env.home {
+                        Text("整个磁盘要量一会儿，量完会记住").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             Divider()
             footer
@@ -44,17 +58,29 @@ struct SpaceLensView: View {
             Button { _ = stack.popLast() } label: { Image(systemName: "chevron.left") }
                 .disabled(stack.isEmpty)
                 .buttonStyle(.borderless)
-            crumb("~", depth: 0)
+            crumb(rootName, depth: 0)
             ForEach(Array(stack.enumerated()), id: \.offset) { i, url in
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
                 crumb(url.lastPathComponent, depth: i + 1)
             }
             Spacer()
+            if root != model.env.home {
+                Button { stack = SpaceLens.steps(from: root, to: model.env.home) } label: {
+                    Label("家目录", systemImage: "house")
+                }
+                .disabled(stack.last == model.env.home)
+            }
             if let level {
-                Text(formatBytes(level.nodes.reduce(0) { $0 + $1.bytes })).monospacedDigit().foregroundStyle(.secondary)
+                if !level.pending.isEmpty {
+                    ProgressView().controlSize(.small)
+                    Text("还在量 \(level.pending.count) 项").foregroundStyle(.secondary)
+                        .help(level.pending.prefix(20).joined(separator: "\n"))
+                }
+                Text(formatBytes(level.nodes.reduce(0) { $0 + $1.bytes } + level.hidden))
+                    .monospacedDigit().foregroundStyle(.secondary)
             }
             Button("重新计算") { Task { await model.loadSpace(current, force: true) } }
-                .disabled(level == nil)
+                .disabled(level == nil || level?.pending.isEmpty == false)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -70,7 +96,7 @@ struct SpaceLensView: View {
     // MARK: - 图和列表
 
     private func content(_ level: SpaceLevel) -> some View {
-        let slices = SpaceLens.slices(level.nodes)
+        let slices = SpaceLens.slices(level.nodes, hidden: level.hidden)
         let colors = Dictionary(uniqueKeysWithValues: slices.enumerated().map { i, s in
             (s.id, s.node == nil ? Color.gray : Self.palette[i % Self.palette.count])
         })
@@ -79,44 +105,87 @@ struct SpaceLensView: View {
                 .frame(minWidth: 200, idealWidth: 260, maxWidth: 300)
                 .padding(16)
             Divider()
-            List(level.nodes) { node in
-                row(node, color: colors[node.url.path], total: max(level.nodes.first?.bytes ?? 1, 1))
+            let biggest = max(level.nodes.first?.bytes ?? 1, level.hidden, 1)
+            List {
+                ForEach(level.nodes) { node in
+                    row(node, color: colors[node.url.path], total: biggest)
+                }
+                if level.hidden > 0 { hiddenRow(level.hidden, total: biggest) }
             }
         }
     }
 
     private func donut(_ slices: [SpaceSlice], colors: [String: Color]) -> some View {
-        Chart(slices) { s in
+        let focus = slices.first { $0.id == hovered }
+        return Chart(slices) { s in
             SectorMark(angle: .value("大小", Double(s.bytes)), innerRadius: .ratio(0.5), angularInset: 1)
                 .foregroundStyle(colors[s.id] ?? .gray)
+                .opacity(hovered == nil || hovered == s.id ? 1 : 0.45)
         }
         .chartLegend(.hidden)
-        .chartAngleSelection(value: $selectedAngle)
         .chartBackground { proxy in
             GeometryReader { geo in
                 if let frame = proxy.plotFrame {
                     let rect = geo[frame]
                     VStack(spacing: 2) {
-                        Text(stack.isEmpty ? tr("家目录") : current.lastPathComponent).font(.headline).lineLimit(1)
-                        Text(formatBytes(slices.reduce(0) { $0 + $1.bytes })).foregroundStyle(.secondary).monospacedDigit()
+                        Text(focus?.name ?? currentName).font(.headline).lineLimit(2).multilineTextAlignment(.center)
+                        Text(formatBytes(focus?.bytes ?? slices.reduce(0) { $0 + $1.bytes }))
+                            .foregroundStyle(.secondary).monospacedDigit()
                     }
                     .frame(maxWidth: rect.width * 0.45)
                     .position(x: rect.midX, y: rect.midY)
                 }
             }
         }
-        .onChange(of: selectedAngle) { _, angle in
-            guard let angle else { return }
-            selectedAngle = nil
-            var running = 0.0
-            for s in slices {
-                running += Double(s.bytes)
-                if angle <= running {
-                    if let node = s.node, node.canDrillIn { stack.append(node.url) }
-                    return
-                }
+        // 只有真的点下去才进入文件夹。以前用 chartAngleSelection，它在 Mac 上跟着鼠标走：
+        // 图一出来正好在鼠标下面，就会自己一层层钻进去。
+        .chartOverlay { proxy in
+            GeometryReader { geo in
+                Rectangle().fill(.clear).contentShape(Rectangle())
+                    .onContinuousHover { phase in
+                        switch phase {
+                        case .active(let point): hovered = slice(at: point, proxy: proxy, geo: geo, slices: slices)?.id
+                        case .ended: hovered = nil
+                        }
+                    }
+                    .onTapGesture { point in
+                        if let node = slice(at: point, proxy: proxy, geo: geo, slices: slices)?.node, node.canDrillIn {
+                            hovered = nil
+                            stack.append(node.url)
+                        }
+                    }
             }
         }
+    }
+
+    /// 环上这个点是哪一块（点在中间的洞里或环外面就是 nil）。Swift Charts 的饼图从 12 点钟方向顺时针画。
+    private func slice(at point: CGPoint, proxy: ChartProxy, geo: GeometryProxy, slices: [SpaceSlice]) -> SpaceSlice? {
+        guard let frame = proxy.plotFrame else { return nil }
+        let rect = geo[frame]
+        let dx = point.x - rect.midX, dy = point.y - rect.midY
+        let radius = min(rect.width, rect.height) / 2
+        let distance = (dx * dx + dy * dy).squareRoot()
+        guard distance <= radius, distance >= radius * 0.5 else { return nil }
+        var angle = atan2(dx, -dy)
+        if angle < 0 { angle += 2 * .pi }
+        return SpaceLens.slice(atFraction: angle / (2 * .pi), in: slices)
+    }
+
+    private func hiddenRow(_ bytes: Int64, total: Int64) -> some View {
+        HStack(spacing: 8) {
+            Circle().fill(Color.gray).frame(width: 8, height: 8)
+            Image(systemName: "lock").frame(width: 16, height: 16).foregroundStyle(.secondary)
+            Text("系统保留、快照和读不到的").lineLimit(1).foregroundStyle(.secondary)
+            Spacer()
+            GeometryReader { geo in
+                Capsule().fill(Color.gray.opacity(0.5))
+                    .frame(width: geo.size.width * CGFloat(Double(bytes) / Double(total)), height: 6)
+                    .frame(maxHeight: .infinity, alignment: .center)
+            }
+            .frame(width: 50)
+            Text(formatBytes(bytes)).monospacedDigit().foregroundStyle(.secondary).frame(width: 72, alignment: .trailing)
+        }
+        .help(tr("磁盘已经用掉、但哪个文件夹都没算进去的部分：本地快照、虚拟内存、系统更新、恢复系统，以及没有权限读的文件夹"))
     }
 
     private func row(_ node: SpaceNode, color: Color?, total: Int64) -> some View {
@@ -146,8 +215,11 @@ struct SpaceLensView: View {
     @ViewBuilder
     private func menu(for node: SpaceNode) -> some View {
         Button("在 Finder 中显示") { NSWorkspace.shared.activateFileViewerSelecting([node.url]) }
-        Divider()
-        Button("移到废纸篓…") { deleteRequest = [target(node)] }
+        // 家目录和应用程序文件夹以外的（系统文件）只能看，不能删
+        if model.env.policy.isWithinAllowedRoots(node.url) {
+            Divider()
+            Button("移到废纸篓…") { deleteRequest = [target(node)] }
+        }
         if SystemUbiquity().isUbiquitous(node.url) {
             Button("移除下载") {
                 let file = LargeFile(url: node.url, bytes: node.bytes, lastUsed: Date(), isPackage: node.isPackage,
@@ -187,7 +259,7 @@ struct SpaceLensView: View {
         busy = true
         Task {
             let r = await action()
-            model.invalidateSpace(along: [model.env.home] + stack)
+            model.invalidateSpace(along: [root] + stack)
             await model.refreshOverview()
             busy = false
             report = ReportBox(report: r)

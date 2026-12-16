@@ -23,6 +23,13 @@ public struct AppEnvironment: Sendable {
     /// 拍截图用的演示家目录（scripts/make-demo-home.sh 放了标记）：界面上不提"测试家目录"，
     /// 大文件用真实的标准；删东西、跑命令照旧按测试家目录（假的废纸篓、不跑 brew 之类）。
     public var isDemo: Bool { isFixture && Self.isDemoHome(home) }
+
+    /// 空间地图从哪里开始：整个磁盘；测试家目录就从它自己开始，免得量到真实磁盘。
+    public var diskMapRoot: URL { Self.diskMapRoot(home: home, isFixture: isFixture) }
+
+    static func diskMapRoot(home: URL, isFixture: Bool) -> URL {
+        isFixture ? home : URL(filePath: "/", directoryHint: .isDirectory)
+    }
     static let demoMarker = "Library/.macslim-demo"
     static func isDemoHome(_ home: URL) -> Bool { FileManager.default.fileExists(atPath: home.appending(path: demoMarker).path) }
     /// 假家目录里的文件都很小，所以门槛降到 1 MB / 0.5 MB，免得为了测试写几百 MB 的文件。

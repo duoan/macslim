@@ -49,16 +49,16 @@ How much space you get back depends on your Mac.
 |---|---|
 | **Slim Down in one click**<br>One scan covers browser, app and system caches, logs, old installers in Downloads, Messages attachments, Apple Music and podcast downloads, old iPhone backups and updates, and developer tools. | **Apps you deleted, finally gone**<br>Finds what removed apps and tools left behind, including hidden folders like `~/.cursor` in your home folder. |
 | <img src="docs/screenshots/scan-en.png" alt="Slim Down"> | <img src="docs/screenshots/leftovers-en.png" alt="Leftovers of uninstalled apps"> |
-| **"System Data", explained**<br>See what macOS counts as System Data, and fix the biggest parts with one button each. | **Made for developers**<br>Build output, package caches, old IDE and CLI versions, and dependencies of projects you stopped working on. |
+| **"System Data", explained**<br>See what macOS counts as System Data, and fix the biggest parts with one button each. Don't use Mail, Music or Podcasts? Delete their data in one click. | **Made for developers**<br>Build output, package caches, old IDE and CLI versions, and dependencies of projects you stopped working on. |
 | <img src="docs/screenshots/system-data-en.png" alt="System Data"> | <img src="docs/screenshots/developer-en.png" alt="Developer Junk"> |
-| **Uninstall apps completely**<br>Removes an app together with what it left in `~/Library`. Matches by bundle ID are ticked; guesses by name are not. | **See where your space went**<br>Disk Map shows your home folder as a ring, folder by folder. Big Files finds the large files you forgot. |
+| **Uninstall apps completely**<br>Removes an app together with what it left in `~/Library`. Matches by bundle ID are ticked; guesses by name are not. | **See where your space went**<br>Disk Map shows your whole disk as a ring, folder by folder, with a one-click jump to your home folder. Big Files finds the large files you forgot. |
 | <img src="docs/screenshots/uninstaller-en.png" alt="Uninstaller"> | <img src="docs/screenshots/disk-map-en.png" alt="Disk Map"> |
 
 ## Safe by design
 
 - **Only sure things are ticked.** Anything that's a guess, was used recently, or might be your own work is listed but never pre-selected.
 - **Running apps are left alone.** If an app is open, its caches are skipped and MacSlim offers to quit it first.
-- **Never deleted, not even by hand:** Keychains, your mail, your Messages chat history, iCloud Drive and Photos libraries.
+- **Never deleted, not even by hand:** Keychains, iCloud Drive and Photos libraries. Your mail and Messages chats are deleted only when you click **Delete Data…** for that app on the System Data page.
 - **Never deleted by a scan rule:** browser history, cookies, passwords and bookmarks, or anything in Documents, Desktop, Pictures and your projects other than rebuildable build output.
 - **Trash first.** Files go to the Trash, and History restores any of them. The only exceptions are cleanups run by the tools themselves (Homebrew, conda, Docker) and removing simulator runtimes. Those are marked "can't be undone", and the ones that touch more than pure cache are never pre-selected.
 - **Recently changed things stay unticked.** A project you edited this month, or a removed app's folder that changed in the last few days, is never pre-selected.

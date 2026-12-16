@@ -36,19 +36,36 @@ public struct SpaceSlice: Identifiable, Hashable, Sendable {
 }
 
 public enum SpaceLens {
-    /// 直接子项（包括隐藏项），各自递归测量（并发），按大小从大到小。
-    public static func children(of url: URL) async -> (nodes: [SpaceNode], unreadable: [URL]) {
+    /// 整个磁盘时不量的地方：/dev 是设备，/home /net 是自动挂载（会卡住），/Volumes 是别的盘，
+    /// /System/Volumes 是同一块盘的其他卷（数据卷已经通过 /Users、/Applications 这些算过了），
+    /// /.nofollow /.resolve /.vol 是把整个文件系统再映射一遍的特殊入口（量了就把整块盘算两遍）。
+    public static let diskRootSkips: Set<String> = ["/dev", "/home", "/net", "/Volumes", "/System/Volumes",
+                                                     "/.nofollow", "/.resolve", "/.vol"]
+
+    /// 环形图里"读不到的部分"那一块的 id。
+    public static let hiddenSliceID = "hidden"
+
+    /// 直接子项（包括隐藏项），各自递归测量（并发），按大小从大到小。skipping 里的路径不量。
+    /// 测量不跨卷（见 DiskUsage），所以从 / 开始时系统卷和数据卷各算各的，不会重复。
+    /// progress：每量完一个子项（最多每 progressInterval 一次）报告已经量完的（从大到小）和还在量的名字。
+    public static func children(of url: URL, skipping: Set<String> = [], progressInterval: Duration = .milliseconds(250),
+                                progress: (@Sendable (_ done: [SpaceNode], _ pending: [String]) async -> Void)? = nil)
+        async -> (nodes: [SpaceNode], unreadable: [URL]) {
         let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey]
-        guard let entries = try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: keys) else {
+        guard let all = try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: keys) else {
             return ([], [url])
         }
+        // 路径都从传进来的 url 拼出来（contentsOfDirectory 可能把 /var 写成 /private/var），和 skipping 对得上
+        let parent = url.standardizedFileURL.path
+        func path(_ entry: URL) -> String { (parent == "/" ? "" : parent) + "/" + entry.lastPathComponent }
+        let entries = all.filter { !skipping.contains(path($0)) }
         return await withTaskGroup(of: (SpaceNode, [URL]).self) { group in
             for entry in entries {
                 group.addTask {
                     let v = try? entry.resourceValues(forKeys: Set(keys))
                     let isLink = v?.isSymbolicLink == true
                     let isDirectory = !isLink && v?.isDirectory == true
-                    let size = DiskUsage.allocatedSize(of: entry)
+                    let size = DiskUsage.allocatedSize(of: URL(filePath: path(entry)), skipping: skipping)
                     let node = SpaceNode(url: entry, name: entry.lastPathComponent, bytes: size.bytes,
                                          isDirectory: isDirectory, isPackage: isDirectory && v?.isPackage == true)
                     return (node, size.unreadable)
@@ -56,17 +73,27 @@ public enum SpaceLens {
             }
             var nodes: [SpaceNode] = []
             var unreadable: [URL] = []
+            var pending = Set(entries.map(\.lastPathComponent))
+            let clock = ContinuousClock()
+            var last = clock.now
             for await (node, skipped) in group {
                 nodes.append(node)
                 unreadable += skipped
+                pending.remove(node.name)
+                if let progress, clock.now - last >= progressInterval {
+                    last = clock.now
+                    await progress(nodes.sorted { $0.bytes > $1.bytes }, pending.sorted())
+                }
             }
             nodes.sort { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.name < $1.name }
             return (nodes, unreadable.sorted { $0.path < $1.path })
         }
     }
 
-    /// 最多 maxSlices 块；占比小于 minFraction 的和放不下的，合成最后一块"其他"。各块之和等于全部子项之和。
-    public static func slices(_ nodes: [SpaceNode], maxSlices: Int = 12, minFraction: Double = 0.01) -> [SpaceSlice] {
+    /// 最多 maxSlices 块；占比小于 minFraction 的和放不下的，合成一块"其他"。各块之和等于全部子项之和，
+    /// 再加上 hidden（磁盘已用、但哪个文件夹都没算进去的部分）单独一块，放在最后。
+    public static func slices(_ nodes: [SpaceNode], hidden: Int64 = 0, maxSlices: Int = 12,
+                              minFraction: Double = 0.01) -> [SpaceSlice] {
         let sorted = nodes.sorted { $0.bytes > $1.bytes }
         let total = sorted.reduce(Int64(0)) { $0 + $1.bytes }
         let bigEnough = sorted.prefix { total == 0 || Double($0.bytes) / Double(total) >= minFraction }
@@ -78,6 +105,29 @@ public enum SpaceLens {
             let rest = sorted[keep.count...].reduce(Int64(0)) { $0 + $1.bytes }
             result.append(SpaceSlice(id: "其他", name: tr("其他"), bytes: rest, node: nil))
         }
+        if hidden > 0 {
+            result.append(SpaceSlice(id: hiddenSliceID, name: tr("系统保留、快照和读不到的"), bytes: hidden, node: nil))
+        }
         return result
+    }
+
+    /// 环形图上点到的那一块：fraction 是从 12 点钟方向顺时针转过的比例（0..<1）。
+    public static func slice(atFraction fraction: Double, in slices: [SpaceSlice]) -> SpaceSlice? {
+        let total = slices.reduce(Int64(0)) { $0 + $1.bytes }
+        guard total > 0 else { return nil }
+        var running = 0.0
+        for s in slices {
+            running += Double(s.bytes) / Double(total)
+            if fraction < running { return s }
+        }
+        return slices.last
+    }
+
+    /// 从 root 一层层点到 target 要经过的文件夹（不含 root）。target 不在 root 里面就是空的。
+    public static func steps(from root: URL, to target: URL) -> [URL] {
+        let r = root.standardizedFileURL.pathComponents
+        let t = target.standardizedFileURL.pathComponents
+        guard t.count > r.count, Array(t.prefix(r.count)) == r else { return [] }
+        return (r.count..<t.count).map { URL(filePath: "/" + t[1...$0].joined(separator: "/"), directoryHint: .isDirectory) }
     }
 }

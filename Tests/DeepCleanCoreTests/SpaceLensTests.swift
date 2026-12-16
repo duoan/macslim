@@ -18,6 +18,78 @@ import Testing
         #expect(unreadable.isEmpty)
     }
 
+    /// 整个磁盘：/dev、自动挂载的 /home /net、外接盘 /Volumes 不量（会卡住或者重复算）。
+    @Test func skipsListedPaths() async throws {
+        let h = try TempHome()
+        try h.file("Users/me/a.bin", bytes: 100_000)
+        try h.file("Volumes/External/b.bin", bytes: 100_000)
+        let (nodes, _) = await SpaceLens.children(of: h.root, skipping: [h.url("Volumes").path])
+        #expect(nodes.map(\.name) == ["Users"])
+    }
+
+    /// macOS 上 /、/System、/System/Volumes/Data 报的设备号一样，"不跨卷"拦不住：
+    /// 要跳过的路径在任何一层都得跳过，不然 /System 会把整个数据卷再算一遍。
+    @Test func skippedPathsAreSkippedAtAnyDepth() async throws {
+        let h = try TempHome()
+        try h.file("System/Library/core.bin", bytes: 100_000)
+        try h.file("System/Volumes/Data/Users/me/huge.bin", bytes: 900_000)
+        let (nodes, _) = await SpaceLens.children(of: h.root, skipping: [h.url("System/Volumes").path])
+        let system = try #require(nodes.first { $0.name == "System" })
+        #expect(system.bytes >= 100_000)
+        #expect(system.bytes < 900_000)
+    }
+
+    /// 量完一个就先显示一个，不用等整个磁盘量完。
+    @Test func reportsEachChildAsItFinishes() async throws {
+        let h = try TempHome()
+        try h.file("a/x.bin", bytes: 10_000)
+        try h.file("b/x.bin", bytes: 20_000)
+        try h.file("c/x.bin", bytes: 30_000)
+        let calls = Calls()
+        _ = await SpaceLens.children(of: h.root, progressInterval: .zero) { done, pending in
+            await calls.add(done.count, pending.count)
+        }
+        let seen = await calls.list
+        #expect(seen.map(\.0) == [1, 2, 3])
+        #expect(seen.map(\.1) == [2, 1, 0])
+    }
+
+    actor Calls {
+        var list: [(Int, Int)] = []
+        func add(_ done: Int, _ pending: Int) { list.append((done, pending)) }
+    }
+
+    @Test func diskRootSkipsTheMirrorEntries() {
+        for path in ["/.nofollow", "/.resolve", "/.vol", "/System/Volumes", "/dev", "/Volumes"] {
+            #expect(SpaceLens.diskRootSkips.contains(path))
+        }
+    }
+
+    /// 读不到的（快照、系统保留、没权限的）合成一块灰色，加起来正好是磁盘已用的空间。
+    @Test func hiddenSpaceIsItsOwnSlice() {
+        let slices = SpaceLens.slices([node("Users", 600), node("System", 300)], hidden: 100)
+        #expect(slices.map(\.bytes) == [600, 300, 100])
+        #expect(slices.last?.node == nil)
+        #expect(slices.last?.id == SpaceLens.hiddenSliceID)
+        #expect(SpaceLens.slices([node("Users", 600)], hidden: 0).count == 1)
+    }
+
+    /// 点环形图：从 12 点钟方向顺时针，按点到的位置找到那一块。
+    @Test func clickPositionPicksTheSlice() {
+        let slices = SpaceLens.slices([node("Users", 600), node("System", 300)], hidden: 100)
+        #expect(SpaceLens.slice(atFraction: 0.1, in: slices)?.name == "Users")
+        #expect(SpaceLens.slice(atFraction: 0.65, in: slices)?.name == "System")
+        #expect(SpaceLens.slice(atFraction: 0.95, in: slices)?.id == SpaceLens.hiddenSliceID)
+        #expect(SpaceLens.slice(atFraction: 0.5, in: []) == nil)
+    }
+
+    /// "家目录"按钮：从磁盘根一路点进家目录要经过的每一层。
+    @Test func stepsFromRootToHome() {
+        #expect(SpaceLens.steps(from: URL(filePath: "/"), to: URL(filePath: "/Users/me")).map(\.path) == ["/Users", "/Users/me"])
+        #expect(SpaceLens.steps(from: URL(filePath: "/Users/me"), to: URL(filePath: "/Users/me")).isEmpty)
+        #expect(SpaceLens.steps(from: URL(filePath: "/tmp/x"), to: URL(filePath: "/Users/me")).isEmpty)
+    }
+
     @Test func includesHiddenFolders() async throws {
         let h = try TempHome()
         try h.file(".cache/blob", bytes: 100_000)

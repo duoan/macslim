@@ -13,6 +13,8 @@ public enum Protection: Int, Comparable, Sendable {
 
 public enum DeleteOrigin: Sendable {
     case rule, manual, uninstall
+    /// 用户在"苹果自带应用"里明确点了"删除这个应用的全部数据"：只有这时邮件、信息的数据才能删。
+    case appData
 }
 
 /// 设计 §9 的两级保护名单，以及"只在家目录和应用程序目录下删除"的限制。
@@ -21,6 +23,8 @@ public struct ProtectionPolicy: Sendable {
     private let home: [String]
     private let applicationsDirs: [[String]]
     private let hardSubtrees: [[String]]
+    /// 邮件和信息：和第一级一样谁都删不掉，只有 .appData 例外。
+    private let appDataSubtrees: [[String]]
     private let hardExact: [[String]]
     /// 第一级名单里允许清的地方：信息的附件和预览缩略图（聊天记录 chat.db 还是删不掉）。
     private let hardExceptions: [[String]]
@@ -35,11 +39,10 @@ public struct ProtectionPolicy: Sendable {
 
         hardSubtrees = [
             rel("Library", "Keychains"),
-            rel("Library", "Mail"),
-            rel("Library", "Messages"),
             rel("Library", "Mobile Documents"),
             rel("Pictures", "*.photoslibrary"),
         ]
+        appDataSubtrees = [rel("Library", "Mail"), rel("Library", "Messages")]
         hardExceptions = [
             rel("Library", "Messages", "Attachments", "*"),
             rel("Library", "Messages", "Caches", "*"),
@@ -71,6 +74,7 @@ public struct ProtectionPolicy: Sendable {
         home = p.home
         applicationsDirs = p.applicationsDirs
         hardSubtrees = p.hardSubtrees
+        appDataSubtrees = p.appDataSubtrees
         hardExceptions = p.hardExceptions
         hardExact = p.hardExact
         softSubtrees = p.softSubtrees + extraSoft
@@ -80,10 +84,16 @@ public struct ProtectionPolicy: Sendable {
         ProtectionPolicy(copying: self, extraSoft: softPaths.map(Self.components))
     }
 
-    public func protection(of url: URL) -> Protection {
+    public func protection(of url: URL) -> Protection { protection(of: url, allowAppData: false) }
+
+    private func hardTrees(allowAppData: Bool) -> [[String]] {
+        allowAppData ? hardSubtrees : hardSubtrees + appDataSubtrees
+    }
+
+    private func protection(of url: URL, allowAppData: Bool) -> Protection {
         let target = Self.components(url)
         let excepted = hardExceptions.contains { Self.matches(prefix: $0, target, exact: false) }
-        if (!excepted && hardSubtrees.contains(where: { Self.matches(prefix: $0, target, exact: false) }))
+        if (!excepted && hardTrees(allowAppData: allowAppData).contains(where: { Self.matches(prefix: $0, target, exact: false) }))
             || hardExact.contains(where: { Self.matches(prefix: $0, target, exact: true) }) {
             return .hard
         }
@@ -103,11 +113,13 @@ public struct ProtectionPolicy: Sendable {
     }
 
     /// 删掉 url 等于删掉它里面的一切：返回它自己的保护级别，和它里面任何受保护路径的级别中最高的那个。
-    public func protection(within url: URL) -> Protection {
+    public func protection(within url: URL) -> Protection { protection(within: url, allowAppData: false) }
+
+    private func protection(within url: URL, allowAppData: Bool) -> Protection {
         let target = Self.components(url)
-        let own = protection(of: url)
+        let own = protection(of: url, allowAppData: allowAppData)
         guard own != .hard else { return .hard }
-        if (hardSubtrees + hardExact).contains(where: { Self.holds($0, target, url) }) { return .hard }
+        if (hardTrees(allowAppData: allowAppData) + hardExact).contains(where: { Self.holds($0, target, url) }) { return .hard }
         if own == .soft || softSubtrees.contains(where: { Self.holds($0, target, url) }) { return .soft }
         return .none
     }
@@ -116,7 +128,7 @@ public struct ProtectionPolicy: Sendable {
     public func protectedChildren(within url: URL) -> [String] {
         let target = Self.components(url)
         var names: [String] = []
-        for entry in hardSubtrees + hardExact + softSubtrees where Self.holds(entry, target, url) {
+        for entry in hardSubtrees + appDataSubtrees + hardExact + softSubtrees where Self.holds(entry, target, url) {
             let next = entry[target.count]
             if !PathPattern.isWildcard(next), !names.contains(where: { $0.caseInsensitiveCompare(next) == .orderedSame }) {
                 names.append(next)
@@ -144,6 +156,7 @@ public struct ProtectionPolicy: Sendable {
 
     public func permits(_ url: URL, origin: DeleteOrigin) -> Bool {
         guard isWithinAllowedRoots(url) else { return false }
+        if origin == .appData { return protection(within: url, allowAppData: true) != .hard }
         switch protection(within: url) {
         case .hard: return false
         case .soft: return origin != .rule
