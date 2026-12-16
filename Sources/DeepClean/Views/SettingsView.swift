@@ -38,7 +38,9 @@ struct SettingsView: View {
         if let fixture = ProcessInfo.processInfo.environment["DEEPCLEAN_HOME"] {
             config.environment = ["DEEPCLEAN_HOME": fixture]
         }
-        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { _, _ in
+        // 新的没打开就不退出（比如不是从 .app 启动的）
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { app, error in
+            guard app != nil, error == nil else { return }
             DispatchQueue.main.async { NSApp.terminate(nil) }
         }
     }

@@ -65,21 +65,23 @@ import Testing
         let out = try await LibraryCachesProvider().items(in: testEnvironment(h))
         let tools = try #require(out.items.first { $0.ruleID == "dotcache.other" })
         #expect(tools.title == "命令行工具缓存")
-        #expect(tools.safety == .safe)
+        #expect(tools.safety == .review)  // ~/.cache 里也有登录令牌、命令历史，不替用户勾
         #expect(tools.paths.count == 2)
     }
 
     @Test func bigDotCacheDecidedByRecentUse() async throws {
         let h = try TempHome()
         try h.file(".cache/huggingface/model.bin", bytes: 1_100_000_000 / 1_000, modified: now)
+        try h.file(".cache/huggingface/token", bytes: 40, modified: now)
         try h.file(".cache/old-tool/blob", bytes: 1_100_000_000 / 1_000, modified: now - 90 * day)
         try FileManager.default.setAttributes([.modificationDate: now - 90 * day], ofItemAtPath: h.url(".cache/old-tool").path)
         let out = try await LibraryCachesProvider(bigCacheBytes: 1_000_000).items(in: testEnvironment(h, now: now))
         let hf = try #require(out.items.first { $0.ruleID == "dotcache.huggingface" })
         #expect(hf.safety == .review)
         #expect(hf.consequence.contains("还在用"))
+        #expect(hf.paths.map(\.lastPathComponent) == ["model.bin"])  // 登录令牌不动
         let old = try #require(out.items.first { $0.ruleID == "dotcache.old-tool" })
-        #expect(old.safety == .safe)
+        #expect(old.safety == .review)  // 读模型不改修改时间，"没用"判断不出来
         #expect(old.consequence.contains("90 天"))
     }
 
@@ -132,7 +134,7 @@ import Testing
         runner.responses[["simctl", "list", "devices", "--json"]] = CommandOutput(status: 0, stdout: Data(json.utf8), stderr: Data())
         let out = try await SimulatorProvider().items(in: testEnvironment(h, runner: runner, now: now))
         let safety = Dictionary(uniqueKeysWithValues: out.items.map { ($0.ruleID, $0.safety) })
-        #expect(safety == ["simulator.device.RECENT": .review, "simulator.device.OLD": .safe, "simulator.device.NEVER": .safe])
+        #expect(safety == ["simulator.device.RECENT": .review, "simulator.device.OLD": .safe, "simulator.device.NEVER": .review])
     }
 
     @Test func downloadsOnlyOffersInstallers() async throws {
@@ -140,20 +142,59 @@ import Testing
         try h.file("Downloads/App.dmg", bytes: 1_000, modified: now - 30 * day)
         try h.file("Downloads/Tool.pkg", bytes: 1_000, modified: now - 30 * day)
         try h.file("Downloads/photos.zip", bytes: 1_000, modified: now - 30 * day)
+        try h.file("Downloads/Backup.dmg", bytes: 1_000, modified: now - 30 * day)  // 自己做的磁盘映像：没有下载标记
+        for name in ["App.dmg", "Tool.pkg", "photos.zip"] { try markDownloaded(h.url("Downloads/\(name)")) }
         let out = try await DownloadsInstallersProvider().items(in: testEnvironment(h, now: now))
         let item = try #require(out.items.first)
         #expect(item.paths.map(\.lastPathComponent).sorted() == ["App.dmg", "Tool.pkg"])
         #expect(item.safety == .safe)
     }
 
-    @Test func idleIDECacheIsRecommended() async throws {
+    @Test func ideCacheLeavesLocalHistoryAndUsesNewestDate() async throws {
         let h = try TempHome()
-        try h.dir("Library/Caches/JetBrains/PyCharm2026.3")
-        let lastUsed: @Sendable (URL) -> Date? = { _ in Date() - 60 * 86_400 }
-        let recent: @Sendable (URL) -> Date? = { _ in Date() - 86_400 }
-        let idle = try await JetBrainsProvider().items(in: testEnvironment(h, lastUsed: lastUsed))
-        #expect(idle.items.first { $0.ruleID == "jetbrains.current.PyCharm2026.3" }?.safety == .safe)
-        let busy = try await JetBrainsProvider().items(in: testEnvironment(h, lastUsed: recent))
-        #expect(busy.items.first { $0.ruleID == "jetbrains.current.PyCharm2026.3" }?.safety == .review)
+        let root = "Library/Caches/JetBrains/PyCharm2026.3"
+        let old = Date() - 60 * 86_400
+        for sub in ["LocalHistory", "workspace", "caches", "index"] {
+            try h.file("\(root)/\(sub)/x", bytes: 1_000, modified: old)
+            try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: h.url("\(root)/\(sub)").path)
+        }
+        try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: h.url(root).path)
+        let longAgo: @Sendable (URL) -> Date? = { _ in old }
+        let idle = try #require(try await JetBrainsProvider().items(in: testEnvironment(h, lastUsed: longAgo))
+            .items.first { $0.ruleID == "jetbrains.current.PyCharm2026.3" })
+        #expect(idle.safety == .safe)
+        #expect(idle.paths.map(\.lastPathComponent).sorted() == ["caches", "index"])
+
+        // 应用的"上次打开"很旧，但索引刚写过（IDE 一直开着）：按最新的算
+        try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: h.url("\(root)/index").path)
+        let busy = try #require(try await JetBrainsProvider().items(in: testEnvironment(h, lastUsed: longAgo))
+            .items.first { $0.ruleID == "jetbrains.current.PyCharm2026.3" })
+        #expect(busy.safety == .review)
+    }
+
+    // MARK: 复审修复
+
+    @Test func containerCachesSkipSyncServicesToo() async throws {
+        let h = try TempHome()
+        try h.file("Library/Containers/com.apple.Maps/Data/Library/Caches/CloudKit/x", bytes: 1_000)
+        try h.file("Library/Containers/com.apple.Maps/Data/Library/Caches/com.apple.nsurlsessiond/x", bytes: 1_000)
+        try h.file("Library/Containers/com.apple.Maps/Data/Library/Caches/tiles/x", bytes: 1_000)
+        try h.file("Library/Caches/familycircled/x", bytes: 1_000)
+        try h.file("Library/Caches/claude-hostloop-plugins/x", bytes: 1_000)
+        let out = try await LibraryCachesProvider().items(in: testEnvironment(h, fda: true))
+        let other = try #require(out.items.first { $0.ruleID == "caches.other" })
+        #expect(other.paths.map(\.lastPathComponent) == ["tiles"])
+    }
+
+    @Test func cachesOfAppsStartedAfterTheScanAreLeftAlone() {
+        let caches = URL(filePath: "/u/Library/Caches")
+        let item = CleanItem(ruleID: "caches.other", title: "", category: .systemCache, safety: .safe, action: .trash,
+                             paths: ["com.apple.Safari", "Zotero", "com.apple.helpd"].map { caches.appending(path: $0) },
+                             consequence: "")
+        let left = item.droppingCachesOfRunningApps(bundleIDs: ["com.apple.safari"], names: ["zotero"])
+        #expect(left.paths.map(\.lastPathComponent) == ["com.apple.helpd"])
+        let other = CleanItem(ruleID: "chrome.cache", title: "", category: .browser, safety: .safe, action: .trash,
+                              paths: [caches.appending(path: "Zotero")], consequence: "")
+        #expect(other.droppingCachesOfRunningApps(bundleIDs: [], names: ["zotero"]).paths.count == 1)
     }
 }

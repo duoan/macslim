@@ -172,6 +172,11 @@ final class AppModel {
 
     func clean(_ items: [CleanItem], origin: DeleteOrigin) async -> CleanReport {
         refreshRunningApps()
+        // 扫描之后才打开的应用：它的缓存这时候不能动
+        let running = NSWorkspace.shared.runningApplications
+        let ids = Set(running.compactMap(\.bundleIdentifier))
+        let names = Set(running.compactMap(\.localizedName))
+        let items = items.map { $0.droppingCachesOfRunningApps(bundleIDs: ids, names: names) }
         let report = await env.makeCleaner(extraSoftPaths: lastResult?.softPaths ?? []).clean(items, origin: origin)
         await refreshOverview()
         return report
@@ -184,11 +189,11 @@ final class AppModel {
         return report
     }
 
+    /// 测试家目录里 appQuitter 是假的，绝不退出真实的应用。
     func quitApps(_ bundleIDs: [String]) {
+        let quitter = env.appQuitter
         for id in bundleIDs {
-            for app in NSRunningApplication.runningApplications(withBundleIdentifier: id) {
-                app.terminate()
-            }
+            Task { _ = await quitter.quit(id) }
         }
     }
 

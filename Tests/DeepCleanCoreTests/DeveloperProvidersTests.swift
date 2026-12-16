@@ -29,14 +29,14 @@ import Testing
         let unavailable = try #require(out.items.first { $0.ruleID == "simulator.unavailable" })
         #expect(unavailable.action == .run(ShellCommand(executable: "/usr/bin/xcrun",
                                                         arguments: ["simctl", "delete", "unavailable"])))
-        #expect(unavailable.safety == .safe)
+        #expect(unavailable.safety == .review)  // 删了运行时它们才失效，重新下载又能用；而且 simctl delete 无法恢复
         #expect(paths(unavailable.paths) == [h.url("Library/Developer/CoreSimulator/Devices/CCCC").path])
 
         let devices = out.items.filter { $0.ruleID.hasPrefix("simulator.device.") }
         #expect(devices.map(\.ruleID) == ["simulator.device.AAAA"])
         let d = try #require(devices.first)
         #expect(d.title == "模拟器 iPhone 18 Pro（iOS 27.0）")
-        #expect(d.safety == .safe)  // 没有 lastBootedAt：从没启动过
+        #expect(d.safety == .review)  // 没有 lastBootedAt：不知道用没用过，不替用户删（simctl delete 无法恢复）
         #expect(d.action == .run(ShellCommand(executable: "/usr/bin/xcrun", arguments: ["simctl", "delete", "AAAA"])))
         #expect(d.ownerBundleIDs == ["com.apple.iphonesimulator"])
         #expect(!d.isReversible)
@@ -78,6 +78,7 @@ import Testing
         try h.file("Downloads/c.dmg", modified: now - 1 * day)
         try h.file("Downloads/d.txt", modified: now - 30 * day)
         try h.file("Downloads/sub/e.zip", modified: now - 30 * day)
+        for name in ["a.dmg", "b.PKG", "c.dmg"] { try markDownloaded(h.url("Downloads/\(name)")) }
         let out = try await DownloadsInstallersProvider().items(in: testEnvironment(h, now: now))
         let i = try #require(out.items.first)
         #expect(i.ruleID == "downloads.installers")

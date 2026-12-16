@@ -157,18 +157,18 @@
         }
       }
     },
-    "%@ 模拟器系统会被直接删除，不进废纸篓。以后要在模拟器里跑 App，Xcode 会重新下载（约 %@）。": {
+    "%@ 模拟器系统会被直接删除，不进废纸篓。用这个系统的模拟器会变成\"已失效\"，重新下载这个系统（约 %@）后又能用。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The %@ simulator runtime will be deleted right away, not moved to the Trash. To run apps in the simulator again, Xcode will download it again (about %@)."
+            "value": "The %@ simulator runtime will be deleted right away, not moved to the Trash. Simulators that use it become unavailable until you download it again (about %@)."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 模拟器系统会被直接删除，不进废纸篓。以后要在模拟器里跑 App，Xcode 会重新下载（约 %@）。"
+            "value": "%@ 模拟器系统会被直接删除，不进废纸篓。用这个系统的模拟器会变成\"已失效\"，重新下载这个系统（约 %@）后又能用。"
           }
         }
       }
@@ -1349,6 +1349,22 @@
         }
       }
     },
+    "删了要重新下载 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleting it means downloading %@ again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删了要重新下载 %@"
+          }
+        }
+      }
+    },
     "删除": {
       "localizations": {
         "en": {
@@ -1781,18 +1797,18 @@
         }
       }
     },
-    "命令行工具的小缓存，用到时会重新生成": {
+    "命令行工具的小缓存。有的工具把登录信息或命令历史也放在这里，所以不替你勾": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Small command-line tool caches, recreated when needed"
+            "value": "Small command-line tool caches. Some tools keep logins or command history here too, so they aren't selected for you"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "命令行工具的小缓存，用到时会重新生成"
+            "value": "命令行工具的小缓存。有的工具把登录信息或命令历史也放在这里，所以不替你勾"
           }
         }
       }
@@ -2001,6 +2017,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "字体、词典等系统资源"
+          }
+        }
+      }
+    },
+    "它们的模拟器系统已经删掉了，重新下载那个系统就又能用。删了就连同里面的应用和数据一起没了，无法恢复": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Their simulator runtime was deleted; downloading it again makes them usable. Deleting them also removes their apps and data, and can't be undone"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它们的模拟器系统已经删掉了，重新下载那个系统就又能用。删了就连同里面的应用和数据一起没了，无法恢复"
           }
         }
       }
@@ -2301,6 +2333,22 @@
         }
       }
     },
+    "已经 %lld 天没下载新东西了，但可能还在读；删了要重新下载 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing new downloaded for %lld days, but it may still be read. Deleting it means downloading %@ again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已经 %lld 天没下载新东西了，但可能还在读；删了要重新下载 %@"
+          }
+        }
+      }
+    },
     "已经 %lld 天没启动了，需要时在 Xcode 里再建一台": {
       "localizations": {
         "en": {
@@ -2345,22 +2393,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已经 %lld 天没用了，需要时 Claude 会重新下载"
-          }
-        }
-      }
-    },
-    "已经 %lld 天没用了，需要时工具会重新下载": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not used for %lld days. The tool downloads it again when needed"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已经 %lld 天没用了，需要时工具会重新下载"
           }
         }
       }
@@ -4361,6 +4393,22 @@
         }
       }
     },
+    "设置已经关掉，但模型所在的位置受保护，没有删": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The setting is off, but the model is in a protected location and wasn't deleted"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置已经关掉，但模型所在的位置受保护，没有删"
+          }
+        }
+      }
+    },
     "设置已经关掉，但模型没能移到废纸篓：%@": {
       "localizations": {
         "en": {
@@ -4469,22 +4517,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "这个应用属于系统管理员（通常是 App Store 安装的），请在 Finder 或启动台里删除"
-          }
-        }
-      }
-    },
-    "这些模拟器对应的系统版本已不存在，无法再使用": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The system versions these simulators need are gone, so they can't be used anymore"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这些模拟器对应的系统版本已不存在，无法再使用"
           }
         }
       }
@@ -4773,22 +4805,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "需要时在 Xcode 里重新下载"
-          }
-        }
-      }
-    },
-    "需要时工具会重新下载": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The tool downloads it again when needed"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "需要时工具会重新下载"
           }
         }
       }

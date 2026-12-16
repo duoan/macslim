@@ -9,6 +9,13 @@ public struct JetBrainsProvider: ItemProvider {
 
     private static let roots = ["Library/Caches/JetBrains", "Library/Logs/JetBrains", "Library/Application Support/JetBrains"]
     private static let cachesRoot = 0
+    /// Local History 是代码的修改记录，workspace 是项目窗口状态：都在缓存目录里但不是缓存。
+    static let keepInCache: Set<String> = ["LocalHistory", "workspace"]
+
+    /// 除了 Local History 和 workspace 还有别的东西（空文件夹就不列）。
+    static func hasCleanableContent(_ cache: URL) -> Bool {
+        LibraryCachesProvider.children(of: cache).contains { !keepInCache.contains($0) }
+    }
     private static let supportRoot = 2
 
     struct Version: Hashable, Comparable {
@@ -72,16 +79,22 @@ public struct JetBrainsProvider: ItemProvider {
                                        consequence: tr("旧版本 IDE 的缓存、日志和设置，新版本不再使用")))
             }
             for v in versions where current.contains(v) {
-                if let cache = found[v]?[Self.cachesRoot] {
+                if let cache = found[v]?[Self.cachesRoot], Self.hasCleanableContent(cache) {
                     let owner = installed[v.name.lowercased()] ?? "com.jetbrains.\(product.lowercased())"
                     let app = env.installedApps.first { $0.bundleID == owner }
-                    let used = app.flatMap { env.lastUsed($0.url) } ?? env.lastUsed(cache) ?? Verdict.newestModification(cache)
+                    // Local History 是代码的修改记录，workspace 是项目窗口状态：都不是缓存，不动。
+                    let parts = LibraryCachesProvider.children(of: cache)
+                        .filter { !Self.keepInCache.contains($0) }
+                        .map { cache.appending(path: $0, directoryHint: .inferFromPath) }
+                    // IDE 一直开着时"上次打开"会很旧，所以取所有来源里最新的那个
+                    let used = ([app.flatMap { env.lastUsed($0.url) }, env.lastUsed(cache), Verdict.newestModification(cache)]
+                        + parts.map(Verdict.newestModification)).compactMap { $0 }.max()
                     let (safety, why) = Verdict.byRecentUse(
                         used, now: env.now, withinDays: 14,
                         inUse: { tr("\(Verdict.ago($0))还在用 \(product)，删了下次打开要重建索引（要等几分钟）") },
                         idle: { $0.map { tr("已经 \($0) 天没打开 \(product) 了，下次打开会重建索引") } ?? tr("下次打开 IDE 会重建索引") })
                     items.append(CleanItem(ruleID: "jetbrains.current.\(v.name)", title: tr("\(v.display) 当前缓存"),
-                                           category: .developer, safety: safety, action: .trash, paths: [cache],
+                                           category: .developer, safety: safety, action: .trash, paths: parts,
                                            ownerBundleIDs: [owner], consequence: why))
                 }
                 if let support = found[v]?[Self.supportRoot] {

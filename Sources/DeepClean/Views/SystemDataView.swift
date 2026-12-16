@@ -77,7 +77,7 @@ struct SystemDataView: View {
             Button("删除 \(formatBytes(runtime.bytes))", role: .destructive) { Task { await delete(runtime) } }
             Button("取消", role: .cancel) {}
         } message: { runtime in
-            Text("\(runtime.name) 模拟器系统会被直接删除，不进废纸篓。以后要在模拟器里跑 App，Xcode 会重新下载（约 \(formatBytes(runtime.bytes))）。")
+            Text("\(runtime.name) 模拟器系统会被直接删除，不进废纸篓。用这个系统的模拟器会变成\"已失效\"，重新下载这个系统（约 \(formatBytes(runtime.bytes))）后又能用。")
         }
     }
 

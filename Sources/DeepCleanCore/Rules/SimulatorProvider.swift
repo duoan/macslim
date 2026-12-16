@@ -40,10 +40,12 @@ public struct SimulatorProvider: ItemProvider {
                     unavailable.append(dir(device.udid))
                 } else if device.state == "Shutdown" {
                     let booted = device.lastBootedAt.flatMap { ISO8601DateFormatter().date(from: $0) }
-                    let (safety, why) = Verdict.byRecentUse(
+                    var (safety, why) = Verdict.byRecentUse(
                         booted, now: env.now, withinDays: 30,
                         inUse: { tr("\(Verdict.ago($0))还启动过；删了这台模拟器上装的应用和数据就没了") },
                         idle: { $0.map { tr("已经 \($0) 天没启动了，需要时在 Xcode 里再建一台") } ?? tr("从来没启动过，需要时在 Xcode 里再建一台") })
+                    // 不知道启动过没有（新装的 Xcode 自带的设备）：删了也省不了多少，而且 simctl delete 无法恢复
+                    if booted == nil { safety = .review }
                     items.append(CleanItem(
                         ruleID: "simulator.device.\(device.udid)", title: tr("模拟器 \(device.name)（\(runtimeName)）"),
                         category: .developer, safety: safety,
@@ -55,9 +57,10 @@ public struct SimulatorProvider: ItemProvider {
         }
         if !unavailable.isEmpty {
             items.insert(CleanItem(
-                ruleID: "simulator.unavailable", title: tr("已失效的模拟器"), category: .developer, safety: .safe,
+                ruleID: "simulator.unavailable", title: tr("已失效的模拟器"), category: .developer, safety: .review,
                 action: .run(ShellCommand(executable: Self.xcrun, arguments: ["simctl", "delete", "unavailable"])),
-                paths: unavailable, consequence: tr("这些模拟器对应的系统版本已不存在，无法再使用")), at: 0)
+                paths: unavailable,
+                consequence: tr("它们的模拟器系统已经删掉了，重新下载那个系统就又能用。删了就连同里面的应用和数据一起没了，无法恢复")), at: 0)
         }
         return ProviderOutput(items: items, softPaths: [])
     }

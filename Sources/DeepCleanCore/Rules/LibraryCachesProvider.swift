@@ -22,6 +22,10 @@ public struct LibraryCachesProvider: ItemProvider {
         "passkit", "familycircle", "com.apple.homekit", "com.apple.homed", "com.apple.findmy.fmipcore",
         "com.apple.findmy.fmfcore", "com.apple.findmy.findmylocateagent", "com.apple.coreservices.useractivityd",
         "com.apple.ctcategories.service", "com.apple.askpermissiond", "com.apple.cache_delete",
+        "familycircled", "com.apple.dataaccess.dataaccessd", "com.apple.passd", "com.apple.icloudwebd",
+        "com.apple.itunescloudd", "com.apple.remindd", "com.apple.bookdatastored", "com.apple.geod",
+        // Claude Code 正在运行的会话用的插件和运行时
+        "claude-hostloop-plugins", "claude-cli-nodejs",
     ]
 
     public func items(in env: ScanEnvironment) async throws -> ProviderOutput {
@@ -50,7 +54,8 @@ public struct LibraryCachesProvider: ItemProvider {
             let containers = env.home.appending(path: "Library/Containers", directoryHint: .isDirectory)
             for container in Self.children(of: containers) where !running.contains(container.lowercased()) {
                 let cacheDir = containers.appending(path: "\(container)/Data/Library/Caches", directoryHint: .isDirectory)
-                let contents = Self.children(of: cacheDir).map { cacheDir.appending(path: $0, directoryHint: .inferFromPath) }
+                let contents = Self.children(of: cacheDir).filter { !Self.stateful.contains($0.lowercased()) }
+                    .map { cacheDir.appending(path: $0, directoryHint: .inferFromPath) }
                 guard !contents.isEmpty else { continue }
                 guard let app = apps[container.lowercased()] else {
                     other += contents
@@ -67,7 +72,8 @@ public struct LibraryCachesProvider: ItemProvider {
                                    consequence: tr("都是缓存，系统和程序用到时会自动重新生成；正在运行的程序的缓存不动")))
         }
 
-        // ~/.cache：小的合成一项；大的（常是下载的模型）单独列，最近 30 天用过就不建议清。
+        // ~/.cache：小的合成一项；大的（常是下载的模型）单独列。这里也放登录令牌、命令历史，
+        // 而且读模型不会改修改时间，判断不出是不是还在用，所以都不替用户勾，只写清楚。
         let dotCache = env.home.appending(path: ".cache", directoryHint: .isDirectory)
         var small: [URL] = []
         for name in Self.children(of: dotCache) {
@@ -77,19 +83,24 @@ public struct LibraryCachesProvider: ItemProvider {
                 small.append(url)
                 continue
             }
+            // Hugging Face 把登录令牌放在缓存目录里：不动令牌
+            let paths = name == "huggingface"
+                ? Self.children(of: url).filter { !$0.hasPrefix("token") && $0 != "stored_tokens" }
+                    .map { url.appending(path: $0, directoryHint: .inferFromPath) }
+                : [url]
             let used = env.lastUsed(url) ?? Verdict.newestModification(url)
             let size = formatBytes(bytes)
-            let (safety, why) = Verdict.byRecentUse(
+            let (_, why) = Verdict.byRecentUse(
                 used, now: env.now, withinDays: 30,
                 inUse: { tr("\(Verdict.ago($0))还在用，删了要重新下载 \(size)") },
-                idle: { $0.map { tr("已经 \($0) 天没用了，需要时工具会重新下载") } ?? tr("需要时工具会重新下载") })
+                idle: { $0.map { tr("已经 \($0) 天没下载新东西了，但可能还在读；删了要重新下载 \(size)") } ?? tr("删了要重新下载 \(size)") })
             items.append(CleanItem(ruleID: "dotcache.\(name)", title: tr("\(name)（命令行工具缓存）"), category: .developer,
-                                   safety: safety, action: .trash, paths: [url], consequence: why))
+                                   safety: .review, action: .trash, paths: paths, consequence: why))
         }
         if !small.isEmpty {
             items.append(CleanItem(ruleID: "dotcache.other", title: tr("命令行工具缓存"), category: .developer,
-                                   safety: .safe, action: .trash, paths: small,
-                                   consequence: tr("命令行工具的小缓存，用到时会重新生成")))
+                                   safety: .review, action: .trash, paths: small,
+                                   consequence: tr("命令行工具的小缓存。有的工具把登录信息或命令历史也放在这里，所以不替你勾")))
         }
         return ProviderOutput(items: items, softPaths: [])
     }

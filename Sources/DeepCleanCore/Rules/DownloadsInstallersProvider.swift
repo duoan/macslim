@@ -9,12 +9,17 @@ public struct DownloadsInstallersProvider: ItemProvider {
     static let extensions: Set<String> = ["dmg", "pkg", "mpkg"]
     static let minimumAge: TimeInterval = 7 * 86_400
 
+    /// 浏览器等下载的文件带 com.apple.quarantine 标记；自己做的磁盘映像、备份没有，不算安装包。
+    static func wasDownloaded(_ url: URL) -> Bool {
+        getxattr(url.path, "com.apple.quarantine", nil, 0, 0, XATTR_NOFOLLOW) >= 0
+    }
+
     public func items(in env: ScanEnvironment) async throws -> ProviderOutput {
         let downloads = env.home.appending(path: "Downloads", directoryHint: .isDirectory)
         let cutoff = env.now - Self.minimumAge
         let old = LibraryCachesProvider.children(of: downloads).compactMap { name -> URL? in
             let url = downloads.appending(path: name, directoryHint: .inferFromPath)
-            guard Self.extensions.contains(url.pathExtension.lowercased()),
+            guard Self.extensions.contains(url.pathExtension.lowercased()), Self.wasDownloaded(url),
                   let modified = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
                   modified < cutoff else { return nil }
             return url

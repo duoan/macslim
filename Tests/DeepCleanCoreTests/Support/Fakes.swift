@@ -71,3 +71,10 @@ final class FakeUbiquity: UbiquityInspecting, @unchecked Sendable {
         lock.withLock { _evicted.append(url) }
     }
 }
+
+/// 给文件加上"从网上下载的"标记（浏览器下载时系统加的 com.apple.quarantine）。
+func markDownloaded(_ url: URL) throws {
+    let value = "0083;00000000;Safari;"
+    let status = value.withCString { setxattr(url.path, "com.apple.quarantine", $0, strlen($0), 0, 0) }
+    if status != 0 { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+}

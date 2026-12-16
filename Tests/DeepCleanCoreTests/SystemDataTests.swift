@@ -62,6 +62,20 @@ final class FakeQuitter: AppQuitting, @unchecked Sendable {
         #expect(quitter.relaunched.isEmpty)
     }
 
+    /// 已经关掉了：只删模型，不退出 Chrome、不改设置。
+    @Test func onlyDeletesModelWhenAlreadyOff() async throws {
+        try Data(#"{"optimization_guide":{"on_device_foundational_model_user_settings":false}}"#.utf8)
+            .write(to: h.url("\(chrome)/Local State"))
+        let before = try Data(contentsOf: h.url("\(chrome)/Local State"))
+        let quitter = FakeQuitter(running: true)
+        let result = await toggle(quitter).disableAndRemove()
+        guard case .done = result else { Issue.record("\(result)"); return }
+        #expect(quitter.running)
+        #expect(quitter.relaunched.isEmpty)
+        #expect(try Data(contentsOf: h.url("\(chrome)/Local State")) == before)
+        #expect(!FileSystem.lexists(h.url("\(chrome)/OptGuideOnDeviceModel")))
+    }
+
     @Test func changesNothingWhenChromeWontQuit() async throws {
         let quitter = FakeQuitter(running: true, quits: false)
         let result = await toggle(quitter).disableAndRemove()

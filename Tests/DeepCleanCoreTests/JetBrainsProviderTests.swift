@@ -11,10 +11,10 @@ import Testing
         let h = try TempHome()
         try h.dir("\(support)/PyCharm2025.2")
         for root in [caches, logs, support] { try h.dir("\(root)/PyCharm2026.2") }
-        try h.dir("\(caches)/PyCharm2026.3")
+        try h.file("\(caches)/PyCharm2026.3/caches/x")
         try h.dir("\(support)/PyCharm2026.3")
         try h.dir("\(support)/Daemon")
-        try h.dir("\(caches)/JetBrainsClient263.7307.206")
+        try h.file("\(caches)/JetBrainsClient263.7307.206/caches/x")
 
         let out = try await JetBrainsProvider().items(in: testEnvironment(h))
         let byID = Dictionary(uniqueKeysWithValues: out.items.map { ($0.ruleID, $0) })
@@ -32,7 +32,7 @@ import Testing
 
         let current = try #require(byID["jetbrains.current.PyCharm2026.3"])
         #expect(current.safety == .review)
-        #expect(paths(current.paths) == [h.url("\(caches)/PyCharm2026.3").path])
+        #expect(paths(current.paths) == [h.url("\(caches)/PyCharm2026.3/caches").path])
         #expect(current.ownerBundleIDs == ["com.jetbrains.pycharm"])
         #expect(current.title == "PyCharm 2026.3 当前缓存")
         #expect(paths(out.softPaths) == [h.url("\(support)/PyCharm2026.3").path])
@@ -40,8 +40,8 @@ import Testing
 
     @Test func versionOrderingIsNumeric() async throws {
         let h = try TempHome()
-        try h.dir("\(caches)/CLion2026.9")
-        try h.dir("\(caches)/CLion2026.10")
+        try h.file("\(caches)/CLion2026.9/caches/x")
+        try h.file("\(caches)/CLion2026.10/caches/x")
         let out = try await JetBrainsProvider().items(in: testEnvironment(h))
         #expect(Set(out.items.map(\.ruleID)) == ["jetbrains.old.CLion2026.9", "jetbrains.current.CLion2026.10"])
     }
@@ -69,9 +69,9 @@ import Testing
     @Test func installedIDEDecidesCurrentVersion() async throws {
         let h = try TempHome()
         let pycharm = try ide(h, "PyCharm", bundleID: "com.jetbrains.pycharm", dataDir: "PyCharm2026.3")
-        try h.dir("\(caches)/PyCharm2026.3")
+        try h.file("\(caches)/PyCharm2026.3/caches/x")
         try h.dir("\(support)/PyCharm2026.3")
-        try h.dir("\(caches)/PyCharm2026.4")
+        try h.file("\(caches)/PyCharm2026.4/caches/x")
         try h.dir("\(support)/PyCharm2026.4")
         let out = try await JetBrainsProvider().items(in: testEnvironment(h, apps: [pycharm]))
         #expect(Set(out.items.map(\.ruleID)) == ["jetbrains.old.PyCharm2026.4", "jetbrains.current.PyCharm2026.3"])
@@ -80,7 +80,7 @@ import Testing
 
     @Test func logsOnlyVersionIsNeverCurrent() async throws {
         let h = try TempHome()
-        try h.dir("\(caches)/PyCharm2026.3")
+        try h.file("\(caches)/PyCharm2026.3/caches/x")
         try h.dir("\(support)/PyCharm2026.3")
         try h.dir("\(logs)/PyCharm2026.4")
         let out = try await JetBrainsProvider().items(in: testEnvironment(h))
@@ -90,7 +90,7 @@ import Testing
     @Test func ownerComesFromInstalledApp() async throws {
         let h = try TempHome()
         let idea = try ide(h, "IntelliJ IDEA", bundleID: "com.jetbrains.intellij", dataDir: "IntelliJIdea2026.3")
-        try h.dir("\(caches)/IntelliJIdea2026.3")
+        try h.file("\(caches)/IntelliJIdea2026.3/caches/x")
         let out = try await JetBrainsProvider().items(in: testEnvironment(h, apps: [idea]))
         #expect(out.items.first { $0.ruleID == "jetbrains.current.IntelliJIdea2026.3" }?.ownerBundleIDs == ["com.jetbrains.intellij"])
     }

@@ -66,6 +66,8 @@ public struct ChromeAISwitch: Sendable {
 
     public func disableAndRemove() async -> Result {
         let id = ChromeOnDeviceAI.bundleID
+        // 已经关掉了：Chrome 自己不会再下载，直接删模型就行，不用退出 Chrome
+        if ai.isDisabled { return await trashModel(relaunch: false) }
         let wasRunning = quitter.isRunning(id)
         if wasRunning, await !quitter.quit(id) { return .chromeStillRunning }
         do {
@@ -74,18 +76,28 @@ public struct ChromeAISwitch: Sendable {
             if wasRunning { quitter.relaunch(id) }
             return .failed(tr("改不了 Chrome 的设置：\(error.localizedDescription)"))
         }
+        return await trashModel(relaunch: wasRunning)
+    }
+
+    private func trashModel(relaunch: Bool) async -> Result {
+        let id = ChromeOnDeviceAI.bundleID
         var freed: Int64 = 0
         if FileSystem.lexists(ai.modelDir) {
             let item = CleanItem(ruleID: "feature.chromeAI", title: tr("Chrome 端侧 AI 模型"), category: .browser, safety: .safe,
                                  action: .trash, paths: [ai.modelDir], consequence: tr("Chrome 端侧 AI 已关闭，不会再下载"))
             let report = await cleaner.clean([item], origin: .manual)
-            if case .failed(let message) = report.outcomes.first?.status {
-                if wasRunning { quitter.relaunch(id) }
+            switch report.outcomes.first?.status {
+            case .failed(let message):
+                if relaunch { quitter.relaunch(id) }
                 return .failed(tr("设置已经关掉，但模型没能移到废纸篓：\(message)"))
+            case .skipped:
+                if relaunch { quitter.relaunch(id) }
+                return .failed(tr("设置已经关掉，但模型所在的位置受保护，没有删"))
+            default:
+                freed = report.bytes
             }
-            freed = report.bytes
         }
-        if wasRunning { quitter.relaunch(id) }
+        if relaunch { quitter.relaunch(id) }
         return .done(freed: freed)
     }
 }

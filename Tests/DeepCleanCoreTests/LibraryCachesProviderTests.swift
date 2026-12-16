@@ -51,7 +51,7 @@ import Testing
         let out = try await LibraryCachesProvider().items(in: testEnvironment(h))
         let i = try #require(out.items.first { $0.ruleID == "dotcache.other" })
         #expect(out.items.count == 1)
-        #expect(i.safety == .safe)
+        #expect(i.safety == .review)
         #expect(i.category == .developer)
         #expect(i.title == "命令行工具缓存")
     }
