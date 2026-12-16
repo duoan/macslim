@@ -21,7 +21,7 @@ struct CleanItemRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(item.paths, id: \.self) { url in
                     HStack {
-                        Text(url.path)
+                        Text(model.env.displayPath(url))
                             .font(.caption.monospaced())
                             .foregroundStyle(.secondary)
                             .lineLimit(1)

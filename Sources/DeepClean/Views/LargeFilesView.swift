@@ -82,10 +82,13 @@ struct LargeFilesView: View {
             }
             TableColumn("大小") { f in Text(formatBytes(f.bytes)).monospacedDigit() }
                 .width(min: 70, ideal: 80, max: 100)
+            // 数字日期（2025/11/3）：中文的"2025年11月3日"在这一栏放不下
             TableColumn("最后使用") { f in
-                Text(f.lastUsed == .distantPast ? tr("未知") : f.lastUsed.formatted(date: .abbreviated, time: .omitted))
+                Text(f.lastUsed == .distantPast ? tr("未知") : f.lastUsed.formatted(date: .numeric, time: .omitted))
+                    .monospacedDigit()
+                    .help(f.lastUsed == .distantPast ? "" : f.lastUsed.formatted(date: .long, time: .omitted))
             }
-            .width(min: 90, ideal: 110, max: 130)
+            .width(min: 90, ideal: 100, max: 130)
             TableColumn("位置") { f in
                 Text(displayPath(f.url.deletingLastPathComponent()))
                     .foregroundStyle(.secondary)
@@ -142,8 +145,7 @@ struct LargeFilesView: View {
     private func evict(_ files: [LargeFile]) {
         busy = true
         Task {
-            let r = await Evictor(ubiquity: SystemUbiquity(), history: model.env.history).evict(files)
-            await model.refreshOverview()
+            let r = await model.evict(files)
             finish(r)
         }
     }

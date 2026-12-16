@@ -4,11 +4,15 @@ public struct InstalledApp: Hashable, Sendable {
     public var url: URL
     public var bundleID: String
     public var name: String
+    /// 界面上显示的名字：Finder 里看到的那个（VS Code 的 name 是 "Code"，这里是 "Visual Studio Code"）。
+    /// name 留着给规则对文件夹名用。
+    public var displayName: String
 
-    public init(url: URL, bundleID: String, name: String) {
+    public init(url: URL, bundleID: String, name: String, displayName: String? = nil) {
         self.url = url
         self.bundleID = bundleID
         self.name = name
+        self.displayName = displayName ?? name
     }
 
     public var isApple: Bool { bundleID.lowercased().hasPrefix("com.apple.") }

@@ -19,6 +19,13 @@ public struct Leftover: Identifiable, Hashable, Sendable {
 
     /// 只预勾按 bundle ID 匹配、而且不受保护的；按名字猜的要用户自己判断。
     public var isDefaultSelected: Bool { match == .bundleID && protection == .none }
+
+    /// 报告和清理记录里的名字："应用 · 文件夹"。文件夹就叫应用名时（VLC · VLC），换成它所在的位置（VLC · Application Support）。
+    public func title(for app: InstalledApp) -> String {
+        let bare = url.deletingPathExtension().lastPathComponent.lowercased()
+        let named = [app.name, app.displayName].contains { $0.lowercased() == bare }
+        return "\(app.displayName) · \(named ? url.deletingLastPathComponent().lastPathComponent : url.lastPathComponent)"
+    }
 }
 
 public struct LeftoverFinder: Sendable {

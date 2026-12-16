@@ -38,7 +38,7 @@ struct UninstallView: View {
         switch sort {
         case .size: apps.sorted { ($0.bytes ?? -1) > ($1.bytes ?? -1) }
         case .lastUsed: apps.sorted { ($0.lastUsed ?? .distantPast) < ($1.lastUsed ?? .distantPast) }
-        case .name: apps.sorted { $0.app.name.localizedStandardCompare($1.app.name) == .orderedAscending }
+        case .name: apps.sorted { $0.app.displayName.localizedStandardCompare($1.app.displayName) == .orderedAscending }
         }
     }
 
@@ -80,7 +80,7 @@ struct UninstallView: View {
                         .resizable()
                         .frame(width: 24, height: 24)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(entry.app.name).lineLimit(1)
+                        Text(entry.app.displayName).lineLimit(1)
                         Text(entry.lastUsed.map { tr("上次使用 ") + $0.formatted(date: .abbreviated, time: .omitted) } ?? tr("没有使用记录"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -104,7 +104,7 @@ struct UninstallView: View {
                         .resizable()
                         .frame(width: 48, height: 48)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(entry.app.name).font(.title2.bold())
+                        Text(entry.app.displayName).font(.title2.bold())
                         Text(entry.app.bundleID).font(.caption.monospaced()).foregroundStyle(.secondary)
                     }
                 }
@@ -131,11 +131,15 @@ struct UninstallView: View {
                 Divider()
                 footer(entry)
             }
-            .confirmationDialog("卸载 \(entry.app.name)？", isPresented: $confirm, titleVisibility: .visible) {
+            .confirmationDialog("卸载 \(entry.app.displayName)？", isPresented: $confirm, titleVisibility: .visible) {
                 Button("卸载", role: .destructive) { uninstall(entry) }
                 Button("取消", role: .cancel) {}
             } message: {
-                Text("应用和勾选的 \(checked.count) 项残留会移到废纸篓，之后可以在\"清理记录\"里恢复。")
+                if checked.isEmpty {
+                    Text("应用会移到废纸篓，之后可以在\"清理记录\"里恢复。")
+                } else {
+                    Text("应用和勾选的 \(checked.count) 项残留会移到废纸篓，之后可以在\"清理记录\"里恢复。")
+                }
             }
         } else {
             ContentUnavailableView("选择一个应用", systemImage: "xmark.app",
@@ -157,7 +161,7 @@ struct UninstallView: View {
                     if l.protection == .soft { Badge(text: tr("个人数据"), color: .orange) }
                     if l.protection == .hard { Badge(text: tr("受保护"), color: .red) }
                 }
-                Text(l.url.deletingLastPathComponent().path.replacingOccurrences(of: model.env.home.path, with: "~"))
+                Text(model.env.displayPath(l.url.deletingLastPathComponent()))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -173,7 +177,7 @@ struct UninstallView: View {
         let total = (entry.bytes ?? 0) + (leftovers ?? []).filter { checked.contains($0.url) }.reduce(0) { $0 + $1.bytes }
         return HStack {
             if running {
-                Text("\(entry.app.name) 正在运行，需先退出").foregroundStyle(.orange)
+                Text("\(entry.app.displayName) 正在运行，需先退出").foregroundStyle(.orange)
                 Button("退出") { model.quitApps([entry.app.bundleID]) }
             }
             Spacer()
@@ -236,14 +240,14 @@ struct UninstallView: View {
 
     private func uninstall(_ entry: AppEntry) {
         let app = entry.app
-        let appItem = CleanItem(ruleID: "uninstall.app", title: app.name, category: .apps, safety: .review, action: .trash,
+        let appItem = CleanItem(ruleID: "uninstall.app", title: app.displayName, category: .apps, safety: .review, action: .trash,
                                 paths: [app.url], bytes: entry.bytes ?? 0, ownerBundleIDs: [app.bundleID],
                                 consequence: tr("应用会移到废纸篓"))
         var items: [CleanItem] = []
         for l in (leftovers ?? []) where checked.contains(l.url) {
-            items.append(CleanItem(ruleID: "uninstall.leftover", title: "\(app.name) · \(l.url.lastPathComponent)",
+            items.append(CleanItem(ruleID: "uninstall.leftover", title: l.title(for: app),
                                    category: .apps, safety: .review, action: .trash, paths: [l.url], bytes: l.bytes,
-                                   ownerBundleIDs: [app.bundleID], consequence: tr("\(app.name) 的残留文件")))
+                                   ownerBundleIDs: [app.bundleID], consequence: tr("\(app.displayName) 的残留文件")))
         }
         busy = true
         Task {

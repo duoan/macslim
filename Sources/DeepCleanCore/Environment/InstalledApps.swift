@@ -28,7 +28,14 @@ public enum InstalledApps {
               let id = plist["CFBundleIdentifier"] as? String, !id.isEmpty else { return nil }
         let fileName = url.deletingPathExtension().lastPathComponent
         let name = (plist["CFBundleDisplayName"] as? String) ?? (plist["CFBundleName"] as? String) ?? fileName
-        return InstalledApp(url: url, bundleID: id, name: name.isEmpty ? fileName : name)
+        return InstalledApp(url: url, bundleID: id, name: name.isEmpty ? fileName : name, displayName: displayName(of: url))
+    }
+
+    /// Finder 里显示的名字（会按系统语言换成本地化的名字），不带 .app。
+    static func displayName(of url: URL) -> String {
+        let shown = FileManager.default.displayName(atPath: url.path)
+        let name = shown.hasSuffix(".app") ? String(shown.dropLast(4)) : shown
+        return name.isEmpty ? url.deletingPathExtension().lastPathComponent : name
     }
 
     /// Spotlight 记录的最后使用时间；没有索引时返回 nil。

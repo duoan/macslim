@@ -30,7 +30,12 @@ struct SpaceLensView: View {
         VStack(spacing: 0) {
             breadcrumb
             Divider()
-            if let level {
+            if let level, level.nodes.isEmpty, level.hidden == 0, level.pending.isEmpty {
+                // 空的环什么也说明不了
+                ContentUnavailableView(level.unreadable.isEmpty ? tr("这个文件夹是空的") : tr("没有权限读这个文件夹"),
+                                       systemImage: level.unreadable.isEmpty ? "folder" : "lock")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let level {
                 content(level)
             } else {
                 VStack(spacing: 6) {
@@ -55,9 +60,10 @@ struct SpaceLensView: View {
 
     private var breadcrumb: some View {
         HStack(spacing: 4) {
-            Button { _ = stack.popLast() } label: { Image(systemName: "chevron.left") }
-                .disabled(stack.isEmpty)
-                .buttonStyle(.borderless)
+            if !stack.isEmpty {
+                Button { _ = stack.popLast() } label: { Image(systemName: "chevron.left") }
+                    .buttonStyle(.borderless)
+            }
             crumb(rootName, depth: 0)
             ForEach(Array(stack.enumerated()), id: \.offset) { i, url in
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
@@ -224,7 +230,7 @@ struct SpaceLensView: View {
             Button("移除下载") {
                 let file = LargeFile(url: node.url, bytes: node.bytes, lastUsed: Date(), isPackage: node.isPackage,
                                      isUbiquitous: true, protection: model.env.policy.protection(within: node.url))
-                run { await Evictor(ubiquity: SystemUbiquity(), history: model.env.history).evict([file]) }
+                run { await model.evict([file]) }
             }
         }
     }
