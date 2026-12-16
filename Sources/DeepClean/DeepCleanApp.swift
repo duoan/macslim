@@ -6,7 +6,7 @@ struct DeepCleanApp: App {
     @State private var model = AppModel(env: .make())
 
     var body: some Scene {
-        WindowGroup(model.env.isFixture ? "Mac瘦身（测试家目录）" : "Mac瘦身") {
+        WindowGroup(model.env.isFixture && !model.env.isDemo ? "Mac瘦身（测试家目录）" : "Mac瘦身") {
             ContentView()
                 .environment(model)
                 .frame(minWidth: 900, minHeight: 600)
@@ -45,7 +45,7 @@ struct ContentView: View {
         } detail: {
             detail(for: model.section)
                 .navigationTitle(model.section.title)
-                .navigationSubtitle(model.env.isFixture ? "（测试家目录）\(model.env.home.path)" : "")
+                .navigationSubtitle(model.env.isFixture && !model.env.isDemo ? "（测试家目录）\(model.env.home.path)" : "")
         }
     }
 

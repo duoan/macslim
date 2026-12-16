@@ -114,7 +114,7 @@ struct UninstallView: View {
                     Section("应用本身") {
                         HStack {
                             Toggle("", isOn: .constant(true)).labelsHidden().toggleStyle(.checkbox).disabled(true)
-                            Text(entry.app.url.path).font(.callout.monospaced()).lineLimit(1).truncationMode(.middle)
+                            Text(model.env.displayPath(entry.app.url)).font(.callout.monospaced()).lineLimit(1).truncationMode(.middle)
                             Spacer()
                             Text(entry.bytes.map(formatBytes) ?? "…").monospacedDigit().foregroundStyle(.secondary)
                         }

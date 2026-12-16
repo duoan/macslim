@@ -23,6 +23,27 @@ import Testing
         #expect((try? Data(contentsOf: h.url("Library/Application Support/MacSlim/history.jsonl")))?.count == 20)
     }
 
+    /// 拍截图用的演示家目录（scripts/make-demo-home.sh 造的，有 .macslim-demo 标记）：界面上不显示"测试家目录"，
+    /// 其他照旧是测试家目录（假的废纸篓、不跑命令）。
+    @Test func demoHomeIsStillAFixture() throws {
+        let h = try TempHome()
+        try h.file("Library/.macslim-demo")
+        let env = AppEnvironment.make(processEnvironment: ["DEEPCLEAN_HOME": h.root.path])
+        #expect(env.isFixture)
+        #expect(env.isDemo)
+        #expect(env.trasher is DirectoryTrasher)
+        // 演示要和真的一样：大文件用真实的标准（测试家目录为了小文件把标准调低了）
+        #expect(env.largeFileCriteria.minBytes == LargeFileCriteria().minBytes)
+    }
+
+    /// 界面上的路径：家目录里的写成 ~/…（演示和测试家目录也一样），别的原样。
+    @Test func displayPathShortensTheHomeFolder() throws {
+        let h = try TempHome()
+        let env = AppEnvironment.make(processEnvironment: ["DEEPCLEAN_HOME": h.root.path])
+        #expect(env.displayPath(h.url("Applications/Code.app")) == "~/Applications/Code.app")
+        #expect(env.displayPath(URL(filePath: "/Applications/Code.app")) == "/Applications/Code.app")
+    }
+
     @Test func fixtureHomeUsesDirectoryTrasherAndNoCommands() async throws {
         let h = try TempHome()
         let env = AppEnvironment.make(processEnvironment: ["DEEPCLEAN_HOME": h.root.path])
@@ -35,6 +56,7 @@ import Testing
         #expect(!env.scanner.providerIDs.contains("simulators"))
         // 测试家目录里绝不跑 brew / conda / docker：它们清的是真实系统
         #expect(!env.scanner.providerIDs.contains("devToolCommands"))
+        #expect(!env.isDemo)
         #expect(env.policy.permits(h.url("Applications/Foo.app"), origin: .uninstall))
         #expect(!env.policy.permits(URL(filePath: "/Applications/Safari.app"), origin: .uninstall))
         #expect(env.largeFileCriteria.minBytes == 1_000_000)

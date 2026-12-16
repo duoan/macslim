@@ -6,19 +6,19 @@
 # 演示用的应用（应用卸载页）从本机 /Applications 里复制图标和 Info.plist，本机没装的就跳过。
 set -euo pipefail
 ROOT="${1:?用法：make-demo-home.sh <新目录>}"
-MARKER=".macslim-demo"
+MARKER="Library/.macslim-demo"   # 应用看到它就知道是演示（界面上不提"测试家目录"）
 if [ -e "$ROOT" ] && [ ! -e "$ROOT/$MARKER" ]; then
     echo "拒绝：$ROOT 已经存在，而且不是这个脚本造的演示目录。" >&2
     exit 1
 fi
 BASES="$ROOT.bases"
 rm -rf "$ROOT" "$BASES"
-mkdir -p "$ROOT" "$BASES"
+mkdir -p "$ROOT/Library" "$BASES"
 touch "$ROOT/$MARKER"
 cd "$ROOT"
 
 # 克隆用的底稿（只有这些真正占磁盘）
-for kb in 256 1024 4096 16384 65536 262144; do
+for kb in 256 1024 4096 16384 65536 262144 1048576; do
     head -c $((kb * 1024)) /dev/urandom > "$BASES/$kb"
 done
 
@@ -42,14 +42,14 @@ fill_small() {
         i=$(( i + 1 ))
     done
 }
-# one <文件> <MB>：一个整文件（MB 必须是 1/4/16/64/256）
+# one <文件> <MB>：一个整文件（MB 必须是 1/4/16/64/256/1024）
 one() { mkdir -p "$(dirname "$1")"; cp -c "$BASES/$(( $2 * 1024 ))" "$1"; }
 ago() { date -v-"$1"d +%Y%m%d%H%M; }
 age() { find "$1" -exec touch -h -t "$(ago "$2")" {} +; }
 quarantine() { xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;" "$1"; }
 
 # 完全磁盘访问权限的探测点（有它们，演示里就是"已授权"）
-mkdir -p Library/Safari Library/Mail Library/Messages Desktop Documents Pictures Music .Trash
+mkdir -p Library/Safari Library/Mail Library/Messages Library/Preferences Desktop Documents Pictures Music .Trash
 
 # ── 浏览器 ───────────────────────────────────────────────
 CHROME="Library/Application Support/Google/Chrome"
@@ -116,34 +116,32 @@ fill "Library/Application Support/Arc/User Data" 900
 fill "Library/Application Support/Spotify/PersistentCache" 800
 fill "Library/Application Support/discord/Cache" 400
 fill "Library/Application Support/Slack/Service Worker" 650
+fill .cursor/extensions 340   # Cursor 已经卸载，家目录里的隐藏文件夹还在
 
 # ── 项目：依赖和编译产物 ─────────────────────────────────
 proj() { mkdir -p "Projects/$1/.git"; echo "ref: refs/heads/main" > "Projects/$1/.git/HEAD"; touch "Projects/$1/.git/index" "Projects/$1/README.md"; }
 proj weather-app;   echo '{"name":"weather-app"}' > Projects/weather-app/package.json
-fill_small Projects/weather-app/node_modules 640;        age Projects/weather-app 92
+fill_small Projects/weather-app/node_modules 640
 proj ml-experiments; touch Projects/ml-experiments/train.py
 fill Projects/ml-experiments/.venv/lib 900; echo "home = /usr/bin" > Projects/ml-experiments/.venv/pyvenv.cfg
-age Projects/ml-experiments 47
 proj rust-cli;       touch Projects/rust-cli/Cargo.toml
-fill_small Projects/rust-cli/target 1300;               age Projects/rust-cli 120
+fill_small Projects/rust-cli/target 1300; touch Projects/rust-cli/target/CACHEDIR.TAG
 proj website;        echo '{"name":"website"}' > Projects/website/package.json
 fill_small Projects/website/node_modules 420; fill Projects/website/.next 180
 proj ios-app;        touch Projects/ios-app/Package.swift
-fill Projects/ios-app/.build 300
+fill Projects/ios-app/.build/debug 300; touch Projects/ios-app/.build/workspace-state.json
 
 # ── 大文件和旧文件、下载的安装包 ─────────────────────────
-one "Movies/Screen Recording 2025-03-02 at 10.14.22.mov" 256; age Movies 240
-one "Documents/Archive/Photos backup 2023.zip" 256;           age Documents/Archive 400
+one "Movies/Screen Recording 2025-03-02 at 10.14.22.mov" 1024
+one "Movies/Family trip 4K.mp4" 1024
+one "Documents/Archive/Photos backup 2023.zip" 1024
+one "Documents/Archive/Thesis drafts.zip" 256
 one "Desktop/Keynote demo.mov" 64
-one "Downloads/ubuntu-24.04-desktop-arm64.iso" 256
+one "Downloads/ubuntu-24.04-desktop-arm64.iso" 1024
 for f in Docker.dmg Figma.dmg Zoom.pkg; do
     case $f in Docker.dmg) one "Downloads/$f" 256 ;; Figma.dmg) one "Downloads/$f" 64 ;; *) one "Downloads/$f" 16 ;; esac
     quarantine "Downloads/$f"
 done
-age Downloads 35
-one ".Trash/old-presentation.key" 64
-fill ".Trash/node_modules" 120
-
 # ── 应用（应用卸载页）：复制本机应用的图标和 Info.plist ──
 for app in "Visual Studio Code" "Google Chrome" "Obsidian" "VLC" "OBS" "Zotero" "Rectangle" "Tailscale"; do
     src="/Applications/$app.app"
@@ -155,8 +153,16 @@ for app in "Visual Studio Code" "Google Chrome" "Obsidian" "VLC" "OBS" "Zotero" 
         [ -e "$res" ] && cp "$res" "$dst/Resources/"
     done
     exe="$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$dst/Info.plist" 2>/dev/null || echo "$app")"
-    fill "$dst/MacOS/payload" 64; mv "$dst/MacOS/payload/data_000" "$dst/MacOS/$exe"; rm -rf "$dst/MacOS/payload"
-    fill "$dst/Resources/assets" 256
+    # 可执行文件要是真的程序，不然访达给它画一个"不能打开"的图标
+    cp /usr/bin/true "$dst/MacOS/$exe"
+    fill "$dst/Resources/assets" 320
 done
+
+# 除了正在做的两个项目，其他东西都是一两个月前的（"最近还在改"的不会默认勾选）
+find . -path ./Projects/website -prune -o -path ./Projects/ios-app -prune -o -exec touch -h -t "$(ago 40)" {} +
+age Projects/weather-app 92; age Projects/ml-experiments 47; age Projects/rust-cli 120
+age Movies 240; age Documents/Archive 400; age Downloads 35; age "Movies/Family trip 4K.mp4" 20
+one ".Trash/old-presentation.key" 64
+fill ".Trash/node_modules" 120
 
 echo "演示家目录已就绪：$ROOT（底稿在 $BASES）"

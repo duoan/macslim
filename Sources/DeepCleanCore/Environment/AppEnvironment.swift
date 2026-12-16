@@ -13,6 +13,18 @@ public struct AppEnvironment: Sendable {
     public var commandRunner: any CommandRunning
     public var runningApps: any RunningAppsProviding
     public var isFixture: Bool
+    /// 界面上显示的路径：家目录里的写成 ~/…。两边都解析符号链接：/private/tmp 和 /tmp 是同一个地方。
+    public func displayPath(_ url: URL) -> String {
+        let home = self.home.resolvingSymlinksInPath().path
+        let path = url.resolvingSymlinksInPath().path
+        return path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
+    }
+
+    /// 拍截图用的演示家目录（scripts/make-demo-home.sh 放了标记）：界面上不提"测试家目录"，
+    /// 大文件用真实的标准；删东西、跑命令照旧按测试家目录（假的废纸篓、不跑 brew 之类）。
+    public var isDemo: Bool { isFixture && Self.isDemoHome(home) }
+    static let demoMarker = "Library/.macslim-demo"
+    static func isDemoHome(_ home: URL) -> Bool { FileManager.default.fileExists(atPath: home.appending(path: demoMarker).path) }
     /// 假家目录里的文件都很小，所以门槛降到 1 MB / 0.5 MB，免得为了测试写几百 MB 的文件。
     public var largeFileCriteria: LargeFileCriteria
     /// 一键关功能时退出、重开应用。测试家目录里是假的：绝不退出真实的应用。
@@ -53,7 +65,7 @@ public struct AppEnvironment: Sendable {
                                   scanner: .live(includeCommands: false), trasher: DirectoryTrasher(trashDirectory: trash),
                                   trashDirectory: trash, history: HistoryStore(fileURL: HistoryStore.defaultURL(home: home)),
                                   commandRunner: runner, runningApps: WorkspaceRunningApps(), isFixture: true,
-                                  largeFileCriteria: {
+                                  largeFileCriteria: isDemoHome(home) ? LargeFileCriteria() : {
                                       var c = LargeFileCriteria()
                                       c.minBytes = 1_000_000
                                       c.staleMinBytes = 500_000

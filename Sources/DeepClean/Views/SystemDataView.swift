@@ -173,7 +173,7 @@ struct SystemDataView: View {
 
     @ViewBuilder
     private var simulatorRows: some View {
-        if model.env.isFixture {
+        if model.env.isFixture && !model.env.isDemo {
             featureRow(icon: "iphone", title: tr("iOS 模拟器系统"), detail: tr("测试家目录里不列（不会跑真实的 simctl）"), bytes: 0) {}
         } else if runtimes.isEmpty {
             featureRow(icon: "iphone", title: tr("iOS 模拟器系统"), detail: tr("没有下载的模拟器系统"), bytes: 0) {

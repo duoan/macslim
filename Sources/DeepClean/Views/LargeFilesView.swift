@@ -123,12 +123,7 @@ struct LargeFilesView: View {
         .padding(.vertical, 10)
     }
 
-    private func displayPath(_ url: URL) -> String {
-        // 两边都解析符号链接：/private/tmp 和 /tmp 是同一个地方。
-        let home = model.env.home.resolvingSymlinksInPath().path
-        let path = url.resolvingSymlinksInPath().path
-        return path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path
-    }
+    private func displayPath(_ url: URL) -> String { model.env.displayPath(url) }
 
     private func requestTrash() {
         deleteRequest = selected.map {
