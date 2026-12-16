@@ -10,6 +10,7 @@ struct ScanResultsView: View {
     @State private var confirmIrreversible = false
     @State private var cleaning = false
     @State private var report: ReportBox?
+    @State private var showNotRecommended = false
 
     private var visibleItems: [CleanItem] {
         model.items.filter { categories?.contains($0.category) ?? true }
@@ -63,8 +64,8 @@ struct ScanResultsView: View {
                 Spacer()
                 Button("取消") { model.cancelScan() }
             } else if let result = model.lastResult {
-                let total = visibleItems.reduce(Int64(0)) { $0 + $1.bytes }
-                Text("找到 \(visibleItems.count) 项，共 \(formatBytes(total))")
+                let recommended = visibleItems.filter { $0.safety == .safe }
+                Text("建议清理 \(recommended.count) 项，共 \(formatBytes(recommended.reduce(Int64(0)) { $0 + $1.bytes }))")
                 Text("扫描耗时 \(result.duration.formatted(.units(allowed: [.seconds], width: .abbreviated)))")
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -79,8 +80,10 @@ struct ScanResultsView: View {
 
     private var resultsList: some View {
         List {
-            ForEach(CleanCategory.allCases.filter { c in visibleItems.contains { $0.category == c } }, id: \.self) { category in
-                let items = visibleItems.filter { $0.category == category }
+            let recommended = visibleItems.filter { $0.safety == .safe }
+            let notRecommended = visibleItems.filter { $0.safety == .review }
+            ForEach(CleanCategory.allCases.filter { c in recommended.contains { $0.category == c } }, id: \.self) { category in
+                let items = recommended.filter { $0.category == category }
                 Section {
                     ForEach(items) { CleanItemRow(item: $0) }
                 } header: {
@@ -88,6 +91,21 @@ struct ScanResultsView: View {
                         Text(category.displayName)
                         Spacer()
                         Text(formatBytes(items.reduce(0) { $0 + $1.bytes })).monospacedDigit()
+                    }
+                }
+            }
+            if !notRecommended.isEmpty {
+                // 应用判断现在不该清的（最近还在用、清了会自己下载回来……），理由写在每一行；想清也可以勾上。
+                Section {
+                    DisclosureGroup(isExpanded: $showNotRecommended) {
+                        ForEach(notRecommended) { CleanItemRow(item: $0) }
+                    } label: {
+                        HStack {
+                            Text("不建议清理（\(notRecommended.count) 项）")
+                            Spacer()
+                            Text(formatBytes(notRecommended.reduce(0) { $0 + $1.bytes })).monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
             }

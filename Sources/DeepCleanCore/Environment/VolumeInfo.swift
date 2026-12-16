@@ -26,7 +26,9 @@ extension ScanEnvironment {
                        home.appending(path: "Applications", directoryHint: .isDirectory)]
         return ScanEnvironment(home: home, applicationsDirs: appDirs, installedApps: InstalledApps.scan(dirs: appDirs),
                                hasFullDiskAccess: Permissions.hasFullDiskAccess(probes: Permissions.liveProbes(home: home)),
-                               commandRunner: ProcessCommandRunner(), now: Date())
+                               commandRunner: ProcessCommandRunner(), now: Date(),
+                               runningBundleIDs: WorkspaceRunningApps().runningBundleIDs(),
+                               lastUsed: { InstalledApps.lastUsedDate($0) })
     }
 }
 

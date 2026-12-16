@@ -36,7 +36,7 @@ import Testing
         #expect(devices.map(\.ruleID) == ["simulator.device.AAAA"])
         let d = try #require(devices.first)
         #expect(d.title == "模拟器 iPhone 18 Pro（iOS 27.0）")
-        #expect(d.safety == .review)
+        #expect(d.safety == .safe)  // 没有 lastBootedAt：从没启动过
         #expect(d.action == .run(ShellCommand(executable: "/usr/bin/xcrun", arguments: ["simctl", "delete", "AAAA"])))
         #expect(d.ownerBundleIDs == ["com.apple.iphonesimulator"])
         #expect(!d.isReversible)
@@ -81,7 +81,7 @@ import Testing
         let out = try await DownloadsInstallersProvider().items(in: testEnvironment(h, now: now))
         let i = try #require(out.items.first)
         #expect(i.ruleID == "downloads.installers")
-        #expect(i.safety == .review)
+        #expect(i.safety == .safe)
         #expect(i.category == .apps)
         #expect(paths(i.paths) == [h.url("Downloads/a.dmg").path, h.url("Downloads/b.PKG").path])
     }

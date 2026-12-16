@@ -5,46 +5,80 @@ import Foundation
 public struct LibraryCachesProvider: ItemProvider {
     public let id = "libraryCaches"
 
-    public init() {}
+    /// ~/.cache 里超过这个大小的文件夹单独列出，按最近有没有用来决定建不建议清。
+    let bigCacheBytes: Int64
+
+    public init(bigCacheBytes: Int64 = 1_000_000_000) {
+        self.bigCacheBytes = bigCacheBytes
+    }
 
     private static let safeConsequence = "应用会按需重建缓存"
-    private static let reviewConsequence = "无法确定属于哪个应用，请自行判断"
 
     public func items(in env: ScanEnvironment) async throws -> ProviderOutput {
         let apps = env.nonAppleAppsByBundleID
+        let running = Set(env.runningBundleIDs.map { $0.lowercased() })
         var items: [CleanItem] = []
+        // 认不出属于哪个应用的缓存（大多是 com.apple.xxx 系统组件）合成一项：都是缓存，系统用到时会重新生成。
+        // 正在运行的程序的缓存不列：清了马上又会生成。
+        var other: [URL] = []
 
         let caches = env.home.appending(path: "Library/Caches", directoryHint: .isDirectory)
-        for name in Self.children(of: caches) {
-            let app = apps[name.lowercased()]
-            items.append(CleanItem(ruleID: "caches.\(name)", title: app?.name ?? name, category: .systemCache,
-                                   safety: app == nil ? .review : .safe, action: .trash,
-                                   paths: [caches.appending(path: name, directoryHint: .inferFromPath)],
-                                   ownerBundleIDs: [name],
-                                   consequence: app == nil ? Self.reviewConsequence : Self.safeConsequence))
+        for name in Self.children(of: caches) where !running.contains(name.lowercased()) {
+            let url = caches.appending(path: name, directoryHint: .inferFromPath)
+            guard let app = apps[name.lowercased()] else {
+                other.append(url)
+                continue
+            }
+            items.append(CleanItem(ruleID: "caches.\(name)", title: app.name, category: .systemCache, safety: .safe,
+                                   action: .trash, paths: [url], ownerBundleIDs: [name],
+                                   consequence: Self.safeConsequence))
         }
 
         // 没有 FDA 时不碰其他应用的容器，避免弹出"访问其他 App 的数据"的系统提示。
         if env.hasFullDiskAccess {
             let containers = env.home.appending(path: "Library/Containers", directoryHint: .isDirectory)
-            for container in Self.children(of: containers) {
+            for container in Self.children(of: containers) where !running.contains(container.lowercased()) {
                 let cacheDir = containers.appending(path: "\(container)/Data/Library/Caches", directoryHint: .isDirectory)
                 let contents = Self.children(of: cacheDir).map { cacheDir.appending(path: $0, directoryHint: .inferFromPath) }
                 guard !contents.isEmpty else { continue }
-                let app = apps[container.lowercased()]
-                items.append(CleanItem(ruleID: "containerCaches.\(container)", title: "\(app?.name ?? container)（容器缓存）",
-                                       category: .systemCache, safety: app == nil ? .review : .safe, action: .trash,
-                                       paths: contents, ownerBundleIDs: [container],
-                                       consequence: app == nil ? Self.reviewConsequence : Self.safeConsequence))
+                guard let app = apps[container.lowercased()] else {
+                    other += contents
+                    continue
+                }
+                items.append(CleanItem(ruleID: "containerCaches.\(container)", title: "\(app.name)（容器缓存）",
+                                       category: .systemCache, safety: .safe, action: .trash,
+                                       paths: contents, ownerBundleIDs: [container], consequence: Self.safeConsequence))
             }
         }
+        if !other.isEmpty {
+            items.append(CleanItem(ruleID: "caches.other", title: "系统和其他程序的缓存",
+                                   category: .systemCache, safety: .safe, action: .trash, paths: other,
+                                   consequence: "都是缓存，系统和程序用到时会自动重新生成；正在运行的程序的缓存不动"))
+        }
 
+        // ~/.cache：小的合成一项；大的（常是下载的模型）单独列，最近 30 天用过就不建议清。
         let dotCache = env.home.appending(path: ".cache", directoryHint: .isDirectory)
+        var small: [URL] = []
         for name in Self.children(of: dotCache) {
-            items.append(CleanItem(ruleID: "dotcache.\(name)", title: "~/.cache/\(name)", category: .developer,
-                                   safety: .review, action: .trash,
-                                   paths: [dotCache.appending(path: name, directoryHint: .inferFromPath)],
-                                   consequence: "通常是工具的下载缓存或模型，删除后会重新下载"))
+            let url = dotCache.appending(path: name, directoryHint: .inferFromPath)
+            let bytes = DiskUsage.allocatedSize(of: url).bytes
+            guard bytes >= bigCacheBytes else {
+                small.append(url)
+                continue
+            }
+            let used = env.lastUsed(url) ?? Verdict.newestModification(url)
+            let size = formatBytes(bytes)
+            let (safety, why) = Verdict.byRecentUse(
+                used, now: env.now, withinDays: 30,
+                inUse: { "\(Verdict.ago($0))还在用，删了要重新下载 \(size)" },
+                idle: { $0.map { "已经 \($0) 天没用了，需要时工具会重新下载" } ?? "需要时工具会重新下载" })
+            items.append(CleanItem(ruleID: "dotcache.\(name)", title: "\(name)（命令行工具缓存）", category: .developer,
+                                   safety: safety, action: .trash, paths: [url], consequence: why))
+        }
+        if !small.isEmpty {
+            items.append(CleanItem(ruleID: "dotcache.other", title: "命令行工具缓存", category: .developer,
+                                   safety: .safe, action: .trash, paths: small,
+                                   consequence: "命令行工具的小缓存，用到时会重新生成"))
         }
         return ProviderOutput(items: items, softPaths: [])
     }

@@ -72,7 +72,7 @@ struct SafetyBadge: View {
     let safety: Safety
 
     var body: some View {
-        Badge(text: safety.displayName, color: safety == .safe ? .green : .orange)
+        Badge(text: safety.displayName, color: safety == .safe ? .green : .gray)
     }
 }
 

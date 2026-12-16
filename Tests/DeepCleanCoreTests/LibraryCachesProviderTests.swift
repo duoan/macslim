@@ -20,17 +20,14 @@ import Testing
         #expect(paths(i.paths) == [h.url("Library/Caches/com.foo.bar").path])
     }
 
-    @Test func appleAndUnknownCachesAreReview() async throws {
+    @Test func appleAndUnknownCachesFoldTogether() async throws {
         let h = try TempHome()
         try h.dir("Library/Caches/com.apple.helpd")
         try h.dir("Library/Caches/randomthing")
         let out = try await LibraryCachesProvider().items(in: testEnvironment(h, apps: [helpd]))
-        #expect(out.items.count == 2)
-        for i in out.items {
-            #expect(i.safety == .review)
-            #expect(i.consequence == "无法确定属于哪个应用，请自行判断")
-        }
-        #expect(Set(out.items.map(\.title)) == ["com.apple.helpd", "randomthing"])
+        #expect(out.items.map(\.ruleID) == ["caches.other"])
+        #expect(out.items.first?.safety == .safe)
+        #expect(out.items.first?.paths.map(\.lastPathComponent) == ["com.apple.helpd", "randomthing"])
     }
 
     @Test func containerCachesOnlyWithFDA() async throws {
@@ -47,16 +44,15 @@ import Testing
                                    h.url("Library/Containers/com.foo.Bar/Data/Library/Caches/b").path])
     }
 
-    @Test func dotCacheFoldersAreReview() async throws {
+    @Test func smallDotCacheFoldersFold() async throws {
         let h = try TempHome()
         try h.dir(".cache/codex-runtimes")
         try h.file(".cache/.DS_Store")
         let out = try await LibraryCachesProvider().items(in: testEnvironment(h))
-        let i = try #require(out.items.first { $0.ruleID == "dotcache.codex-runtimes" })
+        let i = try #require(out.items.first { $0.ruleID == "dotcache.other" })
         #expect(out.items.count == 1)
-        #expect(i.safety == .review)
+        #expect(i.safety == .safe)
         #expect(i.category == .developer)
-        #expect(i.title == "~/.cache/codex-runtimes")
-        #expect(i.consequence == "通常是工具的下载缓存或模型，删除后会重新下载")
+        #expect(i.title == "命令行工具缓存")
     }
 }

@@ -25,15 +25,22 @@ public struct ScanEnvironment: Sendable {
     public var hasFullDiskAccess: Bool
     public var commandRunner: any CommandRunning
     public var now: Date
+    /// 扫描时正在运行的程序（bundle ID）。它们的缓存清了马上又会生成，所以不列出来。
+    public var runningBundleIDs: Set<String>
+    /// 某个应用或文件夹最后一次被使用的时间（实际环境里来自 Spotlight），用来决定建不建议清。
+    public var lastUsed: @Sendable (URL) -> Date?
 
     public init(home: URL, applicationsDirs: [URL], installedApps: [InstalledApp], hasFullDiskAccess: Bool,
-                commandRunner: any CommandRunning, now: Date) {
+                commandRunner: any CommandRunning, now: Date, runningBundleIDs: Set<String> = [],
+                lastUsed: @escaping @Sendable (URL) -> Date? = { _ in nil }) {
         self.home = home
         self.applicationsDirs = applicationsDirs
         self.installedApps = installedApps
         self.hasFullDiskAccess = hasFullDiskAccess
         self.commandRunner = commandRunner
         self.now = now
+        self.runningBundleIDs = runningBundleIDs
+        self.lastUsed = lastUsed
     }
 
     /// 已安装、非 Apple 应用的 bundle ID → 应用，键为小写。

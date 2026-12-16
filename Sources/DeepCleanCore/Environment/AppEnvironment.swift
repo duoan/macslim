@@ -54,6 +54,8 @@ public struct AppEnvironment: Sendable {
         env.installedApps = InstalledApps.scan(dirs: env.applicationsDirs)
         env.hasFullDiskAccess = Permissions.hasFullDiskAccess(probes: Permissions.liveProbes(home: home))
         env.now = Date()
+        env.runningBundleIDs = WorkspaceRunningApps().runningBundleIDs()
+        env.lastUsed = { InstalledApps.lastUsedDate($0) }
         return env
     }
 

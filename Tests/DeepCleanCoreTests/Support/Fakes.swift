@@ -36,9 +36,10 @@ final class FakeCommandRunner: CommandRunning, @unchecked Sendable {
 }
 
 func testEnvironment(_ h: TempHome, apps: [InstalledApp] = [], fda: Bool = false,
-                     runner: any CommandRunning = FakeCommandRunner(), now: Date = Date()) -> ScanEnvironment {
+                     runner: any CommandRunning = FakeCommandRunner(), now: Date = Date(),
+                     running: Set<String> = [], lastUsed: @escaping @Sendable (URL) -> Date? = { _ in nil }) -> ScanEnvironment {
     ScanEnvironment(home: h.root, applicationsDirs: [h.url("Applications")], installedApps: apps,
-                    hasFullDiskAccess: fda, commandRunner: runner, now: now)
+                    hasFullDiskAccess: fda, commandRunner: runner, now: now, runningBundleIDs: running, lastUsed: lastUsed)
 }
 
 func testPolicy(_ h: TempHome) -> ProtectionPolicy {

@@ -74,10 +74,15 @@ public struct JetBrainsProvider: ItemProvider {
             for v in versions where current.contains(v) {
                 if let cache = found[v]?[Self.cachesRoot] {
                     let owner = installed[v.name.lowercased()] ?? "com.jetbrains.\(product.lowercased())"
+                    let app = env.installedApps.first { $0.bundleID == owner }
+                    let used = app.flatMap { env.lastUsed($0.url) } ?? env.lastUsed(cache) ?? Verdict.newestModification(cache)
+                    let (safety, why) = Verdict.byRecentUse(
+                        used, now: env.now, withinDays: 14,
+                        inUse: { "\(Verdict.ago($0))还在用 \(product)，删了下次打开要重建索引（要等几分钟）" },
+                        idle: { $0.map { "已经 \($0) 天没打开 \(product) 了，下次打开会重建索引" } ?? "下次打开 IDE 会重建索引" })
                     items.append(CleanItem(ruleID: "jetbrains.current.\(v.name)", title: "\(v.display) 当前缓存",
-                                           category: .developer, safety: .review, action: .trash, paths: [cache],
-                                           ownerBundleIDs: [owner],
-                                           consequence: "下次打开 IDE 会重建索引"))
+                                           category: .developer, safety: safety, action: .trash, paths: [cache],
+                                           ownerBundleIDs: [owner], consequence: why))
                 }
                 if let support = found[v]?[Self.supportRoot] {
                     softPaths.append(support)

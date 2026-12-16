@@ -14,13 +14,17 @@ public enum CleanCategory: String, Codable, CaseIterable, Sendable {
     }
 }
 
+/// 应用给出的建议。不再让用户自己判断：每一项都写清为什么建议清、为什么不建议清（见 consequence）。
 public enum Safety: String, Codable, Sendable {
-    case safe, review
+    /// 建议清理：默认勾选。
+    case safe
+    /// 不建议清理：默认不勾，理由写在 consequence 里；用户仍然可以自己勾上。
+    case review
 
     public var displayName: String {
         switch self {
-        case .safe: "安全"
-        case .review: "需判断"
+        case .safe: "建议清理"
+        case .review: "不建议清理"
         }
     }
 }

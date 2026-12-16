@@ -1,6 +1,6 @@
 import Foundation
 
-/// 读 `xcrun simctl list devices --json`：已失效的设备合成一项（安全），每台关机的可用设备各一项（需判断）。
+/// 读 `xcrun simctl list devices --json`：已失效的设备合成一项，每台关机的可用设备各一项（按最近有没有启动过给建议）。
 /// 删除走 simctl 命令，无法进废纸篓。
 public struct SimulatorProvider: ItemProvider {
     public let id = "simulators"
@@ -18,6 +18,7 @@ public struct SimulatorProvider: ItemProvider {
         let name: String
         let state: String
         let isAvailable: Bool?
+        let lastBootedAt: String?
     }
 
     public func items(in env: ScanEnvironment) async throws -> ProviderOutput {
@@ -38,12 +39,17 @@ public struct SimulatorProvider: ItemProvider {
                 if device.isAvailable == false {
                     unavailable.append(dir(device.udid))
                 } else if device.state == "Shutdown" {
+                    let booted = device.lastBootedAt.flatMap { ISO8601DateFormatter().date(from: $0) }
+                    let (safety, why) = Verdict.byRecentUse(
+                        booted, now: env.now, withinDays: 30,
+                        inUse: { "\(Verdict.ago($0))还启动过；删了这台模拟器上装的应用和数据就没了" },
+                        idle: { $0.map { "已经 \($0) 天没启动了，需要时在 Xcode 里再建一台" } ?? "从来没启动过，需要时在 Xcode 里再建一台" })
                     items.append(CleanItem(
                         ruleID: "simulator.device.\(device.udid)", title: "模拟器 \(device.name)（\(runtimeName)）",
-                        category: .developer, safety: .review,
+                        category: .developer, safety: safety,
                         action: .run(ShellCommand(executable: Self.xcrun, arguments: ["simctl", "delete", device.udid])),
                         paths: [dir(device.udid)], ownerBundleIDs: ["com.apple.iphonesimulator"],
-                        consequence: "删除这台模拟器上装的应用和数据"))
+                        consequence: why))
                 }
             }
         }

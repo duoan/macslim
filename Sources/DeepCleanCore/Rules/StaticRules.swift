@@ -59,11 +59,35 @@ public struct StaticRuleProvider: ItemProvider {
             var seen = Set<String>()
             let unique = found.filter { seen.insert($0.path).inserted }
             guard !unique.isEmpty else { continue }
-            items.append(CleanItem(ruleID: rule.id, title: rule.title, category: rule.category, safety: rule.safety,
-                                   action: .trash, paths: unique, ownerBundleIDs: rule.ownerBundleIDs,
-                                   consequence: rule.consequence))
+            var item = CleanItem(ruleID: rule.id, title: rule.title, category: rule.category, safety: rule.safety,
+                                 action: .trash, paths: unique, ownerBundleIDs: rule.ownerBundleIDs,
+                                 consequence: rule.consequence)
+            Self.advise(&item, env: env)
+            items.append(item)
         }
         return ProviderOutput(items: items, softPaths: [])
+    }
+
+    /// 有些规则的建议取决于现在的情况，在这里替用户决定。
+    static func advise(_ item: inout CleanItem, env: ScanEnvironment) {
+        switch item.ruleID {
+        case "claude.vmBundles":
+            let used = item.paths.compactMap(Verdict.newestModification).max()
+            (item.safety, item.consequence) = Verdict.byRecentUse(
+                used, now: env.now, withinDays: 14,
+                inUse: { "\(Verdict.ago($0))还在用（Claude 本地任务的虚拟机），删了下次用要重新下载" },
+                idle: { $0.map { "已经 \($0) 天没用了，需要时 Claude 会重新下载" } ?? "需要时 Claude 会重新下载" })
+        case "chrome.onDeviceModel":
+            if ChromeOnDeviceAI(home: env.home).isDisabled {
+                item.safety = .safe
+                item.consequence = "Chrome 里已经关掉端侧 AI，删了不会再下载回来"
+            } else {
+                item.safety = .review
+                item.consequence = "只删文件 Chrome 会自动再下载回来。到\"系统数据\"页一键关掉，才能真正腾出空间"
+            }
+        default:
+            break
+        }
     }
 }
 
@@ -75,7 +99,7 @@ public enum BuiltInRules {
     private static let redownload = "按需重新下载"
 
     public static let all: [StaticRule] = [
-        StaticRule(id: "chrome.serviceWorker", title: "Chrome · Service Worker 缓存", category: .browser, safety: .safe,
+        StaticRule(id: "chrome.serviceWorker", title: "Chrome · 网站离线数据", category: .browser, safety: .safe,
                    patterns: ["\(chrome)/*/Service Worker/CacheStorage", "\(chrome)/*/Service Worker/ScriptCache"],
                    target: .matched, ownerBundleIDs: chromeID, consequence: "网站会重新下载离线数据"),
         StaticRule(id: "chrome.cache", title: "Chrome · 网页缓存", category: .browser, safety: .safe,
@@ -89,7 +113,7 @@ public enum BuiltInRules {
                    patterns: ["~/Library/Application Support/Claude/vm_bundles"],
                    target: .matched, ownerBundleIDs: ["com.anthropic.claudefordesktop"],
                    consequence: "用到本地 agent 时会重新下载"),
-        StaticRule(id: "vscode.shipIt", title: "VSCode 更新缓存", category: .apps, safety: .safe,
+        StaticRule(id: "vscode.shipIt", title: "VS Code 更新包", category: .apps, safety: .safe,
                    patterns: ["~/Library/Caches/com.microsoft.VSCode.ShipIt"],
                    target: .matched, ownerBundleIDs: ["com.microsoft.VSCode"], consequence: "下次更新时会重新下载"),
         StaticRule(id: "lark.updates", title: "飞书更新包", category: .apps, safety: .safe,
@@ -101,7 +125,7 @@ public enum BuiltInRules {
                    target: .contents, ownerBundleIDs: xcodeID, consequence: "下次编译会慢一些"),
         StaticRule(id: "xcode.archives", title: "Xcode 归档", category: .developer, safety: .review,
                    patterns: ["~/Library/Developer/Xcode/Archives"],
-                   target: .contents, ownerBundleIDs: xcodeID, consequence: "删除后无法再从这些归档导出或上传"),
+                   target: .contents, ownerBundleIDs: xcodeID, consequence: "删了就不能再从这些归档导出或重新上传 App"),
         StaticRule(id: "simulator.caches", title: "模拟器缓存", category: .developer, safety: .safe,
                    patterns: ["~/Library/Developer/CoreSimulator/Caches"],
                    target: .contents, ownerBundleIDs: ["com.apple.iphonesimulator"], consequence: "会自动重建"),
@@ -109,7 +133,7 @@ public enum BuiltInRules {
                    patterns: ["~/.npm/_cacache"], target: .matched, ownerBundleIDs: [], consequence: redownload),
         StaticRule(id: "pip.cache", title: "pip 缓存", category: .developer, safety: .safe,
                    patterns: ["~/Library/Caches/pip"], target: .matched, ownerBundleIDs: [], consequence: redownload),
-        StaticRule(id: "uv.cache", title: "uv 缓存", category: .developer, safety: .safe,
+        StaticRule(id: "uv.cache", title: "uv 缓存（Python）", category: .developer, safety: .safe,
                    patterns: ["~/.cache/uv"], target: .matched, ownerBundleIDs: [], consequence: redownload),
         StaticRule(id: "homebrew.cache", title: "Homebrew 下载缓存", category: .developer, safety: .safe,
                    patterns: ["~/Library/Caches/Homebrew"], target: .contents, ownerBundleIDs: [], consequence: redownload),
