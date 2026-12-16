@@ -51,7 +51,36 @@ public struct LeftoverFinder: Sendable {
                                       protection: policy.protection(of: url)))
             }
         }
+        found += jetBrainsFolders(for: app, otherApps: otherApps, policy: policy)
+            .filter { url in !found.contains { $0.url == url } }
+            .map { url in
+                // 扫描时给正在用的版本加的软保护，在卸载这个 IDE 时不算数；硬保护照旧
+                let protection = policy.protection(of: url)
+                return Leftover(url: url, bytes: DiskUsage.allocatedSize(of: url).bytes, match: .bundleID,
+                                protection: protection == .hard ? .hard : .none)
+            }
         return found.sorted { $0.bytes > $1.bytes }
+    }
+
+    /// JetBrains 的 IDE 把设置、插件、缓存、日志放在 JetBrains/<产品><版本>（PyCharm2026.3）里，不按 bundle ID 起名。
+    /// 卸载最后一个 JetBrains IDE 时，连同共用的文件夹（Daemon 等）整个拿走。
+    func jetBrainsFolders(for app: InstalledApp, otherApps: [InstalledApp], policy: ProtectionPolicy) -> [URL] {
+        guard app.bundleID.lowercased().hasPrefix("com.jetbrains.") else { return [] }
+        let roots = ["Application Support", "Caches", "Logs"].map {
+            home.appending(path: "Library/\($0)/JetBrains", directoryHint: .isDirectory)
+        }.filter { FileSystem.isRealDirectory($0) }
+        let others = otherApps.filter { $0.bundleID.lowercased().hasPrefix("com.jetbrains.") && $0.bundleID != app.bundleID }
+        if others.isEmpty { return roots }
+        let info = app.url.appending(path: "Contents/Resources/product-info.json", directoryHint: .notDirectory)
+        guard let data = try? Data(contentsOf: info),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let dir = json["dataDirectoryName"] as? String,
+              let product = JetBrainsProvider.Version(folderName: dir)?.product else { return [] }
+        return roots.flatMap { root in
+            LibraryCachesProvider.children(of: root)
+                .filter { JetBrainsProvider.Version(folderName: $0)?.product == product }
+                .map { root.appending(path: $0, directoryHint: .isDirectory) }
+        }
     }
 
     static func match(name: String, dir: String, app: InstalledApp) -> Leftover.Match? {

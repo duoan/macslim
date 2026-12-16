@@ -157,6 +157,38 @@
         }
       }
     },
+    "%@ 已经卸载了，这是它留下的数据（包括聊天记录和设置）。先移到废纸篓，清空前都能找回": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ was uninstalled; this is the data it left behind (including chats and settings). It goes to the Trash first, so you can get it back until you empty it"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 已经卸载了，这是它留下的数据（包括聊天记录和设置）。先移到废纸篓，清空前都能找回"
+          }
+        }
+      }
+    },
+    "%@ 已经卸载了，这是它留下的缓存、日志和设置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ was uninstalled; these are the caches, logs and settings it left behind"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 已经卸载了，这是它留下的缓存、日志和设置"
+          }
+        }
+      }
+    },
     "%@ 当前缓存": {
       "localizations": {
         "en": {
@@ -377,6 +409,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@（容器缓存）"
+          }
+        }
+      }
+    },
+    "%@（已卸载）留下的数据": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (uninstalled) leftover data"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@（已卸载）留下的数据"
           }
         }
       }
@@ -2229,6 +2277,38 @@
         }
       }
     },
+    "已卸载应用留下的 %@ 已移到废纸篓。到\"废纸篓\"页清空就能腾出空间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ left by uninstalled apps moved to the Trash. Empty it on the Trash page to free the space"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已卸载应用留下的 %@ 已移到废纸篓。到\"废纸篓\"页清空就能腾出空间"
+          }
+        }
+      }
+    },
+    "已卸载应用留下的数据": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data left by uninstalled apps"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已卸载应用留下的数据"
+          }
+        }
+      }
+    },
     "已失效的模拟器": {
       "localizations": {
         "en": {
@@ -2617,6 +2697,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "应用内缓存 %@ 已移到废纸篓。到\"废纸篓\"页清空就能腾出空间"
+          }
+        }
+      }
+    },
+    "应用删了，它的容器、设置和缓存还留着，算在\"系统数据\"里。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The apps are gone, but their containers, settings and caches remain and count toward System Data."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用删了，它的容器、设置和缓存还留着，算在\"系统数据\"里。"
           }
         }
       }
@@ -4041,6 +4137,22 @@
         }
       }
     },
+    "清理已卸载应用留下的数据？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean data left by uninstalled apps?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理已卸载应用留下的数据？"
+          }
+        }
+      }
+    },
     "清理应用内缓存？": {
       "localizations": {
         "en": {
@@ -4761,6 +4873,22 @@
         }
       }
     },
+    "这些应用已经卸载了：%@。它们留下的数据（包括聊天记录和设置）会移到废纸篓，清空前都能找回。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These apps are uninstalled: %@. Their leftover data (including chats and settings) moves to the Trash, and you can get it back until you empty it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些应用已经卸载了：%@。它们留下的数据（包括聊天记录和设置）会移到废纸篓，清空前都能找回。"
+          }
+        }
+      }
+    },
     "这是你的个人文件，确定要移到废纸篓吗？": {
       "localizations": {
         "en": {
@@ -5141,6 +5269,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "飞书更新包"
+          }
+        }
+      }
+    },
+    "（已卸载）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " (uninstalled)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（已卸载）"
           }
         }
       }

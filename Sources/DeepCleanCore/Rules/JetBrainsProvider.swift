@@ -5,7 +5,21 @@ import Foundation
 public struct JetBrainsProvider: ItemProvider {
     public let id = "jetbrains"
 
-    public init() {}
+    let isRegistered: @Sendable (String) -> Bool
+
+    /// isRegistered：系统还知道这个应用（装在别处也算）。
+    public init(isRegistered: @escaping @Sendable (String) -> Bool = UninstalledLeftoversProvider.launchServicesKnows) {
+        self.isRegistered = isRegistered
+    }
+
+    /// 数据目录里的产品名 → 它的 bundle ID：用来判断这个 IDE 是不是已经卸载了。
+    static let bundleIDs: [String: String] = [
+        "PyCharm": "com.jetbrains.pycharm", "PyCharmCE": "com.jetbrains.pycharm.ce",
+        "IntelliJIdea": "com.jetbrains.intellij", "IdeaIC": "com.jetbrains.intellij.ce",
+        "CLion": "com.jetbrains.clion", "GoLand": "com.jetbrains.goland", "WebStorm": "com.jetbrains.WebStorm",
+        "PhpStorm": "com.jetbrains.PhpStorm", "RubyMine": "com.jetbrains.rubymine", "DataGrip": "com.jetbrains.datagrip",
+        "Rider": "com.jetbrains.rider", "RustRover": "com.jetbrains.rustrover", "DataSpell": "com.jetbrains.dataspell",
+    ]
 
     private static let roots = ["Library/Caches/JetBrains", "Library/Logs/JetBrains", "Library/Application Support/JetBrains"]
     private static let cachesRoot = 0
@@ -66,7 +80,11 @@ public struct JetBrainsProvider: ItemProvider {
         for product in products.keys.sorted() {
             let versions = products[product]!.sorted()
             var current = Set(versions.filter { installed[$0.name.lowercased()] != nil })
-            if current.isEmpty {
+            // 这个 IDE 已经卸载了（没装着、系统也不知道）：所有版本都是残留
+            let removed = current.isEmpty && Self.bundleIDs[product].map { id in
+                !isRegistered(id) && !env.installedApps.contains { $0.bundleID.caseInsensitiveCompare(id) == .orderedSame }
+            } == true
+            if current.isEmpty && !removed {
                 // 没找到装着的 IDE：退回到"最新的、在缓存或设置目录里有文件夹的版本"。只有日志的版本（试用版、EAP）不算。
                 if let newest = versions.last(where: { found[$0]?[Self.cachesRoot] != nil || found[$0]?[Self.supportRoot] != nil }) {
                     current = [newest]
@@ -76,7 +94,9 @@ public struct JetBrainsProvider: ItemProvider {
                 let urls = found[v]!.sorted { $0.key < $1.key }.map(\.value)
                 items.append(CleanItem(ruleID: "jetbrains.old.\(v.name)", title: tr("\(v.display) 旧版本数据"),
                                        category: .developer, safety: .safe, action: .trash, paths: urls,
-                                       consequence: tr("旧版本 IDE 的缓存、日志和设置，新版本不再使用")))
+                                       consequence: removed
+                                           ? tr("\(product) 已经卸载了，这是它留下的缓存、日志和设置")
+                                           : tr("旧版本 IDE 的缓存、日志和设置，新版本不再使用")))
             }
             for v in versions where current.contains(v) {
                 if let cache = found[v]?[Self.cachesRoot], Self.hasCleanableContent(cache) {

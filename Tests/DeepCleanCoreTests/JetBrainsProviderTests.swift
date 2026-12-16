@@ -7,6 +7,18 @@ import Testing
     let logs = "Library/Logs/JetBrains"
     let support = "Library/Application Support/JetBrains"
 
+    /// CLion 已经卸载（系统也不知道它）：它的所有版本都是残留，设置也不再保护。
+    @Test func uninstalledProductIsAllLeftovers() async throws {
+        let h = try TempHome()
+        try h.file("\(support)/CLion2026.3/options/x")
+        try h.file("\(caches)/CLion2026.3/caches/x")
+        let out = try await JetBrainsProvider(isRegistered: { _ in false }).items(in: testEnvironment(h))
+        #expect(out.items.map(\.ruleID) == ["jetbrains.old.CLion2026.3"])
+        #expect(out.items.first?.consequence.contains("卸载") == true)
+        #expect(out.items.first?.paths.count == 2)
+        #expect(out.softPaths.isEmpty)
+    }
+
     @Test func oldVersionsSafeAcrossAllRoots() async throws {
         let h = try TempHome()
         try h.dir("\(support)/PyCharm2025.2")
@@ -16,7 +28,7 @@ import Testing
         try h.dir("\(support)/Daemon")
         try h.file("\(caches)/JetBrainsClient263.7307.206/caches/x")
 
-        let out = try await JetBrainsProvider().items(in: testEnvironment(h))
+        let out = try await JetBrainsProvider(isRegistered: { _ in true }).items(in: testEnvironment(h))
         let byID = Dictionary(uniqueKeysWithValues: out.items.map { ($0.ruleID, $0) })
         #expect(Set(byID.keys) == ["jetbrains.old.PyCharm2025.2", "jetbrains.old.PyCharm2026.2",
                                    "jetbrains.current.PyCharm2026.3"])
@@ -42,13 +54,13 @@ import Testing
         let h = try TempHome()
         try h.file("\(caches)/CLion2026.9/caches/x")
         try h.file("\(caches)/CLion2026.10/caches/x")
-        let out = try await JetBrainsProvider().items(in: testEnvironment(h))
+        let out = try await JetBrainsProvider(isRegistered: { _ in true }).items(in: testEnvironment(h))
         #expect(Set(out.items.map(\.ruleID)) == ["jetbrains.old.CLion2026.9", "jetbrains.current.CLion2026.10"])
     }
 
     @Test func missingRootsYieldNothing() async throws {
         let h = try TempHome()
-        let out = try await JetBrainsProvider().items(in: testEnvironment(h))
+        let out = try await JetBrainsProvider(isRegistered: { _ in true }).items(in: testEnvironment(h))
         #expect(out.items.isEmpty)
         #expect(out.softPaths.isEmpty)
     }
@@ -73,7 +85,7 @@ import Testing
         try h.dir("\(support)/PyCharm2026.3")
         try h.file("\(caches)/PyCharm2026.4/caches/x")
         try h.dir("\(support)/PyCharm2026.4")
-        let out = try await JetBrainsProvider().items(in: testEnvironment(h, apps: [pycharm]))
+        let out = try await JetBrainsProvider(isRegistered: { _ in true }).items(in: testEnvironment(h, apps: [pycharm]))
         #expect(Set(out.items.map(\.ruleID)) == ["jetbrains.old.PyCharm2026.4", "jetbrains.current.PyCharm2026.3"])
         #expect(paths(out.softPaths) == [h.url("\(support)/PyCharm2026.3").path])
     }
@@ -83,7 +95,7 @@ import Testing
         try h.file("\(caches)/PyCharm2026.3/caches/x")
         try h.dir("\(support)/PyCharm2026.3")
         try h.dir("\(logs)/PyCharm2026.4")
-        let out = try await JetBrainsProvider().items(in: testEnvironment(h))
+        let out = try await JetBrainsProvider(isRegistered: { _ in true }).items(in: testEnvironment(h))
         #expect(Set(out.items.map(\.ruleID)) == ["jetbrains.old.PyCharm2026.4", "jetbrains.current.PyCharm2026.3"])
     }
 
@@ -91,7 +103,7 @@ import Testing
         let h = try TempHome()
         let idea = try ide(h, "IntelliJ IDEA", bundleID: "com.jetbrains.intellij", dataDir: "IntelliJIdea2026.3")
         try h.file("\(caches)/IntelliJIdea2026.3/caches/x")
-        let out = try await JetBrainsProvider().items(in: testEnvironment(h, apps: [idea]))
+        let out = try await JetBrainsProvider(isRegistered: { _ in true }).items(in: testEnvironment(h, apps: [idea]))
         #expect(out.items.first { $0.ruleID == "jetbrains.current.IntelliJIdea2026.3" }?.ownerBundleIDs == ["com.jetbrains.intellij"])
     }
 }

@@ -120,4 +120,40 @@ struct FailingTrasher: Trasher {
         let byName = Dictionary(uniqueKeysWithValues: found.map { ($0.url.lastPathComponent, $0.isDefaultSelected) })
         #expect(byName == ["com.foo.App.agent.plist": true, "com.foo.AppOther.plist": false])
     }
+
+    // MARK: JetBrains 把数据放在 JetBrains/<产品><版本> 里
+
+    private func pycharm(_ h: TempHome) throws -> InstalledApp {
+        try h.file("Applications/PyCharm.app/Contents/Resources/product-info.json")
+        try Data(#"{"dataDirectoryName":"PyCharm2026.3"}"#.utf8)
+            .write(to: h.url("Applications/PyCharm.app/Contents/Resources/product-info.json"))
+        for path in ["Application Support/JetBrains/PyCharm2026.3/options/x", "Application Support/JetBrains/PyCharm2025.2/x",
+                     "Application Support/JetBrains/CLion2026.3/x", "Application Support/JetBrains/Daemon/x",
+                     "Caches/JetBrains/PyCharm2026.3/x", "Logs/JetBrains/PyCharm2026.3/x"] {
+            try h.file("Library/\(path)", bytes: 100)
+        }
+        return InstalledApp(url: h.url("Applications/PyCharm.app"), bundleID: "com.jetbrains.pycharm", name: "PyCharm")
+    }
+
+    @Test func jetBrainsIDETakesItsVersionFolders() throws {
+        let h = try TempHome()
+        let app = try pycharm(h)
+        let clion = InstalledApp(url: h.url("Applications/CLion.app"), bundleID: "com.jetbrains.clion", name: "CLion")
+        // 智能扫描把正在用的版本标成受保护：卸载这个 IDE 时它正是要删的东西，照样预勾
+        let policy = testPolicy(h).adding(softPaths: [h.url("Library/Application Support/JetBrains/PyCharm2026.3")])
+        let found = LeftoverFinder(home: h.root).leftovers(for: app, otherApps: [app, clion], policy: policy)
+        let paths = found.map { String($0.url.path.dropFirst(h.url("Library").path.count + 1)) }.sorted()
+        #expect(paths == ["Application Support/JetBrains/PyCharm2025.2", "Application Support/JetBrains/PyCharm2026.3",
+                          "Caches/JetBrains/PyCharm2026.3", "Logs/JetBrains/PyCharm2026.3"])
+        #expect(found.allSatisfy { $0.isDefaultSelected })
+    }
+
+    /// 最后一个 JetBrains IDE：共用的文件夹（Daemon、已卸载的 CLion 留下的）也一起清。
+    @Test func lastJetBrainsIDETakesTheWholeJetBrainsFolders() throws {
+        let h = try TempHome()
+        let app = try pycharm(h)
+        let found = LeftoverFinder(home: h.root).leftovers(for: app, otherApps: [app], policy: testPolicy(h))
+        let paths = found.map { String($0.url.path.dropFirst(h.url("Library").path.count + 1)) }.sorted()
+        #expect(paths == ["Application Support/JetBrains", "Caches/JetBrains", "Logs/JetBrains"])
+    }
 }

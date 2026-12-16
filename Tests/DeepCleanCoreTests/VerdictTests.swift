@@ -160,14 +160,14 @@ import Testing
         }
         try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: h.url(root).path)
         let longAgo: @Sendable (URL) -> Date? = { _ in old }
-        let idle = try #require(try await JetBrainsProvider().items(in: testEnvironment(h, lastUsed: longAgo))
+        let idle = try #require(try await JetBrainsProvider(isRegistered: { _ in true }).items(in: testEnvironment(h, lastUsed: longAgo))
             .items.first { $0.ruleID == "jetbrains.current.PyCharm2026.3" })
         #expect(idle.safety == .safe)
         #expect(idle.paths.map(\.lastPathComponent).sorted() == ["caches", "index"])
 
         // 应用的"上次打开"很旧，但索引刚写过（IDE 一直开着）：按最新的算
         try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: h.url("\(root)/index").path)
-        let busy = try #require(try await JetBrainsProvider().items(in: testEnvironment(h, lastUsed: longAgo))
+        let busy = try #require(try await JetBrainsProvider(isRegistered: { _ in true }).items(in: testEnvironment(h, lastUsed: longAgo))
             .items.first { $0.ruleID == "jetbrains.current.PyCharm2026.3" })
         #expect(busy.safety == .review)
     }

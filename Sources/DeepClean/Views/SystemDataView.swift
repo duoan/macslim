@@ -18,6 +18,8 @@ struct SystemDataView: View {
     @State private var confirmRuntime: SimulatorRuntime?
     @State private var appCaches: [(item: CleanItem, bytes: Int64)] = []
     @State private var confirmAppCaches = false
+    @State private var leftovers: [(item: CleanItem, bytes: Int64)] = []
+    @State private var confirmLeftovers = false
 
     struct ChromeState {
         var present = false
@@ -40,6 +42,7 @@ struct SystemDataView: View {
             }
             Section("一键关掉占空间的功能") {
                 appCachesRow
+                if !leftovers.isEmpty { leftoversRow }
                 chromeRow
                 simulatorRows
                 appleIntelligenceRow
@@ -80,6 +83,12 @@ struct SystemDataView: View {
         } message: {
             Text(appCachesConfirmText)
         }
+        .confirmationDialog("清理已卸载应用留下的数据？", isPresented: $confirmLeftovers, titleVisibility: .visible) {
+            Button("清理 \(formatBytes(leftovers.reduce(0) { $0 + $1.bytes }))") { Task { await cleanLeftovers() } }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text(tr("这些应用已经卸载了：\(leftovers.map { appName($0.item) }.joined(separator: tr("、")))。它们留下的数据（包括聊天记录和设置）会移到废纸篓，清空前都能找回。"))
+        }
         .confirmationDialog("删除这个模拟器系统？", isPresented: Binding(get: { confirmRuntime != nil },
                                                                  set: { if !$0 { confirmRuntime = nil } }),
                             titleVisibility: .visible, presenting: confirmRuntime) { runtime in
@@ -110,7 +119,19 @@ struct SystemDataView: View {
     }
 
     private func appName(_ item: CleanItem) -> String {
-        item.title.components(separatedBy: " · ").first ?? item.title
+        let name = item.title.components(separatedBy: " · ").first ?? item.title
+        return name.components(separatedBy: tr("（已卸载）")).first ?? name
+    }
+
+    private var leftoversRow: some View {
+        let total = leftovers.reduce(0) { $0 + $1.bytes }
+        let top = leftovers.sorted { $0.bytes > $1.bytes }.prefix(5)
+            .map { "\(appName($0.item)) \(formatBytes($0.bytes))" }.joined(separator: " · ")
+        return featureRow(icon: "trash.square", title: tr("已卸载应用留下的数据"),
+                          detail: tr("应用删了，它的容器、设置和缓存还留着，算在\"系统数据\"里。") + "\n" + top,
+                          bytes: total) {
+            actionButton(id: "leftovers", title: tr("清理")) { confirmLeftovers = true }
+        }
     }
 
     private var appCachesRow: some View {
@@ -264,11 +285,14 @@ struct SystemDataView: View {
         async let modelBytes = Task.detached { DiskUsage.allocatedSize(of: ai.modelDir).bytes }.value
         async let listed = env.isFixture ? [] : SimulatorRuntimes.list(runner: env.commandRunner)
         async let measured = Task.detached(priority: .userInitiated) { await scanner.measure() }.value
-        async let caches = Self.findAppCaches(env.refreshedScanEnvironment())
+        let scanEnv = env.refreshedScanEnvironment()
+        async let caches = Self.find(AppDataCachesProvider(), scanEnv)
+        async let orphans = Self.find(UninstalledLeftoversProvider(), scanEnv)
 
         chrome = ChromeState(present: ai.isPresent, disabled: ai.isDisabled, modelBytes: await modelBytes)
         runtimes = await listed
         appCaches = await caches
+        leftovers = await orphans
         let fresh = await measured
         parts = fresh
         measuring = false
@@ -314,9 +338,10 @@ struct SystemDataView: View {
         await load()
     }
 
-    private nonisolated static func findAppCaches(_ env: ScanEnvironment) async -> [(item: CleanItem, bytes: Int64)] {
+    private nonisolated static func find(_ provider: some ItemProvider,
+                                         _ env: ScanEnvironment) async -> [(item: CleanItem, bytes: Int64)] {
         await Task.detached(priority: .userInitiated) {
-            let items = (try? await AppDataCachesProvider().items(in: env).items) ?? []
+            let items = (try? await provider.items(in: env).items) ?? []
             return items.filter { $0.safety == .safe }.map { item in
                 (item, item.paths.reduce(Int64(0)) { $0 + DiskUsage.allocatedSize(of: $1).bytes })
             }
@@ -334,6 +359,16 @@ struct SystemDataView: View {
         if !result.skipped.isEmpty {
             message! += tr("（没清：\(result.skipped.map { $0.components(separatedBy: " · ").first ?? $0 }.joined(separator: tr("、"))) 还开着）")
         }
+        busy = nil
+        await model.refreshOverview()
+        await load()
+    }
+
+    private func cleanLeftovers() async {
+        busy = "leftovers"
+        message = nil
+        let report = await model.clean(leftovers.map(\.item), origin: .manual)
+        message = tr("已卸载应用留下的 \(formatBytes(report.bytes)) 已移到废纸篓。到\"废纸篓\"页清空就能腾出空间")
         busy = nil
         await model.refreshOverview()
         await load()
