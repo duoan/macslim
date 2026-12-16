@@ -14,6 +14,16 @@ public struct LibraryCachesProvider: ItemProvider {
 
     private static let safeConsequence = "应用会按需重建缓存"
 
+    /// 后台服务（不在"运行中的应用"里）的缓存，里面有 iCloud 同步、账户、钱包、家庭、正在进行的下载等状态：不列。
+    static let stateful: Set<String> = [
+        "com.apple.bird", "cloudkit", "com.apple.cloudd", "com.apple.cloudkit", "com.apple.nsurlsessiond",
+        "com.apple.akd", "com.apple.accountsd", "com.apple.appleaccountd", "com.apple.amsaccountsd",
+        "com.apple.icloudnotificationagent", "com.apple.icloudmailagent", "com.apple.containermanagerd",
+        "passkit", "familycircle", "com.apple.homekit", "com.apple.homed", "com.apple.findmy.fmipcore",
+        "com.apple.findmy.fmfcore", "com.apple.findmy.findmylocateagent", "com.apple.coreservices.useractivityd",
+        "com.apple.ctcategories.service", "com.apple.askpermissiond", "com.apple.cache_delete",
+    ]
+
     public func items(in env: ScanEnvironment) async throws -> ProviderOutput {
         let apps = env.nonAppleAppsByBundleID
         let running = Set(env.runningBundleIDs.map { $0.lowercased() })
@@ -23,7 +33,8 @@ public struct LibraryCachesProvider: ItemProvider {
         var other: [URL] = []
 
         let caches = env.home.appending(path: "Library/Caches", directoryHint: .isDirectory)
-        for name in Self.children(of: caches) where !running.contains(name.lowercased()) {
+        for name in Self.children(of: caches)
+        where !running.contains(name.lowercased()) && !Self.stateful.contains(name.lowercased()) {
             let url = caches.appending(path: name, directoryHint: .inferFromPath)
             guard let app = apps[name.lowercased()] else {
                 other.append(url)

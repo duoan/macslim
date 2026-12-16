@@ -46,6 +46,18 @@ import Testing
         #expect(other.paths.map(\.lastPathComponent) == ["com.apple.helpd"])
     }
 
+    /// iCloud 同步、账户、后台下载这些后台服务不在"运行中的应用"里，它们的缓存里有同步状态，不动。
+    @Test func syncAndAccountServiceCachesAreLeftOut() async throws {
+        let h = try TempHome()
+        for name in ["com.apple.bird", "CloudKit", "com.apple.nsurlsessiond", "com.apple.akd", "PassKit",
+                     "com.apple.helpd"] {
+            try h.file("Library/Caches/\(name)/x", bytes: 1_000)
+        }
+        let out = try await LibraryCachesProvider().items(in: testEnvironment(h))
+        let other = try #require(out.items.first { $0.ruleID == "caches.other" })
+        #expect(other.paths.map(\.lastPathComponent) == ["com.apple.helpd"])
+    }
+
     @Test func smallDotCachesFoldIntoOneItem() async throws {
         let h = try TempHome()
         try h.file(".cache/gh/x", bytes: 1_000)
