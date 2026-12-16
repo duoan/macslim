@@ -96,7 +96,7 @@ public struct Scanner: Sendable {
                     claimed.append(parts)
                     return true
                 }
-                if !item.paths.isEmpty { candidates.append(item) }
+                if !item.paths.isEmpty || item.bytes > 0 { candidates.append(item) }
             }
         }
 
@@ -104,6 +104,8 @@ public struct Scanner: Sendable {
         let measured = await withTaskGroup(of: (Int, Int64, [URL]).self) { group in
             for (index, item) in candidates.enumerated() {
                 group.addTask {
+                    // 工具自己算好的大小（conda、Homebrew）直接用
+                    if item.bytes > 0 { return (index, item.bytes, []) }
                     var bytes: Int64 = 0
                     var unreadable: [URL] = []
                     for url in item.paths {

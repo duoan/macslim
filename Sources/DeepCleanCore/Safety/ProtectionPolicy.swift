@@ -80,7 +80,7 @@ public struct ProtectionPolicy: Sendable {
             return .hard
         }
         if softSubtrees.contains(where: { Self.matches(prefix: $0, target, exact: false) }) {
-            return isAppCache(target) ? .none : .soft
+            return isAppCache(target) || ProjectArtifactsProvider.isArtifact(url) ? .none : .soft
         }
         return .none
     }

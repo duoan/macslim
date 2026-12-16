@@ -24,6 +24,23 @@ import Testing
         #expect(!result.items.contains { $0.paths.contains { $0.lastPathComponent == "Cookies" } })
     }
 
+    /// 开发工具的下载缓存（Mole 的清单）：每条规则都能认出它的典型位置，而且都建议清。
+    @Test func developerToolCachesAreRecognized() async throws {
+        let h = try TempHome()
+        let dev = BuiltInRules.all.filter { $0.id.hasPrefix("dev.") }
+        #expect(dev.count >= 25)
+        for rule in dev {
+            let sample = try #require(rule.patterns.first { !$0.contains("*") }, "\(rule.id)")
+            try h.file(String(sample.dropFirst(2)) + "/x", bytes: 1_000)
+        }
+        let result = await scan(h)
+        let found = Set(result.items.map(\.ruleID))
+        for rule in dev {
+            #expect(found.contains(rule.id), "\(rule.id)")
+        }
+        #expect(result.items.filter { $0.ruleID.hasPrefix("dev.") }.allSatisfy { $0.safety == .safe && $0.category == .developer })
+    }
+
     /// 邮件里打开过的附件副本、播客下载的节目：都能重新得到；邮件本身、聊天记录、自己导入的歌不碰。
     @Test func mailAttachmentCopiesAndPodcastDownloads() async throws {
         let h = try TempHome()

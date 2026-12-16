@@ -141,6 +141,22 @@
         }
       }
     },
+    "%@ · 依赖和编译产物": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Dependencies and build output"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 依赖和编译产物"
+          }
+        }
+      }
+    },
     "%@ · 应用内缓存": {
       "localizations": {
         "en": {
@@ -201,6 +217,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ 当前缓存"
+          }
+        }
+      }
+    },
+    "%@ 旧版本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ old versions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 旧版本"
           }
         }
       }
@@ -329,6 +361,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@还启动过；删了这台模拟器上装的应用和数据就没了"
+          }
+        }
+      }
+    },
+    "%@还在改这个项目；删了要重新装依赖、重新编译": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worked on %@; deleting means reinstalling dependencies and rebuilding"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@还在改这个项目；删了要重新装依赖、重新编译"
           }
         }
       }
@@ -485,6 +533,22 @@
         }
       }
     },
+    "Android 构建缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android build cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android 构建缓存"
+          }
+        }
+      }
+    },
     "Apple 智能、Siri、听写和翻译": {
       "localizations": {
         "en": {
@@ -513,6 +577,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "Apple 智能、Siri、听写和翻译的模型"
+          }
+        }
+      }
+    },
+    "Bazel 缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bazel cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bazel 缓存"
+          }
+        }
+      }
+    },
+    "Bun 缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bun cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bun 缓存"
+          }
+        }
+      }
+    },
+    "Bundler / RubyGems 缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bundler / RubyGems cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bundler / RubyGems 缓存"
+          }
+        }
+      }
+    },
+    "CPAN 下载和编译目录（Perl）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CPAN downloads and builds (Perl)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CPAN 下载和编译目录（Perl）"
+          }
+        }
+      }
+    },
+    "Carthage 缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carthage cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carthage 缓存"
           }
         }
       }
@@ -725,6 +869,70 @@
         }
       }
     },
+    "CocoaPods 缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CocoaPods cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CocoaPods 缓存"
+          }
+        }
+      }
+    },
+    "Composer 缓存（PHP）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Composer cache (PHP)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Composer 缓存（PHP）"
+          }
+        }
+      }
+    },
+    "Corepack 缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corepack cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corepack 缓存"
+          }
+        }
+      }
+    },
+    "Dart / Flutter 包缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dart / Flutter package cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dart / Flutter 包缓存"
+          }
+        }
+      }
+    },
     "Deep Clean": {
       "localizations": {
         "en": {
@@ -773,6 +981,102 @@
         }
       }
     },
+    "Deno 缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deno cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deno 缓存"
+          }
+        }
+      }
+    },
+    "Docker 停止的容器和构建缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker stopped containers and build cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker 停止的容器和构建缓存"
+          }
+        }
+      }
+    },
+    "Electron 下载缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Electron download cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Electron 下载缓存"
+          }
+        }
+      }
+    },
+    "Go 模块下载缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go module download cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go 模块下载缓存"
+          }
+        }
+      }
+    },
+    "Go 编译缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go build cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go 编译缓存"
+          }
+        }
+      }
+    },
+    "Gradle 缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gradle cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gradle 缓存"
+          }
+        }
+      }
+    },
     "Homebrew 下载缓存": {
       "localizations": {
         "en": {
@@ -785,6 +1089,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Homebrew 下载缓存"
+          }
+        }
+      }
+    },
+    "Homebrew 旧版本和下载": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Homebrew old versions and downloads"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Homebrew 旧版本和下载"
+          }
+        }
+      }
+    },
+    "Ivy / sbt / Coursier 缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ivy / sbt / Coursier cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ivy / sbt / Coursier 缓存"
+          }
+        }
+      }
+    },
+    "Lima / Colima 镜像下载缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lima / Colima image download cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lima / Colima 镜像下载缓存"
           }
         }
       }
@@ -805,6 +1157,22 @@
         }
       }
     },
+    "Maven 本地仓库": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maven local repository"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maven 本地仓库"
+          }
+        }
+      }
+    },
     "Microsoft 应用": {
       "localizations": {
         "en": {
@@ -817,6 +1185,166 @@
           "stringUnit": {
             "state": "translated",
             "value": "Microsoft 应用"
+          }
+        }
+      }
+    },
+    "NuGet 包缓存（.NET）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NuGet package cache (.NET)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NuGet 包缓存（.NET）"
+          }
+        }
+      }
+    },
+    "PDM 缓存（Python）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDM cache (Python)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDM 缓存（Python）"
+          }
+        }
+      }
+    },
+    "Pipenv 缓存（Python）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pipenv cache (Python)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pipenv 缓存（Python）"
+          }
+        }
+      }
+    },
+    "Playwright 浏览器": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playwright browsers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playwright 浏览器"
+          }
+        }
+      }
+    },
+    "Poetry 缓存（Python）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poetry cache (Python)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poetry 缓存（Python）"
+          }
+        }
+      }
+    },
+    "Puppeteer 浏览器": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puppeteer browsers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puppeteer 浏览器"
+          }
+        }
+      }
+    },
+    "Rust（Cargo）下载缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rust (Cargo) download cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rust（Cargo）下载缓存"
+          }
+        }
+      }
+    },
+    "Swift Package Manager 缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swift Package Manager cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swift Package Manager 缓存"
+          }
+        }
+      }
+    },
+    "Tart 镜像缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tart image cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tart 镜像缓存"
+          }
+        }
+      }
+    },
+    "TypeScript 类型缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TypeScript types cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TypeScript 类型缓存"
           }
         }
       }
@@ -869,6 +1397,22 @@
         }
       }
     },
+    "Xcode 测试用模拟器": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode test simulators"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode 测试用模拟器"
+          }
+        }
+      }
+    },
     "Xcode 编译缓存": {
       "localizations": {
         "en": {
@@ -881,6 +1425,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Xcode 编译缓存"
+          }
+        }
+      }
+    },
+    "Yarn 缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yarn cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yarn 缓存"
+          }
+        }
+      }
+    },
+    "conda 用不上的包": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unused conda packages"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "conda 用不上的包"
+          }
+        }
+      }
+    },
+    "conda 用户包缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "conda user package cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "conda 用户包缓存"
           }
         }
       }
@@ -949,6 +1541,38 @@
         }
       }
     },
+    "mise 缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mise cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mise 缓存"
+          }
+        }
+      }
+    },
+    "node-gyp 头文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "node-gyp headers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "node-gyp 头文件"
+          }
+        }
+      }
+    },
     "npm 缓存": {
       "localizations": {
         "en": {
@@ -993,6 +1617,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "pip、uv、npm 等工具装的东西。其中的缓存在\"开发者垃圾\"里"
+          }
+        }
+      }
+    },
+    "pnpm 仓库": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pnpm store"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pnpm 仓库"
+          }
+        }
+      }
+    },
+    "pre-commit 环境": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pre-commit environments"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pre-commit 环境"
           }
         }
       }
@@ -1169,6 +1825,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "下载文件夹里的旧安装包"
+          }
+        }
+      }
+    },
+    "下载的安装包和没有环境在用的包，由 conda 自己清理；你的环境不受影响": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloaded tarballs and packages no environment uses, cleaned by conda itself; your environments aren't affected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载的安装包和没有环境在用的包，由 conda 自己清理；你的环境不受影响"
           }
         }
       }
@@ -1413,6 +2085,22 @@
         }
       }
     },
+    "其他已卸载应用的残留": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other uninstalled apps' leftovers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他已卸载应用的残留"
+          }
+        }
+      }
+    },
     "其他已用": {
       "localizations": {
         "en": {
@@ -1457,6 +2145,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "删了要重新下载 %@"
+          }
+        }
+      }
+    },
+    "删停止的容器、没用的网络、没标签的镜像和构建缓存；数据卷和有标签的镜像不动。删了不能恢复": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removes stopped containers, unused networks, untagged images and build cache; volumes and tagged images stay. Can't be undone"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删停止的容器、没用的网络、没标签的镜像和构建缓存；数据卷和有标签的镜像不动。删了不能恢复"
           }
         }
       }
@@ -1521,6 +2225,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "删除这个模拟器系统？"
+          }
+        }
+      }
+    },
+    "升级后留下的旧版本和安装包，由 Homebrew 自己清理；装着的软件不受影响": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Old versions and downloads left after upgrades, cleaned by Homebrew itself; installed software isn't affected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "升级后留下的旧版本和安装包，由 Homebrew 自己清理；装着的软件不受影响"
           }
         }
       }
@@ -2489,6 +3209,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已经 %lld 天没下载新东西了，但可能还在读；删了要重新下载 %@"
+          }
+        }
+      }
+    },
+    "已经 %lld 天没动这个项目了。要用时重新装依赖、重新编译就回来了": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untouched for %lld days. Reinstall dependencies and rebuild when you need it"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已经 %lld 天没动这个项目了。要用时重新装依赖、重新编译就回来了"
           }
         }
       }
@@ -4313,6 +5049,22 @@
         }
       }
     },
+    "现在用的是 %@，旧版本不会再用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is in use; old versions won't be used again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现在用的是 %@，旧版本不会再用"
+          }
+        }
+      }
+    },
     "现在重新打开": {
       "localizations": {
         "en": {
@@ -4745,6 +5497,22 @@
         }
       }
     },
+    "要用时重新装依赖、重新编译就回来了": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reinstall dependencies and rebuild when you need it"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要用时重新装依赖、重新编译就回来了"
+          }
+        }
+      }
+    },
     "设置已经关掉，但模型所在的位置受保护，没有删": {
       "localizations": {
         "en": {
@@ -4885,6 +5653,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "这些应用已经卸载了：%@。它们留下的数据（包括聊天记录和设置）会移到废纸篓，清空前都能找回。"
+          }
+        }
+      }
+    },
+    "这些应用已经卸载了：%@。留下的都是小文件夹和设置文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These apps are uninstalled: %@. What's left are small folders and settings files"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些应用已经卸载了：%@。留下的都是小文件夹和设置文件"
           }
         }
       }

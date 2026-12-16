@@ -37,7 +37,8 @@ extension Scanner {
     public static func live(includeCommands: Bool = true) -> Scanner {
         var providers: [any ItemProvider] = [JetBrainsProvider(), StaticRuleProvider(rules: BuiltInRules.all)]
         if includeCommands { providers.append(SimulatorProvider()) }
-        providers += [DeviceSupportProvider(), DownloadsInstallersProvider(), LibraryCachesProvider(), AppDataCachesProvider(), UninstalledLeftoversProvider()]
+        providers += [DeviceSupportProvider(), DownloadsInstallersProvider(), LibraryCachesProvider(), AppDataCachesProvider(), UninstalledLeftoversProvider(),
+                      ProjectArtifactsProvider(), DevToolCommandsProvider(), OldToolVersionsProvider()]
         return Scanner(providers: providers)
     }
 }

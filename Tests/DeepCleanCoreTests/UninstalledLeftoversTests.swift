@@ -59,6 +59,58 @@ import Testing
         #expect(items.isEmpty, "\(items.keys.sorted())")
     }
 
+    /// 卸载了的 Zed、Orca、GitHub Desktop、Ghostty：应用支持文件夹按应用名或 bundle ID 起名，连同缓存、设置一起清。
+    /// 装着的（VS Code 的 Code、Muse 的 com.meta.*）、认不出是谁的（Google、Hatch）不动。
+    @Test func appSupportFoldersOfUninstalledApps() async throws {
+        let h = try TempHome()
+        try h.file("Library/Application Support/Zed/db/x", bytes: 1_000)
+        try h.file("Library/Caches/dev.zed.Zed/x")
+        try h.file("Library/Preferences/dev.zed.Zed.plist")
+        try h.file("Library/Application Support/orca/Cookies")
+        try h.file("Library/Preferences/com.stablyai.orca.plist")
+        try h.file("Library/Application Support/GitHub Desktop/x")
+        try h.file("Library/Application Support/com.mitchellh.ghostty/x")
+        try h.file("Library/Preferences/com.mitchellh.ghostty.plist")
+        try h.file("Library/Application Support/Code/x")
+        try h.file("Library/Application Support/Google/x")
+        try h.file("Library/Application Support/Hatch/x")
+        try h.file("Library/Application Support/com.meta.prototypes.endo.tokens/x")
+        let apps = [InstalledApp(url: h.url("Applications/Visual Studio Code.app"), bundleID: "com.microsoft.VSCode", name: "Visual Studio Code"),
+                    InstalledApp(url: h.url("Applications/Muse.app"), bundleID: "com.meta.endo", name: "Muse")]
+        let items = try await scan(h, apps: apps)
+        let rel = { (item: CleanItem?) in (item?.paths ?? []).map { String($0.path.dropFirst(h.url("Library").path.count + 1)) }.sorted() }
+        #expect(rel(items["leftover.dev.zed.Zed"]) == ["Application Support/Zed", "Caches/dev.zed.Zed", "Preferences/dev.zed.Zed.plist"])
+        #expect(items["leftover.dev.zed.Zed"]?.title == "Zed（已卸载）留下的数据")
+        #expect(rel(items["leftover.com.stablyai.orca"]) == ["Application Support/orca", "Preferences/com.stablyai.orca.plist"])
+        #expect(rel(items["leftover.com.github.GitHubClient"]) == ["Application Support/GitHub Desktop"])
+        #expect(rel(items["leftover.com.mitchellh.ghostty"]) == ["Application Support/com.mitchellh.ghostty",
+                                                                 "Preferences/com.mitchellh.ghostty.plist"])
+        #expect(items.count == 4, "\(items.keys.sorted())")
+    }
+
+    /// 一堆几 KB 的残留（卸载了的浏览器留个空文件夹）：合成一项，不一个个列。
+    @Test func tinyLeftoversAreMergedIntoOneItem() async throws {
+        let h = try TempHome()
+        try h.file("Library/Application Support/Arc/x", bytes: 100)
+        try h.file("Library/Application Support/Vivaldi/x", bytes: 100)
+        try h.file("Library/Application Support/Zed/x", bytes: 2_000_000)
+        let out = try await UninstalledLeftoversProvider(minimumBytes: 1_000_000, isRegistered: { _ in false })
+            .items(in: testEnvironment(h, fda: true))
+        let byID = Dictionary(uniqueKeysWithValues: out.items.map { ($0.ruleID, $0) })
+        #expect(Set(byID.keys) == ["leftover.dev.zed.Zed", "leftover.small"])
+        let small = try #require(byID["leftover.small"])
+        #expect(small.paths.map(\.lastPathComponent).sorted() == ["Arc", "Vivaldi"])
+        #expect(small.consequence.contains("Arc") && small.consequence.contains("Vivaldi"))
+        #expect(small.safety == .safe)
+    }
+
+    /// 系统还知道这个应用（装在别处）：不算残留。
+    @Test func registeredAppIsNotALeftover() async throws {
+        let h = try TempHome()
+        try h.file("Library/Application Support/Zed/x")
+        #expect(try await scan(h, registered: ["dev.zed.Zed"]).isEmpty)
+    }
+
     @Test func needsFullDiskAccess() async throws {
         let h = try TempHome()
         try h.file("Library/Containers/com.tencent.xinWeChat/Data/x")

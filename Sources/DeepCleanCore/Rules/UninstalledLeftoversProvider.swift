@@ -26,6 +26,50 @@ public struct UninstalledLeftoversProvider: ItemProvider {
         "com.pdfeditor.pdfeditormac": "PDFgear", "com.openai.codex": "Codex", "com.duckduckgo.macos": "DuckDuckGo",
         "com.canva.affinity": "Affinity", "com.adobe.growthsdk": "Adobe", "com.adobe.ngl": "Adobe",
     ]
+    /// 按应用名起名的应用支持文件夹：文件夹名 → (显示名, 这个应用可能的 bundle ID)。只认清单里的。
+    static let knownFolders: [(folder: String, name: String, ids: [String])] = [
+        ("Zed", "Zed", ["dev.zed.Zed", "dev.zed.Zed-Preview"]),
+        ("orca", "Orca", ["com.stablyai.orca"]),
+        ("Codex", "Codex", ["com.openai.codex"]),
+        ("OpenAI", "ChatGPT", ["com.openai.chat"]),
+        ("GitHub Desktop", "GitHub Desktop", ["com.github.GitHubClient"]),
+        ("Podman Desktop", "Podman Desktop", ["io.podmandesktop.PodmanDesktop", "io.podman_desktop.PodmanDesktop"]),
+        ("Arc", "Arc", ["company.thebrowser.Browser"]),
+        ("BraveSoftware", "Brave", ["com.brave.Browser", "com.brave.Browser.beta", "com.brave.Browser.nightly"]),
+        ("Chromium", "Chromium", ["org.chromium.Chromium"]),
+        ("Vivaldi", "Vivaldi", ["com.vivaldi.Vivaldi"]),
+        ("Vivaldi Snapshot", "Vivaldi Snapshot", ["com.vivaldi.Vivaldi.snapshot"]),
+        ("Microsoft Edge", "Microsoft Edge", ["com.microsoft.edgemac"]),
+        ("Microsoft Edge Beta", "Microsoft Edge Beta", ["com.microsoft.edgemac.Beta"]),
+        ("Microsoft Edge Canary", "Microsoft Edge Canary", ["com.microsoft.edgemac.Canary"]),
+        ("Microsoft Edge Dev", "Microsoft Edge Dev", ["com.microsoft.edgemac.Dev"]),
+        ("Mozilla", "Firefox", ["org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition", "org.mozilla.nightly",
+                                "org.mozilla.thunderbird"]),
+        ("Firefox", "Firefox", ["org.mozilla.firefox"]),
+        ("Antigravity", "Antigravity", ["com.google.antigravity"]),
+        ("BetterDisplay", "BetterDisplay", ["pro.betterdisplay.BetterDisplay"]),
+        ("ZoomUpdater", "Zoom", ["us.zoom.xos"]), ("zoom.us", "Zoom", ["us.zoom.xos"]),
+        ("Cursor", "Cursor", ["com.todesktop.230313mzl4w4u92"]),
+        ("Code", "VS Code", ["com.microsoft.VSCode"]),
+        ("Code - Insiders", "VS Code Insiders", ["com.microsoft.VSCodeInsiders"]),
+        ("Windsurf", "Windsurf", ["com.exafunction.windsurf"]),
+        ("Slack", "Slack", ["com.tinyspeck.slackmacgap"]),
+        ("discord", "Discord", ["com.hnc.Discord"]),
+        ("Notion", "Notion", ["notion.id"]),
+        ("Spotify", "Spotify", ["com.spotify.client"]),
+        ("Postman", "Postman", ["com.postmanlabs.mac"]),
+        ("Figma", "Figma", ["com.figma.Desktop"]),
+        ("Ollama", "Ollama", ["com.electron.ollama"]),
+        ("LM Studio", "LM Studio", ["ai.elementlabs.lmstudio"]),
+        ("obsidian", "Obsidian", ["md.obsidian"]),
+        ("Zotero", "Zotero", ["org.zotero.zotero"]),
+        ("LarkShell", tr("飞书"), ["com.electron.lark"]),
+        ("Sogou", tr("搜狗输入法"), ["com.sogou.inputmethod.sogou"]),
+    ]
+    /// 不在"应用程序"里、但也算装着的东西：输入法、系统设置面板。
+    static let extraBundleDirs = ["/Library/Input Methods", "Library/Input Methods", "/Library/PreferencePanes",
+                                  "Library/PreferencePanes", "/Applications/Utilities"]
+
     /// 和 bundle ID 同名的其他资料文件夹。
     static let otherDirs = ["Application Support", "Caches", "Preferences", "Saved Application State",
                             "HTTPStorages", "WebKit", "Logs"]
@@ -52,8 +96,12 @@ public struct UninstalledLeftoversProvider: ItemProvider {
 
     public func items(in env: ScanEnvironment) async throws -> ProviderOutput {
         guard env.hasFullDiskAccess else { return ProviderOutput(items: [], softPaths: []) }
+        let extra = Self.extraBundleDirs.flatMap { path -> [String] in
+            let dir = path.hasPrefix("/") ? URL(filePath: path) : env.home.appending(path: path, directoryHint: .isDirectory)
+            return LibraryCachesProvider.children(of: dir).compactMap { Self.bundleID(of: dir.appending(path: $0)) }
+        }
         let known = Set((env.installedApps.map(\.bundleID) + env.installedApps.flatMap { Self.embeddedBundleIDs(of: $0.url) }
-                         + env.runningBundleIDs).map { $0.lowercased() })
+                         + env.runningBundleIDs + extra).map { $0.lowercased() })
         let knownKeys = Set(known.compactMap { Self.components($0, 3) })
         let vendors = Set(known.compactMap { Self.components($0, 2) })
         let names = Set(env.installedApps.flatMap { [$0.name.lowercased(), $0.url.deletingPathExtension().lastPathComponent.lowercased()] })
@@ -80,10 +128,15 @@ public struct UninstalledLeftoversProvider: ItemProvider {
         var order: [String] = []
         var keys: [String: String] = [:]  // 小写 key → 第一次见到的写法
         var paths: [String: [URL]] = [:]
+        var titles: [String: String] = [:]
+        var allIDs: [String: [String]] = [:]  // 小写 key → 这个应用所有可能的 bundle ID（小写）
         func add(_ url: URL, key: String) {
             let l = key.lowercased()
             if keys[l] == nil { keys[l] = key; order.append(l) }
-            paths[l, default: []].append(url)
+            let path = url.standardizedFileURL.path(percentEncoded: false).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            if !(paths[l] ?? []).contains(where: {
+                $0.standardizedFileURL.path(percentEncoded: false).trimmingCharacters(in: CharacterSet(charactersIn: "/")) == path
+            }) { paths[l, default: []].append(url) }
         }
         let containers = library.appending(path: "Containers", directoryHint: .isDirectory)
         for name in LibraryCachesProvider.children(of: containers) {
@@ -91,6 +144,31 @@ public struct UninstalledLeftoversProvider: ItemProvider {
             guard let key = Self.components(id, 3), !inUse(id) else { continue }
             add(containers.appending(path: name, directoryHint: .isDirectory), key: key)
         }
+        // 应用支持文件夹：按 bundle ID 起名的和容器一样判断；按应用名起名的只认清单里的
+        let support = library.appending(path: "Application Support", directoryHint: .isDirectory)
+        let supportNames = LibraryCachesProvider.children(of: support)
+        for name in supportNames {
+            let id = Self.strip(name)
+            guard let key = Self.components(id, 3), !inUse(id) else { continue }
+            add(support.appending(path: name, directoryHint: .isDirectory), key: key)
+        }
+        func appInUse(_ id: String) -> Bool {
+            let l = id.lowercased()
+            return known.contains { l == $0 || l.hasPrefix($0 + ".") } || isRegistered(id)
+        }
+        for entry in Self.knownFolders {
+            guard let folder = supportNames.first(where: { $0.lowercased() == entry.folder.lowercased() }),
+                  !names.contains(entry.folder.lowercased()), !entry.ids.contains(where: appInUse) else { continue }
+            let key = entry.ids[0]
+            add(support.appending(path: folder, directoryHint: .isDirectory), key: key)
+            titles[key.lowercased()] = entry.name
+            allIDs[key.lowercased()] = entry.ids.map { $0.lowercased() }
+            for dir in ["Caches", "Logs"] {
+                let url = library.appending(path: "\(dir)/\(folder)", directoryHint: .isDirectory)
+                if FileSystem.lexists(url) { add(url, key: key) }
+            }
+        }
+
         // 共享容器常被几个应用一起用（WhatsApp 用 Facebook 的）：只跟着确认卸载了的应用走
         let groups = library.appending(path: "Group Containers", directoryHint: .isDirectory)
         for name in LibraryCachesProvider.children(of: groups) {
@@ -102,24 +180,44 @@ public struct UninstalledLeftoversProvider: ItemProvider {
             let parent = library.appending(path: dir, directoryHint: .isDirectory)
             for name in LibraryCachesProvider.children(of: parent) {
                 let l = name.lowercased()
-                guard let key = order.first(where: { l == $0 || l.hasPrefix($0 + ".") }) else { continue }
+                guard let key = order.first(where: { k in
+                    (allIDs[k] ?? [k]).contains { l == $0 || l.hasPrefix($0 + ".") }
+                }) else { continue }
                 add(parent.appending(path: name, directoryHint: .inferFromPath), key: keys[key]!)
             }
         }
 
         var items: [CleanItem] = []
+        var small: [(name: String, paths: [URL])] = []
         for l in order {
             let found = paths[l]!.sorted { $0.path < $1.path }
             let bytes = found.reduce(Int64(0)) { $0 + DiskUsage.allocatedSize(of: $1).bytes }
-            guard bytes >= minimumBytes else { continue }
             let key = keys[l]!
-            let name = Self.displayNames[l] ?? key
+            let name = titles[l] ?? Self.displayNames[l] ?? key
+            guard bytes >= minimumBytes else {
+                small.append((name, found))
+                continue
+            }
             items.append(CleanItem(
                 ruleID: "leftover.\(key)", title: tr("\(name)（已卸载）留下的数据"), category: .apps,
                 safety: .safe, action: .trash, paths: found,
                 consequence: tr("\(name) 已经卸载了，这是它留下的数据（包括聊天记录和设置）。先移到废纸篓，清空前都能找回")))
         }
+        // 几 KB 的残留（卸载了的浏览器留下的空文件夹、设置文件）合成一项
+        if !small.isEmpty {
+            items.append(CleanItem(
+                ruleID: "leftover.small", title: tr("其他已卸载应用的残留"), category: .apps, safety: .safe, action: .trash,
+                paths: small.flatMap(\.paths),
+                consequence: tr("这些应用已经卸载了：\(small.map(\.name).joined(separator: tr("、")))。留下的都是小文件夹和设置文件")))
+        }
         return ProviderOutput(items: items, softPaths: [])
+    }
+
+    static func bundleID(of bundle: URL) -> String? {
+        let plist = bundle.appending(path: "Contents/Info.plist", directoryHint: .notDirectory)
+        guard let data = try? Data(contentsOf: plist),
+              let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return nil }
+        return info["CFBundleIdentifier"] as? String
     }
 
     /// 应用里自带的扩展、登录项、辅助程序的 bundle ID：它们的容器也算这个应用的。
