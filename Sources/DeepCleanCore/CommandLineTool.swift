@@ -22,6 +22,20 @@ public enum CommandLineTool {
         return .scan(paths: paths)
     }
 
+    /// 扫哪里：设置了 DEEPCLEAN_HOME 时和应用一样只扫那个测试用的家目录（也不跑 brew 之类的命令），否则扫真的家目录。
+    public static func scanSetup(processEnvironment: [String: String] = ProcessInfo.processInfo.environment)
+        -> (env: ScanEnvironment, scanner: Scanner) {
+        guard let fixture = processEnvironment["DEEPCLEAN_HOME"], !fixture.isEmpty else {
+            return (ScanEnvironment.live(), Scanner.live())
+        }
+        let home = URL(filePath: fixture, directoryHint: .isDirectory).resolvingSymlinksInPath()
+        let appDirs = [home.appending(path: "Applications", directoryHint: .isDirectory)]
+        let env = ScanEnvironment(home: home, applicationsDirs: appDirs, installedApps: InstalledApps.scan(dirs: appDirs),
+                                  hasFullDiskAccess: Permissions.hasFullDiskAccess(probes: Permissions.liveProbes(home: home)),
+                                  commandRunner: ProcessCommandRunner(), now: Date())
+        return (env, Scanner.live(includeCommands: false))
+    }
+
     public static func usage() -> String {
         tr("""
         macslim：在终端里用 Mac瘦身 扫描磁盘。只读，不会改动或删除任何文件。

@@ -15,9 +15,9 @@ case .invalid(let argument):
     FileHandle.standardError.write(Data((CommandLineTool.unknownOption(argument) + "\n").utf8))
     exit(2)
 case .scan(let showPaths):
-    let env = ScanEnvironment.live()
+    let (env, scanner) = CommandLineTool.scanSetup()
     let policy = ProtectionPolicy(home: env.home, applicationsDirs: env.applicationsDirs)
-    let result = await Scanner.live().scan(env: env, basePolicy: policy)
+    let result = await scanner.scan(env: env, basePolicy: policy)
     print(CommandLineTool.report(result, home: env.home, running: WorkspaceRunningApps().runningBundleIDs(),
                                  showPaths: showPaths, hasFullDiskAccess: env.hasFullDiskAccess))
 }

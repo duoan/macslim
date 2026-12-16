@@ -94,6 +94,11 @@ fill "Library/Caches/JetBrains/PyCharm2026.2" 2400
 fill "Library/Logs/JetBrains/PyCharm2026.2" 60
 fill "Library/Application Support/JetBrains/PyCharm2026.3" 400
 fill "Library/Caches/JetBrains/PyCharm2026.3" 1800
+# IDE 自己的代码修改记录（Local History）放在缓存文件夹里，但没有别的备份：哪个版本的都永远不碰
+fill "Library/Caches/JetBrains/PyCharm2026.3/LocalHistory" 40
+fill "Library/Caches/JetBrains/PyCharm2026.2/LocalHistory" 20
+fill "Library/Caches/Google/AndroidStudio2025.1/LocalHistory" 20
+fill "Library/Caches/Google/AndroidStudio2025.1/caches" 300
 
 # ── 应用缓存、更新包 ─────────────────────────────────────
 fill "Library/Application Support/LarkShell/update/update.noindex" 2400
@@ -125,6 +130,9 @@ fill "Library/Application Support/Spotify/PersistentCache" 800
 fill "Library/Application Support/discord/Cache" 400
 fill "Library/Application Support/Slack/Service Worker" 650
 fill .cursor/extensions 340   # Cursor 已经卸载，家目录里的隐藏文件夹还在
+# 命令行工具的设置文件夹：里面有设置、登录信息和历史，就算找不到命令也只列出来、不打勾
+fill .aider/caches 30; echo "model: sonnet" > .aider/.aider.conf.yml
+mkdir -p .claude/agents; echo "# My rules" > .claude/CLAUDE.md; echo '{}' > .claude/settings.json
 
 # ── 项目：依赖和编译产物 ─────────────────────────────────
 # 空的 git 索引（版本 2、没有文件、全 0 校验和）：读不懂的索引 MacSlim 当成"都被 git 管着"，项目就不会列出来

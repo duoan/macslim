@@ -87,3 +87,13 @@ import Testing
         #expect(!other.contains(h.root.path))
     }
 }
+
+@Suite struct CommandLineFixtureTests {
+    /// 设置了 DEEPCLEAN_HOME 的话，命令行和应用一样只扫那个假家目录，不扫真的家目录。
+    @Test func scansTheTestHomeWhenSet() throws {
+        let h = try TempHome()
+        let setup = CommandLineTool.scanSetup(processEnvironment: ["DEEPCLEAN_HOME": h.root.path])
+        #expect(setup.env.home.resolvingSymlinksInPath() == h.root.resolvingSymlinksInPath())
+        #expect(setup.env.applicationsDirs.allSatisfy { $0.path.hasPrefix(setup.env.home.path) })
+    }
+}
