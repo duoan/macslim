@@ -85,6 +85,12 @@ import Testing
         #expect(SpaceLens.slice(atFraction: 1.0, in: given)?.id == "a")
     }
 
+    @Test func emptyFoldersAreNotListed() {
+        let listed = SpaceLens.listed([node("big", 500), node("cache", 0), node("small", 1), node("npm", 0)])
+        #expect(listed.map(\.name) == ["big", "small"])
+        #expect(SpaceLens.listed([node("cache", 0)]).isEmpty)
+    }
+
     @Test func diskRootSkipsTheMirrorEntries() {
         for path in ["/.nofollow", "/.resolve", "/.vol", "/System/Volumes", "/dev", "/Volumes"] {
             #expect(SpaceLens.diskRootSkips.contains(path))

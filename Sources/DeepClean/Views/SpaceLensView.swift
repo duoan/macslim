@@ -30,7 +30,7 @@ struct SpaceLensView: View {
         VStack(spacing: 0) {
             breadcrumb
             Divider()
-            if let level, level.nodes.isEmpty, level.hidden == 0, level.pending.isEmpty {
+            if let level, SpaceLens.listed(level.nodes).isEmpty, level.hidden == 0, level.pending.isEmpty {
                 // 空的环什么也说明不了
                 ContentUnavailableView(level.unreadable.isEmpty ? tr("这个文件夹是空的") : tr("没有权限读这个文件夹"),
                                        systemImage: level.unreadable.isEmpty ? "folder" : "lock")
@@ -113,7 +113,7 @@ struct SpaceLensView: View {
             Divider()
             let biggest = max(level.nodes.first?.bytes ?? 1, level.hidden, 1)
             List {
-                ForEach(level.nodes) { node in
+                ForEach(SpaceLens.listed(level.nodes)) { node in
                     row(node, color: colors[node.url.path], total: biggest)
                 }
                 if level.hidden > 0 { hiddenRow(level.hidden, total: biggest) }

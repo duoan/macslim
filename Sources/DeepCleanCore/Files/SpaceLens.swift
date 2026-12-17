@@ -96,6 +96,12 @@ public enum SpaceLens {
         }
     }
 
+    /// 列表里显示的子项：0 字节的（空文件夹、清理后剩下的空壳）不列，列出来只是一排 0 KB。
+    /// 读不到的子项也是 0 字节，它们在列表下面的"没有权限读"里单独说。
+    public static func listed(_ nodes: [SpaceNode]) -> [SpaceNode] {
+        nodes.filter { $0.bytes > 0 }
+    }
+
     /// 最多 maxSlices 块；占比小于 minFraction 的和放不下的，合成一块"其他"。各块之和等于全部子项之和，
     /// 再加上 hidden（磁盘已用、但哪个文件夹都没算进去的部分）单独一块，放在最后。
     public static func slices(_ nodes: [SpaceNode], hidden: Int64 = 0, maxSlices: Int = 12,
