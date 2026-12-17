@@ -14,7 +14,8 @@ import Testing
         let result = await Scanner(providers: [claimer, StaticRuleProvider(rules: logsRule)])
             .scan(env: testEnvironment(h), basePolicy: testPolicy(h))
         let logs = try #require(result.items.first { $0.ruleID == "user.logs" })
-        #expect(paths(logs.paths) == [h.url("Library/Logs/Other").path])
+        // 认领走的只是旧版本那一个文件夹：JetBrains 文件夹里别的日志还是用户日志
+        #expect(Set(paths(logs.paths)) == [h.url("Library/Logs/Other").path, h.url("Library/Logs/JetBrains/PyCharm2026.3").path])
         #expect(result.items.contains { $0.ruleID == "jetbrains.old" })
     }
 
@@ -64,7 +65,7 @@ import Testing
         try h.chmod("Library/Caches/thing/locked", 0o000)
         let p = FakeProvider(id: "p", output: ProviderOutput(items: [item("t", [dir])], softPaths: []))
         let result = await Scanner(providers: [p]).scan(env: testEnvironment(h), basePolicy: testPolicy(h))
-        #expect(result.skipped == [SkippedPath(url: h.url("Library/Caches/thing/locked"), reason: "无权限，已跳过")])
+        #expect(result.skipped == [SkippedPath(url: h.url("Library/Caches/thing/locked"), reason: "无权限，已跳过", category: .apps)])
         #expect((result.items.first?.bytes ?? 0) >= 10_000)
     }
 
@@ -76,6 +77,36 @@ import Testing
         let result = await Scanner(providers: [bad, good]).scan(env: testEnvironment(h), basePolicy: testPolicy(h))
         #expect(result.items.map(\.ruleID) == ["ok"])
         #expect(result.skipped.map(\.reason) == ["扫描失败：bad"])
+    }
+
+    /// QA B4：每一页只列自己类别里跳过的位置。跳过的位置记下是哪一类的项目量到的；整个 provider 失败的不属于哪一类，
+    /// 只在一键瘦身（所有类别）那页列。
+    @Test func skippedPathsCarryTheirCategory() async throws {
+        let h = try TempHome()
+        let dev = try h.dir("Library/Caches/dev")
+        try h.file("Library/Caches/dev/ok", bytes: 10_000)
+        try h.file("Library/Caches/dev/locked/x", bytes: 10_000)
+        let logs = try h.dir("Library/Logs/app")
+        try h.file("Library/Logs/app/ok.log", bytes: 10_000)
+        try h.file("Library/Logs/app/locked/x.log", bytes: 10_000)
+        for locked in ["Library/Caches/dev/locked", "Library/Logs/app/locked"] { try h.chmod(locked, 0o000) }
+        defer { for locked in ["Library/Caches/dev/locked", "Library/Logs/app/locked"] { try? h.chmod(locked, 0o755) } }
+        let p = FakeProvider(id: "p", output: ProviderOutput(
+            items: [item("d", [dev], category: .developer), item("l", [logs], category: .logs)], softPaths: []))
+        let bad = FakeProvider(id: "bad", fails: true)
+        let result = await Scanner(providers: [p, bad]).scan(env: testEnvironment(h), basePolicy: testPolicy(h))
+
+        let devSkip = try #require(result.skipped.first { $0.url == h.url("Library/Caches/dev/locked") })
+        #expect(devSkip.category == .developer)
+        let logSkip = try #require(result.skipped.first { $0.url == h.url("Library/Logs/app/locked") })
+        #expect(logSkip.category == .logs)
+        let failed = try #require(result.skipped.first { $0.reason == "扫描失败：bad" })
+        #expect(failed.category == nil)
+
+        // 开发者页只看到开发者的；一键瘦身页（不限类别）看到全部，包括不属于哪一类的
+        #expect(result.skipped(in: [.developer]) == [devSkip])
+        #expect(result.skipped(in: [.browser, .apps, .systemCache]).isEmpty)
+        #expect(Set(result.skipped(in: nil)) == [devSkip, logSkip, failed])
     }
 
     @Test func resultsSortedByCategoryThenSize() async throws {
@@ -188,7 +219,8 @@ import Testing
         defer { try? h.chmod("Library/Caches/com.qa.huge/locked", 0o755) }
         let result = await scanItems(h, [item("c", [h.url("Library/Caches/com.qa.huge")])])
         #expect(result.items.isEmpty)
-        #expect(result.skipped.contains(SkippedPath(url: h.url("Library/Caches/com.qa.huge"), reason: SkippedPath.tooManyPieces)),
+        #expect(result.skipped.contains(SkippedPath(url: h.url("Library/Caches/com.qa.huge"), reason: SkippedPath.tooManyPieces,
+                                                    category: .apps)),
                 "\(result.skipped)")
     }
 
@@ -242,6 +274,7 @@ import Testing
         let old = try #require(result.items.first { $0.ruleID == "jetbrains.old.PyCharm2026.2" })
         #expect(paths(old.paths).contains(h.url("Library/Logs/JetBrains/PyCharm2026.2").path))
         let logs = try #require(result.items.first { $0.ruleID == "user.logs" })
-        #expect(paths(logs.paths) == [h.url("Library/Logs/Other").path])
+        // 正在用的版本的日志和别的应用的一样是用户日志
+        #expect(Set(paths(logs.paths)) == [h.url("Library/Logs/Other").path, h.url("Library/Logs/JetBrains/PyCharm2026.3").path])
     }
 }

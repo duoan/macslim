@@ -112,11 +112,12 @@ struct ScanResultsView: View {
                     }
                 }
             }
-            if let skipped = model.lastResult?.skipped, !skipped.isEmpty {
+            // 只列这一页的类别里跳过的；为什么跳过（无权限、拆不开、扫描失败）每一行自己说
+            if let skipped = model.lastResult?.skipped(in: categories), !skipped.isEmpty {
                 Section {
-                    DisclosureGroup("\(skipped.count) 个位置无权限，已跳过") {
+                    DisclosureGroup("\(skipped.count) 个位置已跳过") {
                         ForEach(skipped, id: \.self) { s in
-                            Text("\(s.url.path)  —  \(s.reason)")
+                            Text(verbatim: "\(model.env.displayPath(s.url))  —  \(s.reason)")
                                 .font(.caption.monospaced())
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)

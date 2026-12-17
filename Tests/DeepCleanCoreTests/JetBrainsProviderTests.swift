@@ -410,4 +410,43 @@ import Testing
         let after = try await JetBrainsProvider(isRegistered: { _ in false }).items(in: testEnvironment(h, apps: [idea]))
         #expect(tickedPaths(after.items).contains(settings), "\(after.items.map { ($0.ruleID, $0.safety) })")
     }
+    /// QA B6：旧版本加上装着的 GoLand，一键瘦身清掉勾上的全部再扫一次，不能冒出第一次没给的"用户日志"。
+    /// 正在用的版本的日志和别的应用的日志一样是用户日志：第一次就给；旧版本的日志归"旧版本数据"那一项。
+    @Test func rescanAfterCleaningOffersNothingTheFirstScanDidNot() async throws {
+        let h = try TempHome()
+        let goland = try ide(h, "GoLand", bundleID: "com.jetbrains.goland", dataDir: "GoLand2025.3")
+        try h.file("\(caches)/GoLand2024.1/caches/x", bytes: 50_000)
+        let oldLog = try h.file("\(logs)/GoLand2024.1/idea.log", bytes: 50_000)
+        try h.file("\(support)/GoLand2024.1/options/x.xml", bytes: 1_000)
+        let currentLog = try h.file("\(logs)/GoLand2025.3/idea.log", bytes: 1_000_000)
+        let toolboxLog = try h.file("\(logs)/Toolbox/toolbox.log", bytes: 10_000)
+        try h.file("\(support)/GoLand2025.3/options/x.xml", bytes: 1_000)
+        let scanner = Scanner.fixture(home: h.root, searchPath: "")
+        let env = testEnvironment(h, apps: [goland])
+
+        let first = await scanner.scan(env: env, basePolicy: testPolicy(h))
+        let userLogs = first.items.first { $0.ruleID == "user.logs" }
+        #expect(userLogs?.paths.contains { isInside(currentLog, $0) } == true, "\(first.items.map { ($0.ruleID, $0.paths) })")
+        #expect(userLogs?.paths.contains { isInside(toolboxLog, $0) } == true)
+        #expect(userLogs?.paths.contains { isInside(oldLog, $0) } == false)
+        #expect(first.items.first { $0.ruleID == "jetbrains.old.GoLand2024.1" }?.paths.contains { isInside(oldLog, $0) } == true)
+
+        let ticked = first.items.filter { $0.isDefaultSelected(running: []) }
+        _ = await testCleaner(h).clean(ticked, origin: .rule)
+        let second = await scanner.scan(env: env, basePolicy: testPolicy(h))
+        let fresh = second.items.filter { $0.isDefaultSelected(running: []) }
+        #expect(fresh.isEmpty, "rescan offers \(fresh.map { "\($0.title): \($0.paths.map(\.path))" })")
+    }
+    /// 没有旧版本时 JetBrains 日志文件夹整个是用户日志，里面的版本文件夹不再重复列、不重复算大小。
+    @Test func withoutOldVersionsTheWholeJetBrainsLogsFolderIsOfferedOnce() async throws {
+        let h = try TempHome()
+        let goland = try ide(h, "GoLand", bundleID: "com.jetbrains.goland", dataDir: "GoLand2025.3")
+        try h.file("\(logs)/GoLand2025.3/idea.log", bytes: 100_000)
+        try h.file("\(logs)/Toolbox/toolbox.log", bytes: 100_000)
+        let result = await Scanner.fixture(home: h.root, searchPath: "")
+            .scan(env: testEnvironment(h, apps: [goland]), basePolicy: testPolicy(h))
+        let userLogs = try #require(result.items.first { $0.ruleID == "user.logs" })
+        #expect(paths(userLogs.paths) == [h.url(logs).path])
+        #expect(userLogs.bytes == DiskUsage.allocatedSize(of: h.url(logs)).bytes)
+    }
 }

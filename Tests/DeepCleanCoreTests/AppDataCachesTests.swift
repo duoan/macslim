@@ -219,6 +219,30 @@ final class SetQuitter: AppQuitting, @unchecked Sendable {
         #expect(cleanup.plan([obsidian], running: []).nothingToClean == "没有需要清理的：这些缓存已经不在了")
     }
 
+    /// 确认框说"Obsidian 还开着，这次跳过 / 清理 VS Code 的"，确认之前 VS Code 的缓存在别处被删了：
+    /// 要清的本来就不在了，不能怪到早就说了要跳过的 Obsidian 头上。
+    @Test func expectedCachesGoneIsNotBlamedOnTheSkippedApp() async throws {
+        let h = try TempHome()
+        let obsidian = try obsidianCache(h)
+        try h.file("Library/Application Support/Code/Cache/x", bytes: 10_000)
+        let vscode = CleanItem(ruleID: "appcache.vscode", title: "VS Code · 应用内缓存", category: .apps, safety: .safe,
+                               action: .trash, paths: [h.url("Library/Application Support/Code/Cache")],
+                               ownerBundleIDs: ["com.microsoft.VSCode"], consequence: "")
+        let cleanup = AppCacheCleanup(quitter: NoAppQuitter(), cleaner: cleaner(h, running: ["md.obsidian"]))
+        let plan = cleanup.plan([vscode, obsidian], running: ["md.obsidian"])
+        #expect(plan.clean == [vscode])
+        #expect(plan.skip == [obsidian])
+
+        try FileManager.default.removeItem(at: h.url("Library/Application Support/Code"))
+        let result = await cleanup.run([vscode, obsidian])
+        #expect(result.cleaned == 0)
+        #expect(result.gone == ["VS Code · 应用内缓存"])
+        #expect(result.skipped == ["Obsidian · 应用内缓存"])
+        #expect(result.tone == .neutral)
+        #expect(result.message == "没有需要清理的：这些缓存已经不在了（Obsidian 还开着，没动）")
+        #expect(FileSystem.lexists(obsidian.paths[0]))
+    }
+
     @Test func resultToneSaysWhetherAnythingWasCleaned() async throws {
         let h = try TempHome()
         let obsidian = try obsidianCache(h)

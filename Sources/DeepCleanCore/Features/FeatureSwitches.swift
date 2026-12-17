@@ -177,13 +177,21 @@ public struct AppCacheCleanup: Sendable {
         public var skipped: [String]
         /// 应用没开、却没能移到废纸篓的项目标题（受保护、出错）。
         public var failed: [String] = []
+        /// 清理时缓存已经不在了的项目标题（比如确认之前在别处删掉了）。
+        public var gone: [String] = []
         /// 清掉了（全部或一部分路径）的项目数。0 就是什么都没清，界面上不能报成功。
         public var cleaned = 0
 
         /// 清了就是成功；什么都没清、因为应用开着或移不走是警告；缓存本来就不在了、没什么要清是中性的。
         public var tone: MessageTone {
             if cleaned > 0 { return .success }
-            return skipped.isEmpty && failed.isEmpty ? .neutral : .warning
+            return expectedWereGone ? .neutral : .warning
+        }
+
+        /// 什么都没清，是因为要清的本来就不在了：没有移不走的；开着跳过的那些在确认框里就说过这次不动，
+        /// 不能说成是它们让这次没清成。
+        private var expectedWereGone: Bool {
+            cleaned == 0 && failed.isEmpty && (skipped.isEmpty || !gone.isEmpty)
         }
 
         /// 清完显示的一句话。什么都没清时说没有清理、为什么，不说"0 KB 已移到废纸篓"。
@@ -191,8 +199,8 @@ public struct AppCacheCleanup: Sendable {
             let open = Self.names(skipped)
             let notMoved = Self.names(failed)
             var text: String
-            if cleaned == 0 && skipped.isEmpty && failed.isEmpty {
-                return Self.nothingLeft
+            if expectedWereGone {
+                return skipped.isEmpty ? Self.nothingLeft : Self.nothingLeft + tr("（\(open) 还开着，没动）")
             } else if cleaned == 0 && !skipped.isEmpty {
                 text = tr("没有清理：\(open) 还开着，退出后再试")
             } else if cleaned == 0 && !failed.isEmpty {
@@ -271,8 +279,13 @@ public struct AppCacheCleanup: Sendable {
         var quitted: [String] = []
         var ready: [CleanItem] = []
         var skipped: [String] = []
+        var gone: [String] = []
         // 缓存已经不在了、只剩空文件夹的没什么可清：不为它退出应用，也不算清了一项（Cleaner 对它会报"完成、0 字节"）
-        for item in items where Self.isPresent(item) {
+        for item in items {
+            guard Self.isPresent(item) else {
+                gone.append(item.title)
+                continue
+            }
             var clear = true
             for id in item.ownerBundleIDs where !quitted.contains(id) && quitter.isRunning(id) {
                 guard !Self.isNeverQuit(id) else {
@@ -286,7 +299,7 @@ public struct AppCacheCleanup: Sendable {
         let report = await cleaner.clean(ready, origin: .rule)
         for id in quitted { quitter.relaunch(id) }
         // 清了一部分的不算"还开着"：空间已经算进 freed，没移走的路径在清理记录里。
-        var result = Result(freed: report.bytes, skipped: skipped)
+        var result = Result(freed: report.bytes, skipped: skipped, gone: gone)
         for outcome in report.outcomes {
             switch outcome.status {
             case .done, .partial: result.cleaned += 1

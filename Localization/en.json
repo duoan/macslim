@@ -12,7 +12,6 @@
 "\n%lld items could not be deleted (usually because Full Disk Access is missing):\n"
 ],
 "%@\n\n共 %@，之后可以在\"清理记录\"里恢复。": "%@\n\n%@ in total. You can restore it later from History.",
-"%@  —  %@": "%@  —  %@",
 "%@ · 依赖和编译产物": "%@ · Dependencies and build output",
 "%@ · 应用内缓存": "%@ · In-app cache",
 "%@ 已经卸载了，这是它留下的数据（包括聊天记录和设置）。先移到废纸篓，清空前都能找回": "%@ was uninstalled; this is the data it left behind (including chats and settings). It goes to the Trash first, so you can get it back until you empty it",
@@ -46,6 +45,10 @@
 "%@（容器缓存）": "%@ (container cache)",
 "%@（已卸载）留下的数据": "%@ (uninstalled) leftover data",
 "%@，%lld 项没删": "%@, %lld not deleted",
+"%lld 个位置已跳过": [
+"Skipped %lld location",
+"Skipped %lld locations"
+],
 "%lld 个位置无权限，已跳过": [
 "Skipped %lld location without permission",
 "Skipped %lld locations without permission"
@@ -522,6 +525,7 @@
 "飞书、VS Code 这类应用存在自己文件夹里的网页和图形缓存，算在\"系统数据\"里。": "Web and graphics caches that apps like Feishu and VS Code keep in their own folders. They count toward System Data.",
 "飞书会在需要时重新下载更新": "Feishu downloads updates again when needed",
 "飞书更新包": "Feishu updates",
+"（%@ 还开着，没动）": " (Still open, left alone: %@)",
 "（共 %lld 个文件和文件夹）。": [
 " (%lld file or folder in all).",
 " (%lld files and folders in all)."

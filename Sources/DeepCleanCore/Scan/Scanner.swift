@@ -19,10 +19,13 @@ public protocol ItemProvider: Sendable {
 public struct SkippedPath: Hashable, Sendable {
     public var url: URL
     public var reason: String
+    /// 量哪一类的项目时跳过的。nil：不属于哪一类（比如整个 provider 扫描失败）。
+    public var category: CleanCategory?
 
-    public init(url: URL, reason: String) {
+    public init(url: URL, reason: String, category: CleanCategory? = nil) {
         self.url = url
         self.reason = reason
+        self.category = category
     }
 
     public static let noPermission = tr("无权限，已跳过")
@@ -45,6 +48,13 @@ public struct ScanResult: Sendable {
     public var skipped: [SkippedPath]
     public var softPaths: [URL]
     public var duration: Duration
+
+    /// 只看某几类的页面上列的跳过的位置。categories 为 nil（一键瘦身，所有类别）时全部列出。
+    /// 不属于哪一类的（整个 provider 扫描失败）只在不限类别的那页列。
+    public func skipped(in categories: Set<CleanCategory>?) -> [SkippedPath] {
+        guard let categories else { return skipped }
+        return skipped.filter { $0.category.map(categories.contains) ?? false }
+    }
 }
 
 public struct Scanner: Sendable {
@@ -82,6 +92,7 @@ public struct Scanner: Sendable {
                 if let output {
                     outputs[index] = output
                 } else {
+                    // 不知道它本来会给哪一类的项目：不属于哪一类，只在不限类别的那页列
                     skipped.append(SkippedPath(url: env.home, reason: tr("扫描失败：\(providers[index].id)")))
                 }
             }
@@ -128,7 +139,9 @@ public struct Scanner: Sendable {
                         var trial = hardLinks
                         let size = DiskUsage.allocatedSize(of: url, hardLinks: &trial)
                         if size.holdsPhotosLibrary { continue }
-                        result.skipped += size.unreadable.map { SkippedPath(url: $0, reason: SkippedPath.noPermission) }
+                        result.skipped += size.unreadable.map {
+                            SkippedPath(url: $0, reason: SkippedPath.noPermission, category: item.category)
+                        }
                         guard !size.unreadable.isEmpty else {
                             hardLinks = trial
                             result.bytes += size.bytes
@@ -136,7 +149,9 @@ public struct Scanner: Sendable {
                             continue
                         }
                         let split = DiskUsage.readableSplit(of: url, avoiding: size.unreadable)
-                        result.skipped += split.tooMany.map { SkippedPath(url: $0, reason: SkippedPath.tooManyPieces) }
+                        result.skipped += split.tooMany.map {
+                            SkippedPath(url: $0, reason: SkippedPath.tooManyPieces, category: item.category)
+                        }
                         for piece in split.pieces {
                             guard policy.protection(within: piece, findingPhotosLibraries: false) == .none else { continue }
                             var pieceTrial = hardLinks

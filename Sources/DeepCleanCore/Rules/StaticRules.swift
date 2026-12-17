@@ -253,7 +253,11 @@ public enum BuiltInRules {
                    patterns: ["~/Library/Developer/XCTestDevices"], target: .matched, ownerBundleIDs: [], consequence: redownload),
         StaticRule(id: "dev.bazel", title: tr("Bazel 缓存"), category: .developer, safety: .safe,
                    patterns: ["~/.cache/bazel"], target: .matched, ownerBundleIDs: [], consequence: redownload),
+        // JetBrains 的日志按版本分文件夹，旧版本的归 JetBrains 规则（"旧版本数据"）。整个 JetBrains 文件夹里有被认领的，
+        // Scanner 就整个不给：再按版本文件夹列一遍，正在用的版本、Toolbox 的日志和别的应用的一样是用户日志，
+        // 有没有旧版本都照样给。没有被认领的时候整个文件夹先认领，这些就重叠掉了
         StaticRule(id: "user.logs", title: tr("用户日志"), category: .logs, safety: .safe,
-                   patterns: ["~/Library/Logs/*"], target: .matched, ownerBundleIDs: [], consequence: tr("只删日志，不影响应用")),
+                   patterns: ["~/Library/Logs/*", "~/Library/Logs/JetBrains/*"], target: .matched, ownerBundleIDs: [],
+                   consequence: tr("只删日志，不影响应用")),
     ]
 }

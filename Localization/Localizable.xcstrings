@@ -137,22 +137,6 @@
         }
       }
     },
-    "%@  —  %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@  —  %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@  —  %@"
-          }
-        }
-      }
-    },
     "%@ · 依赖和编译产物": {
       "localizations": {
         "en": {
@@ -641,6 +625,34 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@，%lld 项没删"
+          }
+        }
+      }
+    },
+    "%lld 个位置已跳过": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Skipped %lld location"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Skipped %lld locations"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个位置已跳过"
           }
         }
       }
@@ -7825,6 +7837,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "飞书更新包"
+          }
+        }
+      }
+    },
+    "（%@ 还开着，没动）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " (Still open, left alone: %@)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（%@ 还开着，没动）"
           }
         }
       }
