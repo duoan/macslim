@@ -182,6 +182,89 @@ import Testing
         #expect(policy.protection(within: h.url("Projects/album")) == .hard)
     }
 
+    /// 缓存、日志、开发工具的数据和项目的依赖里也可能有图库（照片导入工具的缓存、测试用的样例图库）：装着图库的文件夹一样删不掉。
+    @Test func foldersHoldingALibraryAmongCachesAndDependenciesAreHard() throws {
+        try h.file("Library/Caches/com.acme.PhotoImporter/Staging/Import.photoslibrary/database/Photos.sqlite", bytes: 20_000)
+        try h.file("Library/Developer/Fixtures/Sample.PhotosLibrary/database/Photos.sqlite")
+        try h.file("Projects/album/package.json")
+        try h.file("Projects/album/node_modules/fixtures/Sample.photoslibrary/database/Photos.sqlite", bytes: 20_000)
+        for folder in ["Library/Caches/com.acme.PhotoImporter", "Library/Developer/Fixtures", "Projects/album/node_modules"] {
+            #expect(policy.protection(within: h.url(folder)) == .hard, "\(folder)")
+            #expect(!policy.permits(h.url(folder), origin: .manual), "\(folder)")
+        }
+    }
+
+    /// 扫描和清理时不为了找图库再把每个文件夹走一遍（量大小时顺便看）：规则给出装着图库的缓存文件夹，扫描不列、清理不动。
+    @Test func scanAndCleanSkipFoldersHoldingALibrary() async throws {
+        let lib = try h.file("Library/Caches/com.acme.PhotoImporter/Staging/Import.photoslibrary/database/Photos.sqlite",
+                             bytes: 20_000)
+        try h.file("Library/Caches/com.acme.Other/x", bytes: 20_000)
+        let importer = h.url("Library/Caches/com.acme.PhotoImporter")
+        let other = h.url("Library/Caches/com.acme.Other")
+        let rule = item("rule", [importer, other])
+        let scanner = Scanner(providers: [FakeProvider(id: "rule", output: ProviderOutput(items: [rule], softPaths: []))])
+        let result = await scanner.scan(env: testEnvironment(h), basePolicy: policy)
+        #expect(result.items.flatMap(\.paths).map(\.lastPathComponent) == ["com.acme.Other"])
+
+        let trash = h.url("TestTrash")
+        let cleaner = Cleaner(policy: policy, trasher: DirectoryTrasher(trashDirectory: trash),
+                              history: HistoryStore(fileURL: h.url("history.jsonl")), runningApps: FakeRunningApps(),
+                              commandRunner: FakeCommandRunner())
+        let report = await cleaner.clean([item("rule", [importer])], origin: .rule)
+        #expect(report.outcomes.first?.status == .skipped(.protected(importer)))
+        #expect(FileManager.default.fileExists(atPath: lib.path))
+        let manual = await cleaner.clean([item("manual", [importer, other])], origin: .manual)
+        #expect(FileManager.default.fileExists(atPath: lib.path))
+        #expect(!FileManager.default.fileExists(atPath: other.path))
+        if case .partial(_, let failures)? = manual.outcomes.first?.status {
+            #expect(failures.map(\.url) == [importer])
+        } else {
+            Issue.record("\(String(describing: manual.outcomes.first?.status))")
+        }
+    }
+
+    /// 经过替身、`..` 绕路也进不了照片图库或装着图库的文件夹：规则、手动删除、扫描、清理都不行。
+    @Test func symlinkTricksCannotReachALibrary() async throws {
+        let h = try TempHome()
+        let lib = try h.file("Pictures/Photos Library.photoslibrary/database/Photos.sqlite", bytes: 20_000)
+        try h.file("Pictures/Photos Library.photoslibrary/originals/0/a.heic", bytes: 20_000)
+        try h.file("Desktop/Trip/Trip.PHOTOSLIBRARY/database/Photos.sqlite", bytes: 20_000)
+        try h.file("Documents/a/b/c/d/e/Deep.photoslibrary/database/Photos.sqlite", bytes: 20_000)
+        try h.symlink("Library/Caches/libLink", to: h.url("Pictures/Photos Library.photoslibrary"))
+        try h.symlink("Library/Caches/dbLink", to: h.url("Pictures/Photos Library.photoslibrary/database"))
+        try h.symlink("Library/Caches/desk", to: h.url("Desktop"))
+        try h.symlink("Library/Caches/docs", to: h.url("Documents"))
+        let attacks = [
+            h.url("Library/Caches/libLink/originals"),                 // through a symlinked dir
+            URL(filePath: h.url("Library/Caches/dbLink").path + "/.."),  // `..` after a symlink = the library itself
+            URL(filePath: h.url("Library/Caches/dbLink").path + "/../originals"),
+            h.url("Library/Caches/desk/Trip"),                          // folder holding an upper-case-suffix library
+            h.url("Library/Caches/docs/a"),                             // folder holding a library 5 levels down
+            URL(filePath: h.url("Library/Caches").path + "/../../Pictures"),
+        ]
+        let policy = testPolicy(h)
+        for url in attacks {
+            #expect(policy.protection(within: url) == .hard, "\(url.path)")
+            for origin in [DeleteOrigin.rule, .manual, .uninstall, .appData] {
+                #expect(!policy.permits(url, origin: origin), "\(url.path) \(origin)")
+            }
+        }
+        let scanner = Scanner(providers: [FakeProvider(id: "evil", output: ProviderOutput(
+            items: attacks.enumerated().map { item("evil.\($0.offset)", [$0.element]) }, softPaths: []))])
+        let result = await scanner.scan(env: testEnvironment(h), basePolicy: policy)
+        #expect(result.items.isEmpty, "\(result.items.map { paths($0.paths) })")
+
+        let trash = h.url("QATrash")
+        let cleaner = Cleaner(policy: policy, trasher: DirectoryTrasher(trashDirectory: trash),
+                              history: HistoryStore(fileURL: h.url("history.jsonl")), runningApps: FakeRunningApps(),
+                              commandRunner: FakeCommandRunner())
+        let report = await cleaner.clean(attacks.enumerated().map { item("evil.\($0.offset)", [$0.element]) }, origin: .manual)
+        #expect(report.bytes == 0)
+        #expect(FileManager.default.fileExists(atPath: lib.path))
+        #expect(!FileManager.default.fileExists(atPath: trash.path) ||
+                ((try? FileManager.default.contentsOfDirectory(atPath: trash.path)) ?? []).isEmpty)
+    }
+
     /// 没有图库的文件夹不受影响；里面只有指向图库的替身也不算（删文件夹只会移走替身）。
     @Test func foldersWithoutALibraryAreUnaffected() throws {
         try h.symlink("Downloads/Old/photos", to: h.url("Movies/Photos Library.photoslibrary"))

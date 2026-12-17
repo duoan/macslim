@@ -56,20 +56,27 @@ public struct LeftoverFinder: Sendable {
                 let n = name.lowercased()
                 if siblings.contains(where: { n == $0 || n.hasPrefix($0 + ".") || n.hasSuffix("." + $0) }) { continue }
                 let url = parent.appending(path: name, directoryHint: .inferFromPath)
-                found.append(Leftover(url: url, bytes: DiskUsage.allocatedSize(of: url).bytes, match: match,
-                                      protection: policy.protection(of: url)))
+                let (bytes, protection) = Self.measure(url, policy: policy)
+                found.append(Leftover(url: url, bytes: bytes, match: match, protection: protection))
             }
         }
         found += jetBrainsFolders(for: app, otherApps: otherApps, policy: policy)
             .filter { url in !found.contains { $0.url == url } }
             .map { url in
                 // 缓存和日志预勾；设置、插件和用户自己写的草稿（scratches、数据库控制台）在 Application Support 里：列出来不预勾
-                let protection = policy.protection(of: url)
+                let (bytes, protection) = Self.measure(url, policy: policy)
                 let isSettings = url.path.contains("/Library/Application Support/")
-                return Leftover(url: url, bytes: DiskUsage.allocatedSize(of: url).bytes, match: .bundleID,
+                return Leftover(url: url, bytes: bytes, match: .bundleID,
                                 protection: protection == .hard ? .hard : (isSettings ? .soft : .none))
             }
         return found.sorted { $0.bytes > $1.bytes }
+    }
+
+    /// 大小，和删掉它会碰到的最高保护级别（它里面受保护的东西也算：装着照片图库的文件夹清理时会被拒绝，这里就显示受保护）。
+    /// 照片图库在量大小时顺便找。
+    static func measure(_ url: URL, policy: ProtectionPolicy) -> (bytes: Int64, protection: Protection) {
+        let size = DiskUsage.allocatedSize(of: url)
+        return (size.bytes, size.holdsPhotosLibrary ? .hard : policy.protection(within: url, findingPhotosLibraries: false))
     }
 
     /// JetBrains 的 IDE 把设置、插件、缓存、日志放在 JetBrains/<产品><版本>（PyCharm2026.3）里，不按 bundle ID 起名。

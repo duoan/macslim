@@ -90,7 +90,8 @@ public struct Scanner: Sendable {
             for var item in output.items {
                 item.paths = item.paths.filter { url in
                     // 自己受保护，或者里面装着受保护的东西（比如整个飞书文件夹里有聊天记录），都不让规则碰。
-                    guard policy.protection(within: url) == .none else { return false }
+                    // 照片图库在下面量大小时顺便找
+                    guard policy.protection(within: url, findingPhotosLibraries: false) == .none else { return false }
                     let parts = ProtectionPolicy.components(url)
                     guard !claimed.contains(where: { Self.overlaps($0, parts) }) else { return false }
                     claimed.append(parts)
@@ -100,27 +101,31 @@ public struct Scanner: Sendable {
             }
         }
 
-        // 4. 并发测量大小。
-        let measured = await withTaskGroup(of: (Int, Int64, [URL]).self) { group in
+        // 4. 并发测量大小。装着照片图库的路径（量的时候看到的）去掉：图库在哪儿都不能删。
+        typealias Measured = (bytes: Int64, unreadable: [URL], photosLibraries: Set<URL>)
+        let measured = await withTaskGroup(of: (Int, Measured).self) { group in
             for (index, item) in candidates.enumerated() {
                 group.addTask {
                     // 工具自己算好的大小（conda、Homebrew）直接用
-                    if item.bytes > 0 { return (index, item.bytes, []) }
-                    var bytes: Int64 = 0
-                    var unreadable: [URL] = []
+                    if item.bytes > 0 { return (index, (item.bytes, [], [])) }
+                    var result: Measured = (0, [], [])
                     for url in item.paths {
                         if Task.isCancelled { break }
                         let size = DiskUsage.allocatedSize(of: url)
-                        bytes += size.bytes
-                        unreadable += size.unreadable
+                        if size.holdsPhotosLibrary {
+                            result.photosLibraries.insert(url)
+                            continue
+                        }
+                        result.bytes += size.bytes
+                        result.unreadable += size.unreadable
                     }
-                    return (index, bytes, unreadable)
+                    return (index, result)
                 }
             }
-            var results = [(Int64, [URL])](repeating: (0, []), count: candidates.count)
+            var results = [Measured](repeating: (0, [], []), count: candidates.count)
             var finished = 0
-            for await (index, bytes, unreadable) in group {
-                results[index] = (bytes, unreadable)
+            for await (index, result) in group {
+                results[index] = result
                 finished += 1
                 progress(ScanProgress(finished: providers.count + finished, total: providers.count + candidates.count))
             }
@@ -129,8 +134,9 @@ public struct Scanner: Sendable {
 
         var items: [CleanItem] = []
         for (index, var item) in candidates.enumerated() {
-            let (bytes, unreadable) = measured[index]
+            let (bytes, unreadable, photosLibraries) = measured[index]
             skipped += unreadable.map { SkippedPath(url: $0, reason: SkippedPath.noPermission) }
+            item.paths.removeAll { photosLibraries.contains($0) }
             item.bytes = bytes
             if bytes > 0 { items.append(item) }
         }

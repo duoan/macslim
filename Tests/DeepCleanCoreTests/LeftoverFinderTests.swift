@@ -75,6 +75,24 @@ import Testing
         #expect(found.map(\.isDefaultSelected) == [false])
     }
 
+    /// 残留文件夹里装着照片图库：清理时会被拒绝，卸载页上就显示受保护、不预勾（不是先勾上、清理时才跳过）。
+    @Test func leftoverHoldingAPhotosLibraryIsProtected() throws {
+        let h = try TempHome()
+        try h.file("Library/Application Support/com.acme.phototool/Exports/Trip.photoslibrary/database/Photos.sqlite")
+        try h.file("Library/Caches/com.acme.phototool/Import/Staging.photoslibrary/database/Photos.sqlite")
+        try h.file("Library/Preferences/com.acme.phototool.plist")
+        let app = InstalledApp(url: h.url("Applications/PhotoTool.app"), bundleID: "com.acme.phototool", name: "PhotoTool")
+        let policy = testPolicy(h)
+        let found = LeftoverFinder(home: h.root).leftovers(for: app, policy: policy)
+        for dir in ["Application Support", "Caches"] {
+            let l = try #require(found.first { $0.url.path == h.url("Library/\(dir)/com.acme.phototool").path })
+            #expect(!policy.permits(l.url, origin: .uninstall))
+            #expect(l.protection == .hard, "\(dir)")
+            #expect(!l.isDefaultSelected, "\(dir)")
+        }
+        #expect(found.first { $0.url.lastPathComponent == "com.acme.phototool.plist" }?.isDefaultSelected == true)
+    }
+
     @Test func classifiesRootOwnedFailure() {
         let error = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteNoPermissionError)
         #expect(UninstallFailureHint.classify(error, appURL: URL(filePath: "/bin")) == .ownedByRoot)

@@ -109,18 +109,12 @@ public struct ProtectionPolicy: Sendable {
 
     /// 照片图库可以放在任何地方（~/Pictures 下面一层只是默认位置）：家目录里任何 *.photoslibrary 和它里面的东西。
     private func isInPhotosLibrary(_ target: [String]) -> Bool {
-        isWithinHome(target) && target[home.count...].contains(where: Self.isPhotosLibraryName)
+        isWithinHome(target) && target[home.count...].contains(where: PhotosLibrary.isNamed)
     }
 
     private func isWithinHome(_ target: [String]) -> Bool {
         target.count > home.count && Self.matches(prefix: home, target, exact: false, literal: true)
     }
-
-    private static func isPhotosLibraryName(_ name: String) -> Bool {
-        name.lowercased().hasSuffix(photosLibrarySuffix)
-    }
-
-    private static let photosLibrarySuffix = ".photoslibrary"
 
     /// 受保护的应用数据（飞书的 aha）里的 Chromium 缓存文件夹，本身和里面都不受保护。
     private func isAppCache(_ target: [String]) -> Bool {
@@ -132,42 +126,36 @@ public struct ProtectionPolicy: Sendable {
     }
 
     /// 删掉 url 等于删掉它里面的一切：返回它自己的保护级别，和它里面任何受保护路径的级别中最高的那个。
+    /// 包括往下找照片图库（不管多深、在缓存还是依赖里）：这要把文件夹走一遍。
     public func protection(within url: URL) -> Protection {
-        protection(within: Self.resolved(url, keepingLast: true), allowAppData: false)
+        protection(within: url, findingPhotosLibraries: true)
     }
 
-    private func protection(within target: [String], allowAppData: Bool) -> Protection {
+    /// findingPhotosLibraries 为 false 时不往下找照片图库：扫描和清理量大小时会顺便看（SizeResult.holdsPhotosLibrary），
+    /// 不用为了找图库把几十万个文件再走一遍。
+    func protection(within url: URL, findingPhotosLibraries: Bool) -> Protection {
+        protection(within: Self.resolved(url, keepingLast: true), allowAppData: false, findingPhotosLibraries: findingPhotosLibraries)
+    }
+
+    private func protection(within target: [String], allowAppData: Bool, findingPhotosLibraries: Bool) -> Protection {
         let own = protection(of: target, allowAppData: allowAppData)
         guard own != .hard else { return .hard }
         if (hardTrees(allowAppData: allowAppData) + hardExact).contains(where: { Self.holds($0, target) }) { return .hard }
-        if holdsPhotosLibrary(target) { return .hard }
+        if findingPhotosLibraries, holdsPhotosLibrary(target) { return .hard }
         if own == .soft || softSubtrees.contains(where: { Self.holds($0, target) }) { return .soft }
         return .none
     }
 
-    /// 文件夹里（不管多深）有没有照片图库。缓存、日志、开发工具的数据和能重建的项目产物不找：
-    /// 动辄几十万个文件，规则清的主要就是这些（扫描时每条路径都要查一遍），图库也不会放在那里。
+    /// 文件夹里（不管多深）有没有照片图库。缓存、日志、项目的依赖里也找（照片导入工具的缓存、测试用的样例图库）。
     private func holdsPhotosLibrary(_ target: [String]) -> Bool {
         guard isWithinHome(target) else { return false }
-        let machineMade = [["Library", "Caches"], ["Library", "Logs"], ["Library", "Developer"]].map { home + $0 }
-        guard !machineMade.contains(where: { Self.matches(prefix: $0, target, exact: false) }) else { return false }
         let url = Self.url(target)
-        guard FileSystem.isRealDirectory(url), !ProjectArtifactsProvider.isArtifact(url) else { return false }
-        return Self.findsPhotosLibrary(inside: url.path)
+        return FileSystem.isRealDirectory(url) && Self.findsPhotosLibrary(inside: url.path)
     }
 
-    /// 走的时候不进去的文件夹：git 仓库，和能重建的项目产物（依赖、编译结果）。名字对不上的不用再看标记。
-    private static func isMachineMadeFolder(_ path: UnsafePointer<CChar>, name: String) -> Bool {
-        if name == ".git" || ProjectArtifactsProvider.byName.contains(name) { return true }
-        return ProjectArtifactsProvider.byMarker[name] != nil
-            && ProjectArtifactsProvider.isArtifact(URL(filePath: String(cString: path)))
-    }
-
-    /// 只读目录项、不 stat 普通文件，找到一个就停；不跟随替身、不跨卷。
+    /// 只读目录项、不 stat 普通文件，找到一个就停；不跟随替身、不跨卷，不进 git 仓库的 .git。
     /// 读不了的文件夹看不到里面（没有完全磁盘访问权限的地方，Mac瘦身本来也移不走）。
     private static func findsPhotosLibrary(inside path: String) -> Bool {
-        let suffix = photosLibrarySuffix
-        let n = suffix.utf8.count
         var found = false
         path.withCString { cPath in
             var roots: [UnsafeMutablePointer<CChar>?] = [UnsafeMutablePointer(mutating: cPath), nil]
@@ -175,16 +163,13 @@ public struct ProtectionPolicy: Sendable {
             defer { fts_close(fts) }
             while let entry = fts_read(fts) {
                 let e = entry.pointee
+                guard e.fts_level > 0, Int32(e.fts_info) == FTS_D, let p = e.fts_path else { continue }
                 let length = Int(e.fts_pathlen)
-                guard e.fts_level > 0, let p = e.fts_path else { continue }
-                if length >= n, strncasecmp(p + (length - n), suffix, n) == 0 {
+                if PhotosLibrary.isNamed(p, length: length) {
                     found = true
                     return
                 }
-                if Int32(e.fts_info) == FTS_D,
-                   isMachineMadeFolder(p, name: String(cString: p + (length - Int(e.fts_namelen)))) {
-                    fts_set(fts, entry, FTS_SKIP)
-                }
+                if e.fts_namelen == 4, strcmp(p + (length - 4), ".git") == 0 { fts_set(fts, entry, FTS_SKIP) }
             }
         }
         return found
@@ -224,10 +209,17 @@ public struct ProtectionPolicy: Sendable {
     }
 
     public func permits(_ url: URL, origin: DeleteOrigin) -> Bool {
+        permits(url, origin: origin, findingPhotosLibraries: true)
+    }
+
+    /// findingPhotosLibraries 见 protection(within:findingPhotosLibraries:)。
+    func permits(_ url: URL, origin: DeleteOrigin, findingPhotosLibraries: Bool) -> Bool {
         let target = Self.resolved(url, keepingLast: true)
         guard isWithinAllowedRoots(target) else { return false }
-        if origin == .appData { return protection(within: target, allowAppData: true) != .hard }
-        switch protection(within: target, allowAppData: false) {
+        if origin == .appData {
+            return protection(within: target, allowAppData: true, findingPhotosLibraries: findingPhotosLibraries) != .hard
+        }
+        switch protection(within: target, allowAppData: false, findingPhotosLibraries: findingPhotosLibraries) {
         case .hard: return false
         case .soft: return origin != .rule
         case .none: return true
