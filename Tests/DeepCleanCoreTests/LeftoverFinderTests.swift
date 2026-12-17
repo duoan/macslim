@@ -93,6 +93,48 @@ import Testing
         #expect(found.first { $0.url.lastPathComponent == "com.acme.phototool.plist" }?.isDefaultSelected == true)
     }
 
+    /// GUI QA：选 Google Chrome 显示"没有找到残留"，可 ~/Library/Application Support/Google/Chrome 明明在。
+    /// 按公司放的文件夹（<资料文件夹>/<公司>/<应用>，公司取 bundle ID 第二段）也要找；只拿这个应用的那一个，
+    /// 公司文件夹里的别的东西不动。浏览器资料（密码、浏览记录）列出来但不预勾。
+    @Test func vendorNestedFoldersAreFound() throws {
+        let h = try TempHome()
+        try h.file("Applications/Google Chrome.app/Contents/Info.plist")
+        try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "com.google.Chrome", "CFBundleName": "Chrome",
+                                                              "CFBundleDisplayName": "Google Chrome"], format: .xml, options: 0)
+            .write(to: h.url("Applications/Google Chrome.app/Contents/Info.plist"))
+        let chrome = try #require(InstalledApps.scan(dirs: [h.url("Applications")]).first)
+        try h.file("Library/Application Support/Google/Chrome/Default/Login Data")
+        try h.file("Library/Application Support/Google/Chrome/Default/History")
+        try h.file("Library/Application Support/Google/Chrome/Local State")
+        try h.file("Library/Application Support/Google/GoogleUpdater/updater.log")
+        try h.file("Library/Application Support/Google/Chrome Canary/Default/History")
+        try h.file("Library/Caches/Google/Chrome/Default/Cache/Cache_Data/x")
+        try h.file("Library/Caches/com.google.Chrome/x")
+        try h.file("Library/Preferences/com.google.Chrome.plist")
+        let found = LeftoverFinder(home: h.root).leftovers(for: chrome, policy: testPolicy(h))
+        func rel(_ l: Leftover) -> String { String(l.url.path.dropFirst(h.url("Library").path.count + 1)) }
+        #expect(Set(found.map(rel)) == ["Application Support/Google/Chrome", "Caches/Google/Chrome", "Caches/com.google.Chrome",
+                                        "Preferences/com.google.Chrome.plist"])
+        let profile = try #require(found.first { rel($0) == "Application Support/Google/Chrome" })
+        #expect(!profile.isDefaultSelected)
+        #expect(found.first { rel($0) == "Caches/Google/Chrome" }?.isDefaultSelected == true)
+    }
+
+    /// 不在保护名单里的浏览器（按公司放的、按 bundle ID 放的都一样）：里面有资料就不预勾。
+    @Test func browserProfilesAreNeverPreselected() throws {
+        let h = try TempHome()
+        try h.file("Library/Application Support/Example/Surf/Default/Login Data")
+        try h.file("Library/Application Support/com.example.Surf/Profile 1/places.sqlite")
+        try h.file("Library/Caches/Example/Surf/x")
+        let surf = InstalledApp(url: h.url("Applications/Surf.app"), bundleID: "com.example.Surf", name: "Surf")
+        let found = LeftoverFinder(home: h.root).leftovers(for: surf, policy: testPolicy(h))
+        func rel(_ l: Leftover) -> String { String(l.url.path.dropFirst(h.url("Library").path.count + 1)) }
+        #expect(Set(found.map(rel)) == ["Application Support/Example/Surf", "Application Support/com.example.Surf", "Caches/Example/Surf"])
+        for l in found {
+            #expect(l.isDefaultSelected == (rel(l) == "Caches/Example/Surf"), "\(rel(l))")
+        }
+    }
+
     @Test func classifiesRootOwnedFailure() {
         let error = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteNoPermissionError)
         #expect(UninstallFailureHint.classify(error, appURL: URL(filePath: "/bin")) == .ownedByRoot)

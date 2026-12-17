@@ -36,6 +36,9 @@ public struct LeftoverFinder: Sendable {
         "Saved Application State", "HTTPStorages", "WebKit", "Logs", "LaunchAgents",
     ]
 
+    /// 按公司放资料的地方：<资料文件夹>/<公司>/<应用>（Application Support/Google/Chrome）。
+    static let vendorNestedDirs: Set<String> = ["Application Support", "Caches", "Logs"]
+
     public init(home: URL) {
         self.home = home
     }
@@ -59,6 +62,18 @@ public struct LeftoverFinder: Sendable {
                 let (bytes, protection) = Self.measure(url, policy: policy)
                 found.append(Leftover(url: url, bytes: bytes, match: match, protection: protection))
             }
+            // 按公司放的：只拿公司文件夹里这个应用的那一个，公司文件夹本身（里面还有别的，比如 Google 的更新程序）不动
+            guard Self.vendorNestedDirs.contains(dir), let vendor = Self.vendor(of: app) else { continue }
+            for folder in names where folder.caseInsensitiveCompare(vendor) == .orderedSame {
+                let vendorURL = parent.appending(path: folder, directoryHint: .isDirectory)
+                guard FileSystem.isRealDirectory(vendorURL), !found.contains(where: { $0.url == vendorURL }) else { continue }
+                for name in LibraryCachesProvider.children(of: vendorURL) {
+                    guard let match = Self.nestedMatch(name: name, app: app) else { continue }
+                    let url = vendorURL.appending(path: name, directoryHint: .inferFromPath)
+                    let (bytes, protection) = Self.measure(url, policy: policy)
+                    found.append(Leftover(url: url, bytes: bytes, match: match, protection: protection))
+                }
+            }
         }
         found += jetBrainsFolders(for: app, otherApps: otherApps, policy: policy)
             .filter { url in !found.contains { $0.url == url } }
@@ -73,10 +88,30 @@ public struct LeftoverFinder: Sendable {
     }
 
     /// 大小，和删掉它会碰到的最高保护级别（它里面受保护的东西也算：装着照片图库的文件夹清理时会被拒绝，这里就显示受保护）。
-    /// 照片图库在量大小时顺便找。
+    /// 照片图库在量大小时顺便找。浏览器资料（保存的密码、浏览记录）是个人数据：列出来，不预勾。
     static func measure(_ url: URL, policy: ProtectionPolicy) -> (bytes: Int64, protection: Protection) {
         let size = DiskUsage.allocatedSize(of: url)
-        return (size.bytes, size.holdsPhotosLibrary ? .hard : policy.protection(within: url, findingPhotosLibraries: false))
+        guard !size.holdsPhotosLibrary else { return (size.bytes, .hard) }
+        let protection = policy.protection(within: url, findingPhotosLibraries: false)
+        guard protection == .none else { return (size.bytes, protection) }
+        return (size.bytes, UninstalledLeftoversProvider.browserProfileSearch([url]) == .found ? .soft : .none)
+    }
+
+    /// 公司名：bundle ID 的第二段（com.google.Chrome → google）。只有两段的、苹果的不算。
+    static func vendor(of app: InstalledApp) -> String? {
+        let parts = app.bundleID.split(separator: ".")
+        guard parts.count >= 3, parts[1].count >= 2, parts[1].lowercased() != "apple" else { return nil }
+        return String(parts[1])
+    }
+
+    /// 公司文件夹里这个应用的那一个：叫 bundle ID 的最后一段（Chrome），或者叫应用名（只算猜测，不预勾）。
+    static func nestedMatch(name: String, app: InstalledApp) -> Leftover.Match? {
+        if let last = app.bundleID.split(separator: ".").last, last.count >= 3,
+           name.caseInsensitiveCompare(last) == .orderedSame { return .bundleID }
+        if [app.name, app.displayName].contains(where: { $0.count >= 3 && name.caseInsensitiveCompare($0) == .orderedSame }) {
+            return .name
+        }
+        return nil
     }
 
     /// JetBrains 的 IDE 把设置、插件、缓存、日志放在 JetBrains/<产品><版本>（PyCharm2026.3）里，不按 bundle ID 起名。
