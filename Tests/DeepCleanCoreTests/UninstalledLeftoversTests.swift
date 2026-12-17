@@ -253,6 +253,70 @@ import Testing
         #expect(out.items.isEmpty, "\(out.items.map { ($0.ruleID, $0.paths.map(\.lastPathComponent)) })")
     }
 
+    /// 不在清单里的浏览器靠资料文件认。Chromium 的资料里 Cache、GPUCache、IndexedDB 排在 Login Data 前面，
+    /// Cache_Data 动辄几千上万个文件：不往缓存里找，不能因为数到上限就认不出来、把保存的密码和浏览记录预勾上。
+    @Test func unknownBrowserWithBigCacheIsNotPreTicked() async throws {
+        let h = try TempHome()
+        let profile = "Library/Application Support/net.imput.helium/Default"
+        try h.file("\(profile)/Login Data", bytes: 40_000)
+        try h.file("\(profile)/Bookmarks", bytes: 4_000)
+        try h.file("\(profile)/History", bytes: 40_000)
+        try h.dir("\(profile)/Cache/Cache_Data")
+        for i in 0..<6_000 { try h.file("\(profile)/Cache/Cache_Data/f_\(String(i, radix: 16))", bytes: 1) }
+        try h.file("Library/Preferences/net.imput.helium.plist")
+        let item = try #require(try await scan(h)["leftover.net.imput.helium"])
+        #expect(item.safety == .review, "\(item.consequence)")
+        #expect(item.consequence.contains("密码、书签和浏览记录"), "\(item.consequence)")
+    }
+
+    /// 沙盒里的浏览器：资料在 Containers/<id>/Data/Library/Application Support/<公司>/<浏览器>/<资料>/ 下面，好几层深。
+    @Test func unknownSandboxedBrowserIsNotPreTicked() async throws {
+        let h = try TempHome()
+        let support = "Library/Containers/com.example.Surf/Data/Library/Application Support"
+        try h.file("\(support)/Surf/Default/Login Data", bytes: 40_000)
+        try h.file("\(support)/Surf/Default/History", bytes: 40_000)
+        try h.file("Library/Containers/com.example.Beta/Data/Library/Application Support/Example/Surf Beta/Profile 1/Web Data",
+                   bytes: 40_000)
+        let items = try await scan(h)
+        for id in ["com.example.Surf", "com.example.Beta"] {
+            let item = try #require(items["leftover.\(id)"])
+            #expect(item.safety == .review, "\(id): \(item.consequence)")
+        }
+    }
+
+    /// Cookies、Local State 每个 Electron 应用（Slack、Discord……）都有，不算浏览器资料：卸载了照样建议清。
+    @Test func electronAppLeftoverIsNotTakenForABrowser() async throws {
+        let h = try TempHome()
+        let support = "Library/Application Support/com.example.chat"
+        for name in ["Cookies", "Cookies-journal", "Local State", "Preferences", "Local Storage/leveldb/000003.log",
+                     "IndexedDB/https_app.example.com_0.indexeddb.leveldb/LOG", "Network/Cookies"] {
+            try h.file("\(support)/\(name)", bytes: 10_000)
+        }
+        try h.file("Library/Preferences/com.example.chat.plist")
+        let item = try #require(try await scan(h)["leftover.com.example.chat"])
+        #expect(item.safety == .safe, "\(item.consequence)")
+    }
+
+    /// 资料文件一层层往下找，找到就停；缓存、网站数据不进去。东西太多、数到上限还没找完：不知道有没有，
+    /// 就当可能有，不替用户勾。
+    @Test func browserProfileSearchStopsAtItsBudget() async throws {
+        let h = try TempHome()
+        for i in 0..<40 { try h.file("Library/Application Support/com.example.notes/Notes/\(i)/note.txt", bytes: 10) }
+        try h.file("Library/Application Support/com.example.notes/Notes/39/deeper/History", bytes: 10)
+        try h.file("Library/Preferences/com.example.notes.plist")
+        let root = h.url("Library/Application Support/com.example.notes")
+        #expect(UninstalledLeftoversProvider.browserProfileSearch([root], budget: 1_000) == .found)
+        #expect(UninstalledLeftoversProvider.browserProfileSearch([root], budget: 20) == .unknown)
+        try FileManager.default.removeItem(at: h.url("Library/Application Support/com.example.notes/Notes/39/deeper"))
+        #expect(UninstalledLeftoversProvider.browserProfileSearch([root], budget: 1_000) == .none)
+
+        let provider = UninstalledLeftoversProvider(minimumBytes: 0, ownName: "someone", isRegistered: { _ in false },
+                                                    commandExists: { _, _ in false }, profileSearchBudget: 20)
+        let out = try await provider.items(in: testEnvironment(h, fda: true, now: Date().addingTimeInterval(30 * 86_400)))
+        let item = try #require(out.items.first { $0.ruleID == "leftover.com.example.notes" })
+        #expect(item.safety == .review, "\(item.consequence)")
+    }
+
     /// QA #2：卸载了的浏览器的资料（密码、书签、浏览记录）不预勾；不在清单里的浏览器按 Login Data 这类文件认出来。
     @Test func browserLeftoversAreNeverPreTicked() async throws {
         let h = try TempHome()

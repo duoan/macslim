@@ -9,16 +9,20 @@ public struct UninstalledLeftoversProvider: ItemProvider {
     let isRegistered: @Sendable (String) -> Bool
     let ownName: String
     let commandExists: @Sendable (String, URL) -> Bool
+    let profileSearchBudget: Int
 
     /// isRegistered：系统还知道有这个应用（装在别处、Xcode 编出来的都算）。
     /// commandExists：这个命令行工具还装着（Homebrew、npm、uv、~/.local/bin……）。
+    /// profileSearchBudget：找浏览器资料时每个应用最多看多少个目录项。
     public init(minimumBytes: Int64 = 5_000_000, ownName: String = NSUserName(),
                 isRegistered: @escaping @Sendable (String) -> Bool = UninstalledLeftoversProvider.launchServicesKnows,
-                commandExists: @escaping @Sendable (String, URL) -> Bool = UninstalledLeftoversProvider.commandInstalled) {
+                commandExists: @escaping @Sendable (String, URL) -> Bool = UninstalledLeftoversProvider.commandInstalled,
+                profileSearchBudget: Int = 20_000) {
         self.minimumBytes = minimumBytes
         self.isRegistered = isRegistered
         self.ownName = ownName.lowercased()
         self.commandExists = commandExists
+        self.profileSearchBudget = profileSearchBudget
     }
 
     /// 在常见的安装位置找这个命令（坏掉的链接不算）。
@@ -156,8 +160,23 @@ public struct UninstalledLeftoversProvider: ItemProvider {
                              "org.mozilla", "com.duckduckgo.macos", "com.operasoftware", "com.kagi.kagimacos", "app.zen-browser",
                              "com.google.chrome", "org.torproject", "io.gitlab.librewolf-community", "net.waterfox",
                              "ru.yandex.desktop.yandex-browser", "com.naver.whale", "com.sigmaos"]
-    /// 只有浏览器资料里才有的文件（Chromium 系的密码库和书签，Firefox 系的密码库、密钥和浏览记录）：不在清单里的浏览器靠它认。
-    static let browserProfileFiles: Set<String> = ["Login Data", "Bookmarks", "logins.json", "key4.db", "places.sqlite"]
+    /// 只有浏览器资料里才有的文件：不在清单里的浏览器靠它认。Chromium 系的密码库、浏览记录、自动填充、书签，
+    /// Firefox 系的密码库、密钥、浏览记录和表单记录。Cookies、Local State 不算：每个 Electron 应用（Slack、Discord、
+    /// VS Code）都有，算上的话它们卸载后的数据都会被说成"有保存的密码"。
+    static let browserProfileFiles: Set<String> = ["Login Data", "Login Data For Account", "History", "Web Data", "Bookmarks",
+                                                   "Favicons", "Top Sites", "logins.json", "key4.db", "places.sqlite",
+                                                   "formhistory.sqlite"]
+    /// 找资料时不进去的文件夹：缓存、网站数据、崩溃报告、扩展（动辄几万个文件，不会有资料文件）。
+    static let profileSearchSkipped: Set<String> = AppDataCachesProvider.cacheNames.union([
+        "Caches", "Logs", "WebKit", "HTTPStorages", "IndexedDB", "Service Worker", "blob_storage", "Crashpad", "Local Storage",
+        "Session Storage", "Shared Dictionary", "File System", "databases", "Extensions", "Extension State", "DawnCache",
+        "OptGuideOnDeviceModel", "Safe Browsing", "WidevineCdm", "cache2", "startupCache", "storage", "crashes", "minidumps",
+        "node_modules", ".git",
+    ])
+    /// 这些地方不会有浏览器资料，不用找：只看 Application Support 和容器这类放应用数据的地方。
+    static let profileFreeDirs: Set<String> = ["Caches", "Logs", "HTTPStorages", "WebKit", "Saved Application State", "Preferences"]
+    /// 资料最深的地方：Containers/<id>/Data/Library/Application Support/<公司>/<浏览器>/<资料>/Login Data。
+    static let profileSearchDepth = 7
 
     static func isBrowser(_ id: String) -> Bool {
         let l = id.lowercased()
@@ -332,10 +351,14 @@ public struct UninstalledLeftoversProvider: ItemProvider {
             // 浏览器资料（密码、书签、浏览记录）和家目录里的工具文件夹（设置、登录信息、历史记录）是用户自己的东西，
             // 而且工具可能装在我们找不到的地方：都不替用户勾
             let dotDirs = homeDirs[l] ?? []
-            let browser = ([l] + (allIDs[l] ?? [])).contains(where: Self.isBrowser) || Self.holdsBrowserProfile(found)
+            let profile = ([l] + (allIDs[l] ?? [])).contains(where: Self.isBrowser)
+                ? .found : Self.browserProfileSearch(found, budget: profileSearchBudget)
+            let browser = profile == .found
+            // 东西太多、没找完：不知道里面有没有保存的密码和浏览记录，也不替用户勾
+            let unsure = profile == .unknown
             guard bytes >= minimumBytes else {
                 // 合成的那一项是预勾的，不放这些；这么小也不值得单独列
-                if !recent && !browser && dotDirs.isEmpty { small.append((name, found)) }
+                if !recent && !browser && !unsure && dotDirs.isEmpty { small.append((name, found)) }
                 continue
             }
             let ownerIDs = (owners[l] ?? [key]).filter { !$0.hasPrefix("cli.") }.sorted()
@@ -346,12 +369,14 @@ public struct UninstalledLeftoversProvider: ItemProvider {
                 tr("没找到 \(name)，但它可能装在 Mac瘦身找不到的地方。\(dirs) 里有它的设置、登录信息和历史记录，可能还有你自己写的配置，所以不替你勾")
             } else if recent {
                 tr("没找到 \(name)，但最近几天还有程序在改这些文件，可能还在用（比如装在外接磁盘上）。确定不用了再勾上")
+            } else if unsure {
+                tr("没找到 \(name)。这里文件太多，没法确认有没有它保存的密码和浏览记录，所以不替你勾。确定不要了再勾上")
             } else {
                 tr("\(name) 已经卸载了，这是它留下的数据（包括聊天记录和设置）。先移到废纸篓，清空前都能找回")
             }
             items.append(CleanItem(
                 ruleID: "leftover.\(key)", title: tr("\(name)（已卸载）留下的数据"), category: .apps,
-                safety: recent || browser || !dotDirs.isEmpty ? .review : .safe, action: .trash, paths: found,
+                safety: recent || browser || unsure || !dotDirs.isEmpty ? .review : .safe, action: .trash, paths: found,
                 ownerBundleIDs: ownerIDs, consequence: consequence))
         }
         // 几 KB 的残留（卸载了的应用留下的空文件夹、设置文件）合成一项
@@ -384,20 +409,31 @@ public struct UninstalledLeftoversProvider: ItemProvider {
         return false
     }
 
-    /// 这些文件夹里（看四层、最多几千项）有没有浏览器资料。
-    static func holdsBrowserProfile(_ urls: [URL]) -> Bool {
-        for url in urls {
-            guard let e = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil, options: [],
-                                                         errorHandler: { _, _ in true }) else { continue }
-            var seen = 0
-            for case let child as URL in e {
-                seen += 1
-                if seen > 5_000 { break }
-                if browserProfileFiles.contains(child.lastPathComponent) { return true }
-                if e.level >= 4 { e.skipDescendants() }
+    enum ProfileSearch: Equatable { case found, none, unknown }
+
+    /// 这些文件夹里有没有浏览器资料。一层一层往下找（资料文件在浅处，先看完一层再往下），不进缓存这类文件夹，
+    /// 不跟随符号链接。看了 budget 个目录项还没找完：unknown。
+    static func browserProfileSearch(_ urls: [URL], budget: Int = 20_000) -> ProfileSearch {
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
+        var queue = urls.filter { !profileFreeDirs.contains($0.deletingLastPathComponent().lastPathComponent)
+            && FileSystem.isRealDirectory($0) }.map { (url: $0, depth: 0) }
+        var seen = 0
+        var next = 0
+        while next < queue.count {
+            guard seen < budget else { return .unknown }
+            let (dir, depth) = queue[next]
+            next += 1
+            guard let entries = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: keys) else { continue }
+            seen += entries.count
+            if entries.contains(where: { browserProfileFiles.contains($0.lastPathComponent) }) { return .found }
+            guard depth < profileSearchDepth else { continue }
+            for entry in entries where !profileSearchSkipped.contains(entry.lastPathComponent) {
+                guard let v = try? entry.resourceValues(forKeys: Set(keys)), v.isDirectory == true, v.isSymbolicLink != true,
+                      entry.pathExtension != "app" else { continue }
+                queue.append((entry, depth + 1))
             }
         }
-        return false
+        return .none
     }
 
     static func bundleID(of bundle: URL) -> String? {
