@@ -93,6 +93,29 @@ import Testing
         #expect(!p.permits(current, origin: .rule))
     }
 
+    /// 保护名单是"家目录 + 相对路径"拼出来的，带 * 的段按通配符比。家目录名字里有 [、*、? 时（测试用的
+    /// DEEPCLEAN_HOME=/tmp/qa[1]）要按字面比，不能变成通配符，否则钥匙串、文稿就不受保护了。
+    @Test func homeWithGlobCharactersKeepsProtection() throws {
+        for name in ["qa[1]", "a*b", "what?", "x[!a]\\y"] {
+            let base = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+                .appending(path: "\(name)-\(UUID().uuidString)", directoryHint: .isDirectory)
+            defer { try? FileManager.default.removeItem(at: base) }
+            try FileManager.default.createDirectory(at: base.appending(path: "Library/Keychains"), withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: base.appending(path: "Library/Application Support/Google/Chrome/Default/History"),
+                                                    withIntermediateDirectories: true)
+            let policy = ProtectionPolicy(home: base, applicationsDirs: [base.appending(path: "Applications")],
+                                          extraSoftPaths: [base.appending(path: "Library/Application Support/JetBrains/PyCharm2026.3")])
+            #expect(policy.protection(of: base.appending(path: "Library/Keychains/login.keychain-db")) == .hard, "\(name)")
+            #expect(!policy.permits(base.appending(path: "Library/Keychains"), origin: .manual), "\(name)")
+            #expect(!policy.permits(base.appending(path: "Documents"), origin: .manual), "\(name)")
+            #expect(!policy.permits(base.appending(path: "Applications"), origin: .manual), "\(name)")
+            #expect(policy.protection(within: base.appending(path: "Library/Application Support/Google")) == .soft, "\(name)")
+            #expect(policy.protection(of: base.appending(path: "Library/Application Support/JetBrains/PyCharm2026.3/x")) == .soft,
+                    "\(name)")
+            #expect(policy.protection(of: base.appending(path: "Library/Caches/x")) == .none, "\(name)")
+        }
+    }
+
     @Test func dotDotIsNormalized() {
         #expect(policy.protection(of: h.url("Library/Caches/../Keychains/x")) == .hard)
         #expect(!policy.permits(h.url("Library/Caches/../../Library"), origin: .manual))

@@ -33,9 +33,11 @@ public struct ProtectionPolicy: Sendable {
 
     public init(home: URL, applicationsDirs: [URL], extraSoftPaths: [URL] = []) {
         // 名单按解析过的家目录来写（/var 和 /private/var、家目录本身是替身，都对得上）。
-        let h = Self.resolved(home, keepingLast: false)
-        self.home = h
+        let resolvedHome = Self.resolved(home, keepingLast: false)
+        self.home = resolvedHome
         self.applicationsDirs = applicationsDirs.map { Self.resolved($0, keepingLast: false) }
+        // 名单里带通配符的段按 fnmatch 比：家目录、应用程序目录这些真实路径里的 [ * ? 要按字面比
+        let h = Self.literal(resolvedHome)
 
         func rel(_ parts: String...) -> [String] { h + parts }
 
@@ -54,7 +56,7 @@ public struct ProtectionPolicy: Sendable {
             rel("Library", "*"),
             rel("Documents"), rel("Desktop"), rel("Downloads"), rel("Pictures"),
             rel("Movies"), rel("Music"), rel("Public"), rel("Applications"), rel(".Trash"),
-        ] + self.applicationsDirs
+        ] + self.applicationsDirs.map(Self.literal)
 
         let chromeUserData = ["History", "Cookies", "Login Data", "Local Storage", "IndexedDB",
                               "Extensions", "Bookmarks", "Preferences"]
@@ -67,7 +69,7 @@ public struct ProtectionPolicy: Sendable {
             rel("Library", "Application Support", "LarkShell", "aha"),
             rel("Documents", "*"), rel("Desktop", "*"), rel("Pictures", "*"), rel("Projects", "*"),
         ]
-        soft += extraSoftPaths.map { Self.resolved($0, keepingLast: false) }
+        soft += extraSoftPaths.map { Self.literal(Self.resolved($0, keepingLast: false)) }
         softSubtrees = soft
     }
 
@@ -82,7 +84,7 @@ public struct ProtectionPolicy: Sendable {
     }
 
     public func adding(softPaths: [URL]) -> ProtectionPolicy {
-        ProtectionPolicy(copying: self, extraSoft: softPaths.map { Self.resolved($0, keepingLast: false) })
+        ProtectionPolicy(copying: self, extraSoft: softPaths.map { Self.literal(Self.resolved($0, keepingLast: false)) })
     }
 
     public func protection(of url: URL) -> Protection {
@@ -268,6 +270,19 @@ public struct ProtectionPolicy: Sendable {
 
     private static func url(_ parts: [String]) -> URL {
         URL(filePath: "/" + parts.dropFirst().joined(separator: "/"))
+    }
+
+    /// 真实路径的各段写成名单里的样子：带 [ * ? 的段把它们（和反斜杠）转义，fnmatch 就按字面比；别的段原样（按字面比）。
+    static func literal(_ parts: [String]) -> [String] {
+        parts.map { part in
+            guard PathPattern.isWildcard(part) else { return part }
+            var escaped = ""
+            for c in part {
+                if "\\*?[".contains(c) { escaped.append("\\") }
+                escaped.append(c)
+            }
+            return escaped
+        }
     }
 
     /// prefix 的每一段都和 target 对应段匹配（`*` 等通配符按 fnmatch，大小写不敏感，`*` 也匹配点开头的名字）。
