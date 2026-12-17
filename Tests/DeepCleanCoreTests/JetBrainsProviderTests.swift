@@ -50,6 +50,71 @@ import Testing
         #expect(paths(out.softPaths) == [h.url("\(support)/PyCharm2026.3").path])
     }
 
+    /// 旧版本、已卸载的 IDE 的设置文件夹里有用户自己写的草稿（scratches）和数据库控制台（consoles）：
+    /// 和应用卸载页一样不预勾，单独列一项让用户自己决定；设置的其余部分照旧建议清。
+    @Test func scratchesAndConsolesOfOldVersionsAreNotPreTicked() async throws {
+        let h = try TempHome()
+        let scratch = try h.file("\(support)/PyCharm2025.2/scratches/scratch.py")
+        let console = try h.file("\(support)/CLion2026.1/consoles/db/1f2e/console.sql")
+        try h.file("\(support)/PyCharm2025.2/options/x.xml")
+        try h.file("\(caches)/PyCharm2025.2/caches/x", bytes: 50_000)
+        try h.file("\(support)/PyCharm2026.3/scratches/new.py")
+        try h.file("\(caches)/PyCharm2026.3/caches/x", bytes: 50_000)
+        let out = try await JetBrainsProvider(isRegistered: { $0 == "com.jetbrains.pycharm" }).items(in: testEnvironment(h))
+        let byID = Dictionary(uniqueKeysWithValues: out.items.map { ($0.ruleID, $0) })
+        #expect(!tickedPaths(out.items).contains { isInside(scratch, $0) || isInside(console, $0) },
+                "\(out.items.map { ($0.ruleID, $0.safety, paths($0.paths)) })")
+        let old = try #require(byID["jetbrains.old.PyCharm2025.2"])
+        #expect(Set(paths(old.paths)) == [h.url("\(support)/PyCharm2025.2/options").path, h.url("\(caches)/PyCharm2025.2").path])
+        let scratches = try #require(byID["jetbrains.scratches.PyCharm2025.2"])
+        #expect(scratches.safety == .review)
+        #expect(paths(scratches.paths) == [h.url("\(support)/PyCharm2025.2/scratches").path])
+        let uninstalled = try #require(byID["jetbrains.scratches.CLion2026.1"])  // CLion 已经卸载
+        #expect(uninstalled.safety == .review)
+        #expect(paths(uninstalled.paths) == [h.url("\(support)/CLion2026.1/consoles").path])
+        #expect(byID["jetbrains.old.CLion2026.1"] == nil)  // 设置文件夹里只有控制台
+        // 正在用的版本的设置（草稿也在里面）照旧受保护，不列
+        #expect(!out.items.contains { $0.paths.contains { isInside(h.url("\(support)/PyCharm2026.3/scratches"), $0) } })
+    }
+
+    /// JetBrains 把 IntelliJ IDEA 社区版（IdeaIC）并进了统一的 IntelliJ IDEA：装着 IntelliJ IDEA、社区版不在了的话，
+    /// IdeaIC 的文件夹是 IntelliJ IDEA 的旧版本（不是"已经卸载了"），草稿和控制台一样不预勾。
+    @Test func ideaCommunityDataIsAnOlderIntelliJIdea() async throws {
+        let h = try TempHome()
+        let scratch = try h.file("\(support)/IdeaIC2024.3/scratches/scratch.kts")
+        let console = try h.file("\(support)/IdeaIC2024.3/consoles/db/1f2e/console.sql")
+        try h.file("\(caches)/IdeaIC2024.3/caches/x", bytes: 50_000)
+        try h.file("\(support)/IntelliJIdea2025.3/options/x.xml")
+        try h.file("\(caches)/IntelliJIdea2025.3/caches/x", bytes: 50_000)
+        let out = try await JetBrainsProvider(isRegistered: { $0 == "com.jetbrains.intellij" })
+            .items(in: testEnvironment(h))
+        #expect(!tickedPaths(out.items).contains { isInside(scratch, $0) || isInside(console, $0) },
+                "\(out.items.map { ($0.ruleID, $0.safety, paths($0.paths)) })")
+        let old = try #require(out.items.first { $0.ruleID == "jetbrains.old.IdeaIC2024.3" })
+        #expect(!old.consequence.contains("卸载"), "\(old.consequence)")
+        #expect(out.items.contains { $0.ruleID == "jetbrains.current.IntelliJIdea2025.3" })
+
+        // 社区版还装着：两个都在用，IdeaIC 照旧按自己的版本算
+        let both = try await JetBrainsProvider(isRegistered: { _ in true }).items(in: testEnvironment(h))
+        #expect(Set(both.items.map(\.ruleID)) == ["jetbrains.current.IdeaIC2024.3", "jetbrains.current.IntelliJIdea2025.3"])
+    }
+
+    /// GUI QA：清掉"PyCharm 当前缓存"再从清理记录里恢复，缓存文件夹自己的修改时间变成了现在（Spotlight 对没建索引的
+    /// 文件夹就拿它当"最后使用时间"）。这不是在用 PyCharm：只看文件的修改时间和应用的最后使用时间，不看文件夹的。
+    @Test func restoringTheCacheDoesNotMakeTheIDELookInUse() async throws {
+        let h = try TempHome()
+        let cache = h.url("\(caches)/PyCharm2026.3")
+        try h.file("\(caches)/PyCharm2026.3/data_000", bytes: 50_000)
+        try h.file("\(caches)/PyCharm2026.3/caches/x", bytes: 50_000)
+        try h.file("\(caches)/PyCharm2026.3/LocalHistory/changes.storageData")
+        try backdateFilesOnly(cache, to: Date() - 40 * 86_400, touching: [h.url("\(caches)/PyCharm2026.3/caches")])
+        let out = try await JetBrainsProvider(isRegistered: { _ in true })
+            .items(in: testEnvironment(h, lastUsed: spotlightLikeLastUsed))
+        let current = try #require(out.items.first { $0.ruleID == "jetbrains.current.PyCharm2026.3" })
+        #expect(current.safety == .safe, "\(current.consequence)")
+        #expect(current.consequence.contains("40 天"), "\(current.consequence)")
+    }
+
     @Test func versionOrderingIsNumeric() async throws {
         let h = try TempHome()
         try h.file("\(caches)/CLion2026.9/caches/x")
@@ -106,6 +171,32 @@ import Testing
         #expect(old.paths.map { String($0.path.dropFirst(h.url("Library").path.count + 1)) }.sorted()
                 == ["Caches/JetBrains/PyCharm2025.2/caches", "Logs/JetBrains/PyCharm2025.2"])
         #expect(!result.items.contains { $0.paths.contains { history.path.hasPrefix($0.path + "/") } })
+    }
+
+    /// JetBrains、Google 和老的平铺结构：所有会碰缓存的 provider 一起扫，哪一项（勾不勾都算）都不带 Local History。
+    @Test func localHistoryIsNeverOfferedByAnyProvider() async throws {
+        let h = try TempHome()
+        let histories = try [
+            h.file("Library/Caches/JetBrains/PyCharm2026.3/LocalHistory/changes.storageData", bytes: 50_000),
+            h.file("Library/Caches/JetBrains/PyCharm2025.1/LocalHistory/changes.storageData", bytes: 50_000),
+            h.file("Library/Caches/JetBrains/WebStorm2024.2/LocalHistory/changes.storageData", bytes: 50_000),
+            h.file("Library/Caches/Google/AndroidStudio2025.1/LocalHistory/changes.storageData", bytes: 50_000),
+            h.file("Library/Caches/IdeaIC2019.3/LocalHistory/changes.storageData", bytes: 50_000),
+        ]
+        for ide in ["JetBrains/PyCharm2026.3", "JetBrains/PyCharm2025.1", "JetBrains/WebStorm2024.2",
+                    "Google/AndroidStudio2025.1", "IdeaIC2019.3"] {
+            try h.file("Library/Caches/\(ide)/caches/x", bytes: 50_000)
+        }
+        try h.file("Library/Logs/JetBrains/PyCharm2025.1/idea.log")
+        try h.file("Library/Application Support/JetBrains/PyCharm2025.1/options/x.xml")
+        let scanner = Scanner(providers: [JetBrainsProvider(isRegistered: { _ in false }),
+                                          StaticRuleProvider(rules: BuiltInRules.all), LibraryCachesProvider(),
+                                          AppDataCachesProvider(minimumBytes: 0)])
+        let result = await scanner.scan(env: testEnvironment(h, fda: true), basePolicy: testPolicy(h))
+        let all = result.items.flatMap(\.paths)
+        for history in histories {
+            #expect(!all.contains { isInside(history, $0) }, "\(history.path) offered")
+        }
     }
 }
 

@@ -130,12 +130,14 @@ public struct Cleaner: Sendable {
 
         for url in item.paths {
             guard FileSystem.lexists(url) else { continue }
-            guard policy.permits(url, origin: origin) else {
+            // 照片图库在量大小时顺便找（不为它再把文件夹走一遍）
+            let measured = policy.permits(url, origin: origin, findingPhotosLibraries: false) ? DiskUsage.allocatedSize(of: url) : nil
+            guard let measured, !measured.holdsPhotosLibrary else {
                 protected.append(url)
                 notMoved.append(PathFailure(url: url, reason: tr("受保护")))
                 continue
             }
-            let size = DiskUsage.allocatedSize(of: url).bytes
+            let size = measured.bytes
             do {
                 let trashed = try trasher.trash(url)
                 bytes += size

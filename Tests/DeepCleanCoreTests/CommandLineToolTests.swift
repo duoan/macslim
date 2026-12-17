@@ -92,8 +92,87 @@ import Testing
     /// 设置了 DEEPCLEAN_HOME 的话，命令行和应用一样只扫那个假家目录，不扫真的家目录。
     @Test func scansTheTestHomeWhenSet() throws {
         let h = try TempHome()
-        let setup = CommandLineTool.scanSetup(processEnvironment: ["DEEPCLEAN_HOME": h.root.path])
+        let setup = try CommandLineTool.scanSetup(processEnvironment: ["DEEPCLEAN_HOME": h.root.path])
         #expect(setup.env.home.resolvingSymlinksInPath() == h.root.resolvingSymlinksInPath())
         #expect(setup.env.applicationsDirs.allSatisfy { $0.path.hasPrefix(setup.env.home.path) })
+    }
+
+    /// DEEPCLEAN_HOME 的各种写法都不会退回去扫真的家目录、/Applications，也不跑 brew、simctl；
+    /// 指向的文件夹不存在时报错（以前会扫一个空的家目录，还说没有完全磁盘访问权限）。
+    @Test func oddTestHomeValuesNeverScanTheRealHome() throws {
+        let h = try TempHome()
+        let realHome = FileManager.default.homeDirectoryForCurrentUser.resolvingSymlinksInPath().path
+        for value in [h.root.path, h.root.path + "/", otherSpelling(of: h.root.path)] {
+            let setup = try CommandLineTool.scanSetup(processEnvironment: ["DEEPCLEAN_HOME": value])
+            #expect(setup.env.home.resolvingSymlinksInPath().path != realHome, "\(value)")
+            #expect(!setup.env.applicationsDirs.contains { $0.path == "/Applications" }, "\(value)")
+            #expect(!setup.scanner.providerIDs.contains("devToolCommands") && !setup.scanner.providerIDs.contains("simulators"),
+                    "\(value): \(setup.scanner.providerIDs)")
+        }
+        try h.file("not-a-folder")
+        for value in [h.root.path + "/missing", "relative-dir-that-does-not-exist", h.url("not-a-folder").path] {
+            #expect(throws: CommandLineTool.SetupError.missingTestHome(value), "\(value)") {
+                try CommandLineTool.scanSetup(processEnvironment: ["DEEPCLEAN_HOME": value])
+            }
+        }
+        #expect(CommandLineTool.message(for: .missingTestHome("/tmp/x")).contains("/tmp/x"))
+    }
+
+    /// 和应用一样：正在运行的程序问系统（它们的缓存清了马上又生成，不列）。
+    @Test func testHomeScanSkipsCachesOfRunningApps() async throws {
+        let h = try TempHome()
+        try h.file("Library/Caches/com.example.Running/x", bytes: 10_000)
+        try h.file("Library/Caches/com.example.Running.ShipIt/x", bytes: 10_000)
+        try h.file("Library/Caches/com.example.Idle/x", bytes: 10_000)
+        let setup = try CommandLineTool.scanSetup(processEnvironment: ["DEEPCLEAN_HOME": h.root.path],
+                                                  runningApps: FakeRunningApps(ids: ["com.example.Running"]))
+        #expect(setup.env.runningBundleIDs == ["com.example.Running"])
+        let result = await setup.scanner.scan(env: setup.env, basePolicy: testPolicy(h))
+        #expect(result.items.flatMap(\.paths).map(\.lastPathComponent) == ["com.example.Idle"])
+    }
+
+    /// 测试家目录的结果不受这台 Mac 装了什么影响：装没装某个应用只看它的 Applications（不问 LaunchServices），
+    /// 某个命令在不在只看它里面的命令文件夹和 PATH 里在它里面的文件夹。命令行和应用（AppEnvironment.make）一样。
+    @Test func testHomeInstallLookupsStayInsideIt() async throws {
+        let h = try TempHome()
+        try h.dir("Library/Safari")  // 有完全磁盘访问权限
+        try h.file(".claude/projects/session.jsonl", bytes: 6_000_000)
+        try h.file(".aider/caches/x", bytes: 6_000_000)
+        try h.file("Library/Caches/JetBrains/PyCharm2026.3/caches/x", bytes: 50_000)
+        try h.file("Library/Application Support/JetBrains/PyCharm2026.3/options/x.xml")
+        let environment = ["DEEPCLEAN_HOME": h.root.path, "PATH": "\(h.root.path)/tools/bin:/usr/bin:/bin:/opt/homebrew/bin"]
+        func scan() async throws -> (cli: Set<String>, app: Set<String>) {
+            let setup = try CommandLineTool.scanSetup(processEnvironment: environment, runningApps: FakeRunningApps())
+            let cli = await setup.scanner.scan(env: setup.env, basePolicy: testPolicy(h))
+            let appEnv = AppEnvironment.make(processEnvironment: environment)
+            var scanEnv = appEnv.refreshedScanEnvironment()
+            scanEnv.runningBundleIDs = []
+            let app = await appEnv.scanner.scan(env: scanEnv, basePolicy: appEnv.policy)
+            return (Set(cli.items.map(\.ruleID)), Set(app.items.map(\.ruleID)))
+        }
+        // 这台 Mac 装没装 Claude、PyCharm、aider 都一样：测试家目录里没有
+        let before = try await scan()
+        #expect(before.cli == before.app)
+        #expect(before.cli.isSuperset(of: ["leftover.com.anthropic.claudefordesktop", "leftover.cli.aider",
+                                           "jetbrains.old.PyCharm2026.3"]), "\(before.cli.sorted())")
+
+        try writeApp(h, "Claude", id: "com.anthropic.claudefordesktop")
+        try writeApp(h, "PyCharm", id: "com.jetbrains.pycharm")
+        try Data(#"{"dataDirectoryName":"PyCharm2026.3"}"#.utf8)
+            .write(to: h.url("Applications/PyCharm.app/Contents/Resources/product-info.json"))
+        let aider = try h.file("tools/bin/aider")
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: aider.path)
+        let after = try await scan()
+        #expect(after.cli == after.app)
+        #expect(after.cli.isDisjoint(with: ["leftover.com.anthropic.claudefordesktop", "leftover.cli.aider",
+                                            "jetbrains.old.PyCharm2026.3"]), "\(after.cli.sorted())")
+        #expect(after.cli.contains("jetbrains.current.PyCharm2026.3"), "\(after.cli.sorted())")
+    }
+
+    private func writeApp(_ h: TempHome, _ name: String, id: String) throws {
+        let plist = try h.file("Applications/\(name).app/Contents/Info.plist")
+        try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": id, "CFBundleName": name], format: .xml, options: 0)
+            .write(to: plist)
+        try h.dir("Applications/\(name).app/Contents/Resources")
     }
 }

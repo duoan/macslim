@@ -63,19 +63,23 @@ public struct AppEnvironment: Sendable {
         try? fm.moveItem(at: old, to: new)
     }
 
+    /// DEEPCLEAN_HOME（测试、演示用的假家目录），解析过符号链接；没设置就是 nil。
+    public static func testHome(processEnvironment: [String: String]) -> URL? {
+        guard let fixture = processEnvironment["DEEPCLEAN_HOME"], !fixture.isEmpty else { return nil }
+        return URL(filePath: fixture, directoryHint: .isDirectory).resolvingSymlinksInPath()
+    }
+
     public static func make(processEnvironment: [String: String] = ProcessInfo.processInfo.environment) -> AppEnvironment {
         let runner = ProcessCommandRunner()
-        if let fixture = processEnvironment["DEEPCLEAN_HOME"], !fixture.isEmpty {
-            let home = URL(filePath: fixture, directoryHint: .isDirectory).resolvingSymlinksInPath()
+        if let home = testHome(processEnvironment: processEnvironment) {
             migrateSupportDirectory(home: home)
-            let appDirs = [home.appending(path: "Applications", directoryHint: .isDirectory)]
             let trash = home.appending(path: ".Trash", directoryHint: .isDirectory)
-            let scanEnv = ScanEnvironment(home: home, applicationsDirs: appDirs, installedApps: InstalledApps.scan(dirs: appDirs),
-                                          hasFullDiskAccess: Permissions.hasFullDiskAccess(probes: Permissions.liveProbes(home: home)),
-                                          commandRunner: runner, now: Date())
+            // 和命令行 macslim 一样：装着的应用、命令只看这个家目录，结果不受这台 Mac 装了什么影响
+            let scanEnv = ScanEnvironment.fixture(home: home)
             return AppEnvironment(home: home, scanEnvironment: scanEnv,
-                                  policy: ProtectionPolicy(home: home, applicationsDirs: appDirs),
-                                  scanner: .live(includeCommands: false), trasher: DirectoryTrasher(trashDirectory: trash),
+                                  policy: ProtectionPolicy(home: home, applicationsDirs: scanEnv.applicationsDirs),
+                                  scanner: .fixture(home: home, searchPath: processEnvironment["PATH"]),
+                                  trasher: DirectoryTrasher(trashDirectory: trash),
                                   trashDirectory: trash, history: HistoryStore(fileURL: HistoryStore.defaultURL(home: home)),
                                   commandRunner: runner, runningApps: WorkspaceRunningApps(), isFixture: true,
                                   largeFileCriteria: isDemoHome(home) ? LargeFileCriteria() : {

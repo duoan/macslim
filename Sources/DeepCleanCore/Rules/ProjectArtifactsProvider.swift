@@ -57,13 +57,14 @@ public struct ProjectArtifactsProvider: ItemProvider {
         return true
     }
 
-    /// 去掉 git 管着里面文件的（仓库把 build/ 或者 node_modules 提交了）。仓库是往上（到项目文件夹为止）最近的
-    /// 有 .git 的文件夹；每个仓库的索引只读一遍。索引读不了、看不懂就当被管着：宁可不删。
-    static func untracked(_ artifacts: [URL], within top: URL) -> [URL] {
+    /// 去掉 git 管着里面文件的（仓库把 build/ 或者 node_modules 提交了）。仓库是往上最近的有 .git 的文件夹，
+    /// 一直找到家目录为止（家目录自己不算：有人用 git 管 dotfiles）——整个 ~/Projects 是一个仓库时，项目文件夹里没有 .git。
+    /// 每个仓库的索引只读一遍。索引读不了、看不懂就当被管着：宁可不删。
+    static func untracked(_ artifacts: [URL], home: URL) -> [URL] {
         var result: [URL] = []
         var repos: [String: (root: URL, gitDir: GitIndex.GitDir, artifacts: [URL])] = [:]
         for artifact in artifacts {
-            guard let (root, gitDir) = repository(containing: artifact.deletingLastPathComponent(), within: top) else {
+            guard let (root, gitDir) = repository(containing: artifact.deletingLastPathComponent(), below: home) else {
                 result.append(artifact)
                 continue
             }
@@ -77,10 +78,11 @@ public struct ProjectArtifactsProvider: ItemProvider {
         return result.sorted { $0.path < $1.path }
     }
 
-    /// 从 dir 往上（到 top 为止）最近的 git 仓库：有 .git 的文件夹和它的 git 目录。
-    static func repository(containing dir: URL, within top: URL) -> (root: URL, gitDir: GitIndex.GitDir)? {
-        var repo = dir
-        while repo.path.count >= top.path.count {
+    /// 从 dir 往上最近的 git 仓库（有 .git 的文件夹和它的 git 目录），只找家目录里面的、不含家目录自己。
+    static func repository(containing dir: URL, below home: URL) -> (root: URL, gitDir: GitIndex.GitDir)? {
+        let top = home.standardizedFileURL.path
+        var repo = dir.standardizedFileURL
+        while repo.path.hasPrefix(top + "/") {
             if let gitDir = GitIndex.gitDir(of: repo) { return (repo, gitDir) }
             repo = repo.deletingLastPathComponent()
         }
@@ -100,10 +102,14 @@ public struct ProjectArtifactsProvider: ItemProvider {
             let root = parentPath.isEmpty ? actual : "\(parentPath)/\(actual)"
             let dir = env.home.appending(path: root, directoryHint: .isDirectory)
             guard FileSystem.isRealDirectory(dir), !isUbiquitous(dir), seen.insert(Self.identity(dir)).inserted else { continue }
-            for project in LibraryCachesProvider.children(of: dir) where !project.hasPrefix(".") {
-                let url = dir.appending(path: project, directoryHint: .isDirectory)
-                guard FileSystem.isRealDirectory(url) else { continue }
-                let found = Self.untracked(Self.artifacts(in: url), within: url)
+            let projects = LibraryCachesProvider.children(of: dir).filter { !$0.hasPrefix(".") }
+                .map { (name: $0, url: dir.appending(path: $0, directoryHint: .isDirectory)) }
+                .filter { FileSystem.isRealDirectory($0.url) }
+                .map { (name: $0.name, url: $0.url, artifacts: Self.artifacts(in: $0.url)) }
+            // 所有项目一起查 git：整个文件夹是一个大仓库时，它的索引只读一遍
+            let kept = Set(Self.untracked(projects.flatMap(\.artifacts), home: env.home).map(\.path))
+            for (project, url, artifacts) in projects {
+                let found = artifacts.filter { kept.contains($0.path) }
                 guard !found.isEmpty else { continue }
                 let bytes = found.reduce(Int64(0)) { $0 + DiskUsage.allocatedSize(of: $1).bytes }
                 guard bytes >= minimumBytes else { continue }

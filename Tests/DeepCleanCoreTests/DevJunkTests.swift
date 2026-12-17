@@ -310,6 +310,125 @@ private func git(_ dir: URL, _ arguments: String...) throws {
         }
     }
 
+    /// 整个 ~/Projects 是一个 git 仓库（把放代码的文件夹整个克隆下来的大仓库），索引里有 app/node_modules（依赖提交进去了）。
+    /// 找仓库要一直往上找到家目录为止（家目录自己不算），不能停在项目文件夹：被管着的依赖不列。
+    @Test func artifactsTrackedByRepoAboveProjectStay() async throws {
+        let h = try TempHome()
+        try gitRepo(h, "Projects", gitIndex(version: 2, ["app/package.json", "app/node_modules/left-pad/index.js", "README.md"]))
+        try h.file("Projects/README.md")
+        try h.file("Projects/app/package.json")
+        try h.file("Projects/app/node_modules/left-pad/index.js", bytes: 20_000)
+        try backdate(h.url("Projects"), to: Date() - 90 * day)
+        let items = try await scan(h)
+        #expect(items.isEmpty, "\(items.values.map { ($0.ruleID, paths($0.paths)) })")
+    }
+
+    /// 家目录自己是 git 仓库（用 git 管 dotfiles）：不当成项目的仓库，项目里的产物照样列出来。
+    @Test func gitRepoAtHomeIsIgnored() async throws {
+        let h = try TempHome()
+        try h.file(".git/HEAD")
+        try gitIndex(version: 2, ["Projects/app/node_modules/left-pad/index.js"]).write(to: h.url(".git/index"))
+        try h.file("Projects/app/package.json")
+        try h.file("Projects/app/node_modules/left-pad/index.js", bytes: 20_000)
+        try backdate(h.url("Projects"), to: Date() - 90 * day)
+        let items = try await scan(h)
+        #expect(names(items["project.Projects/app"], h, "Projects/app") == ["node_modules"])
+    }
+
+    /// 真的 git 仓库：放代码的文件夹 ~/dev 整个是一个仓库，故意提交了 build 文件夹里预编译的库。
+    @Test(.enabled(if: gitInstalled)) func trackedBuildInMonorepoAtCodeRootStays() async throws {
+        let h = try TempHome()
+        try h.file("dev/services/api/CMakeLists.txt")
+        try h.file("dev/services/api/build/lib.vendor/prebuilt.a", bytes: 20_000)  // 故意提交的
+        try h.file("dev/services/web/CMakeLists.txt")
+        try git(h.url("dev"), "init", "-q")
+        try git(h.url("dev"), "add", ".")
+        try git(h.url("dev"), "commit", "-qm", "init")
+        try h.file("dev/services/web/build/CMakeCache.txt", bytes: 20_000)  // 编译出来的，没提交
+        try backdate(h.url("dev/services"), to: Date() - 90 * day)
+        let items = try await scan(h)
+        #expect(names(items["project.dev/services"], h, "dev/services") == ["web/build"])
+    }
+
+    /// 真的 git 写出来的各种索引：SHA-256 对象格式、未跟踪缓存（UNTR）、索引结尾和偏移表扩展（EOIE/IEOT）、skipHash、
+    /// manyFiles 都读得懂（提交了的 build 留下，没提交的列出来）；拆分索引（link 扩展）单独读不全，就当全都被管着。
+    @Test(.enabled(if: gitInstalled)) func realGitIndexExtensionsAreUnderstood() async throws {
+        let h = try TempHome()
+        let setups: [(name: String, initArgs: [String], config: [[String]], splitIndex: Bool)] = [
+            ("sha256", ["--object-format=sha256"], [], false),
+            ("untr", [], [["config", "core.untrackedCache", "true"]], false),
+            ("eoie", [], [["config", "index.recordEndOfIndexEntries", "true"], ["config", "index.recordOffsetTable", "true"]], false),
+            ("skiphash", [], [["config", "index.skipHash", "true"]], false),
+            ("manyfiles", [], [["config", "feature.manyFiles", "true"]], false),
+            ("split", [], [["config", "core.splitIndex", "true"]], true),
+        ]
+        for s in setups {
+            let repo = h.url("Projects/\(s.name)")
+            try h.file("Projects/\(s.name)/CMakeLists.txt")
+            try h.file("Projects/\(s.name)/build/ci/deploy.sh")
+            try h.file("Projects/\(s.name)/other/CMakeLists.txt")
+            let p = Process()
+            p.executableURL = URL(filePath: "/usr/bin/git")
+            p.arguments = ["init", "-q"] + s.initArgs
+            p.currentDirectoryURL = repo
+            p.environment = ["HOME": repo.path, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"]
+            try p.run()
+            p.waitUntilExit()
+            for c in s.config {
+                let q = Process()
+                q.executableURL = URL(filePath: "/usr/bin/git")
+                q.arguments = c
+                q.currentDirectoryURL = repo
+                q.environment = p.environment
+                try q.run()
+                q.waitUntilExit()
+            }
+            try git(repo, "add", ".")
+            try git(repo, "commit", "-qm", "init")
+            try h.file("Projects/\(s.name)/build/CMakeCache.txt")
+            try h.file("Projects/\(s.name)/other/build/CMakeCache.txt")
+            try git(repo, "status", "--porcelain")  // writes the untracked cache / refreshes the index
+            try git(repo, "update-index", "--refresh")
+            if s.splitIndex { try git(repo, "update-index", "--split-index") }
+        }
+        let split = try Data(contentsOf: h.url("Projects/split/.git/index"))
+        try #require(split.range(of: Data("link".utf8)) != nil, "git did not write a split index")
+        try backdate(h.url("Projects"), to: Date() - 90 * day)
+        let out = try await ProjectArtifactsProvider(minimumBytes: 0).items(in: testEnvironment(h))
+        let byID = Dictionary(uniqueKeysWithValues: out.items.map { ($0.ruleID, $0) })
+        for s in setups {
+            let offered = (byID["project.Projects/\(s.name)"]?.paths ?? [])
+                .map { String($0.path.dropFirst(h.url("Projects/\(s.name)").path.count + 1)) }
+            #expect(offered == (s.splitIndex ? [] : ["other/build"]), "\(s.name): \(offered)")
+        }
+    }
+
+    /// 坏掉的 .git/index（改了几个字节、截断、条目数乱写、扩展长度离谱）读的时候都不会崩；读不全的就当全都被管着。
+    @Test func mangledGitIndexNeverCrashes() {
+        var rng = SystemRandomNumberGenerator()
+        let base = gitIndex(version: 2, ["a/build/x", "b/node_modules/y/index.js", "c/target/debug/z", String(repeating: "d", count: 300)])
+        var unreadable = 0
+        for round in 0..<20_000 {
+            var bytes = [UInt8](base)
+            switch round % 4 {
+            case 0:  // flip a few bytes
+                for _ in 0..<Int.random(in: 1...6, using: &rng) {
+                    bytes[Int.random(in: 0..<bytes.count, using: &rng)] = UInt8.random(in: 0...255, using: &rng)
+                }
+            case 1:  // truncate
+                bytes = Array(bytes.prefix(Int.random(in: 0..<bytes.count, using: &rng)))
+            case 2:  // huge entry count / version 4 with junk varints
+                bytes[4..<8] = [0, 0, 0, UInt8.random(in: 2...5, using: &rng)][...]
+                bytes[8..<12] = [UInt8.random(in: 0...255, using: &rng), 0xFF, 0xFF, 0xFF][...]
+            default:  // random extension block with a giant length
+                bytes = Array(bytes.dropLast(20)) + Array("TREE".utf8) + [0xFF, 0xFF, 0xFF, 0xF0] + Array(repeating: 0, count: 20)
+            }
+            let ok = GitIndex.forEachPath(in: Data(bytes)) { _ in true }
+            if !ok { unreadable += 1 }
+        }
+        #expect(unreadable > 0)
+    }
+
     /// 在 Mac瘦身 里把 node_modules 移到废纸篓再恢复，项目文件夹自己的修改时间就变成了现在：
     /// 这不是在改项目。只看文件的修改时间，不看文件夹的。
     @Test func restoringArtifactsDoesNotMakeProjectLookActive() async throws {

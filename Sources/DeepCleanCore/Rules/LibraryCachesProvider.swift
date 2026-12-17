@@ -38,7 +38,7 @@ public struct LibraryCachesProvider: ItemProvider {
 
         let caches = env.home.appending(path: "Library/Caches", directoryHint: .isDirectory)
         for name in Self.children(of: caches)
-        where !running.contains(name.lowercased()) && !Self.stateful.contains(name.lowercased()) {
+        where !Self.belongsToRunningApp(name, running: running) && !Self.stateful.contains(name.lowercased()) {
             let paths = Self.withoutIDEHistory(caches.appending(path: name, directoryHint: .inferFromPath))
             guard let app = apps[name.lowercased()] else {
                 other += paths
@@ -53,10 +53,10 @@ public struct LibraryCachesProvider: ItemProvider {
         // 没有 FDA 时不碰其他应用的容器，避免弹出"访问其他 App 的数据"的系统提示。
         if env.hasFullDiskAccess {
             let containers = env.home.appending(path: "Library/Containers", directoryHint: .isDirectory)
-            for container in Self.children(of: containers) where !running.contains(container.lowercased()) {
+            for container in Self.children(of: containers) where !Self.belongsToRunningApp(container, running: running) {
                 let cacheDir = containers.appending(path: "\(container)/Data/Library/Caches", directoryHint: .isDirectory)
                 let contents = Self.children(of: cacheDir).filter { !Self.stateful.contains($0.lowercased()) }
-                    .map { cacheDir.appending(path: $0, directoryHint: .inferFromPath) }
+                    .flatMap { Self.withoutIDEHistory(cacheDir.appending(path: $0, directoryHint: .inferFromPath)) }
                 guard !contents.isEmpty else { continue }
                 guard let app = apps[container.lowercased()] else {
                     other += contents
@@ -89,7 +89,8 @@ public struct LibraryCachesProvider: ItemProvider {
                 ? Self.children(of: url).filter { !$0.hasPrefix("token") && $0 != "stored_tokens" }
                     .map { url.appending(path: $0, directoryHint: .inferFromPath) }
                 : [url]
-            let used = env.lastUsed(url) ?? Verdict.newestModification(url)
+            // 只看文件的修改时间：文件夹的（Spotlight 对没建索引的文件夹给的"最后使用时间"也是它）恢复一下就变成现在了
+            let used = Verdict.newestModification(url)
             let size = formatBytes(bytes)
             let (_, why) = Verdict.byRecentUse(
                 used, now: env.now, withinDays: 30,
@@ -106,16 +107,23 @@ public struct LibraryCachesProvider: ItemProvider {
         return ProviderOutput(items: items, softPaths: [])
     }
 
-    /// 装着 IntelliJ 系 IDE 缓存目录的文件夹：JetBrains/PyCharm2026.3、Google/AndroidStudio2025.1。
-    static let ideVendors: Set<String> = ["jetbrains", "google"]
-
-    /// IDE 把 Local History（代码的修改记录，没有别的备份）和 workspace（项目窗口状态）放在缓存目录里，但它们不是缓存：
-    /// 拆开装着它们的文件夹，只拿其他的。老版本的 IDE 直接放在 Caches 下（IntelliJIdea2019.3、AndroidStudio4.0）。
+    /// IntelliJ 系 IDE（JetBrains、Android Studio、华为 DevEco Studio……）把 Local History（代码的修改记录，没有别的备份）
+    /// 和 workspace（项目窗口状态）放在缓存目录里，但它们不是缓存：拆开装着它们的文件夹，只拿其他的。
+    /// 不按公司名认：缓存文件夹自己（老版本直接放在 Caches 下：IntelliJIdea2019.3）或者它下面一层
+    /// （<公司>/<IDE>：JetBrains/PyCharm2026.3、Google/AndroidStudio2025.1、Huawei/DevEcoStudio5.0）有就拆。
     static func withoutIDEHistory(_ url: URL) -> [URL] {
-        guard ideVendors.contains(url.lastPathComponent.lowercased()) else { return JetBrainsProvider.withoutKept(url) }
+        if JetBrainsProvider.holdsKept(url) { return JetBrainsProvider.withoutKept(url) }
         let subs = children(of: url).map { url.appending(path: $0, directoryHint: .inferFromPath) }
         guard subs.contains(where: JetBrainsProvider.holdsKept) else { return [url] }
         return subs.flatMap(JetBrainsProvider.withoutKept)
+    }
+
+    /// 文件夹名是正在运行的程序的 bundle ID，或者是 <bundle ID>.<后缀>（它的更新程序、辅助程序：
+    /// com.anthropic.claudefordesktop.ShipIt）。running 里是小写的 bundle ID。
+    static func belongsToRunningApp(_ name: String, running: Set<String>) -> Bool {
+        let n = name.lowercased()
+        if running.contains(n) { return true }
+        return n.indices.contains { n[$0] == "." && running.contains(String(n[..<$0])) }
     }
 
     /// 目录里不以点开头的名字，排好序；目录不存在或读不了时返回空。
