@@ -43,6 +43,17 @@ public struct JetBrainsProvider: ItemProvider {
             .map { dir.appending(path: $0, directoryHint: .inferFromPath) }
     }
     private static let supportRoot = 2
+    /// 设置文件夹里用户自己写的东西：草稿（scratches）和数据库控制台（consoles）。没有别的备份，
+    /// 和应用卸载页一样：旧版本的设置照清，这两个单独列出来、不替用户勾。
+    static let userWritten = ["scratches", "consoles"]
+
+    /// 设置文件夹拆成用户自己写的（scratches、consoles）和其余的；没有用户写的东西就原样返回。
+    static func splittingUserWritten(_ support: URL) -> (written: [URL], rest: [URL]) {
+        let names = LibraryCachesProvider.children(of: support)
+        guard names.contains(where: userWritten.contains) else { return ([], [support]) }
+        func url(_ name: String) -> URL { support.appending(path: name, directoryHint: .inferFromPath) }
+        return (names.filter(userWritten.contains).map(url), names.filter { !userWritten.contains($0) }.map(url))
+    }
 
     struct Version: Hashable, Comparable {
         let product: String
@@ -86,11 +97,17 @@ public struct JetBrainsProvider: ItemProvider {
             installed[dir.lowercased()] = app.bundleID
         }
 
-        let products = Dictionary(grouping: found.keys, by: \.product)
+        // JetBrains 把社区版（IdeaIC）并进了统一的 IntelliJ IDEA：装着 IntelliJ IDEA、社区版不在了的话，IdeaIC 是它的旧版本
+        func inUse(_ id: String) -> Bool {
+            installed.values.contains(id) || isRegistered(id)
+                || env.installedApps.contains { $0.bundleID.caseInsensitiveCompare(id) == .orderedSame }
+        }
+        let mergeCommunity = inUse(Self.bundleIDs["IntelliJIdea"]!) && !inUse(Self.bundleIDs["IdeaIC"]!)
+        let products = Dictionary(grouping: found.keys) { mergeCommunity && $0.product == "IdeaIC" ? "IntelliJIdea" : $0.product }
         var items: [CleanItem] = []
         var softPaths: [URL] = []
         for product in products.keys.sorted() {
-            let versions = products[product]!.sorted()
+            let versions = products[product]!.sorted { ($0.year, $0.minor, $0.product) < ($1.year, $1.minor, $1.product) }
             var current = Set(versions.filter { installed[$0.name.lowercased()] != nil })
             // 这个 IDE 已经卸载了（没装着、系统也不知道）：所有版本都是残留
             let removed = current.isEmpty && Self.bundleIDs[product].map { id in
@@ -103,19 +120,31 @@ public struct JetBrainsProvider: ItemProvider {
                 }
             }
             for v in versions where !current.contains(v) {
-                // 旧版本的 Local History 也是代码的修改记录：留着
-                let urls = found[v]!.sorted { $0.key < $1.key }
-                    .flatMap { $0.key == Self.cachesRoot ? Self.withoutKept($0.value) : [$0.value] }
-                guard !urls.isEmpty else { continue }
-                items.append(CleanItem(ruleID: "jetbrains.old.\(v.name)", title: tr("\(v.display) 旧版本数据"),
-                                       category: .developer, safety: .safe, action: .trash, paths: urls,
-                                       consequence: removed
-                                           ? tr("\(product) 已经卸载了，这是它留下的缓存、日志和设置")
-                                           : tr("旧版本 IDE 的缓存、日志和设置，新版本不再使用")))
+                // 旧版本的 Local History 也是代码的修改记录：留着。草稿和数据库控制台单独列，不预勾
+                var written: [URL] = []
+                let urls = found[v]!.sorted { $0.key < $1.key }.flatMap { root, url -> [URL] in
+                    if root == Self.cachesRoot { return Self.withoutKept(url) }
+                    guard root == Self.supportRoot else { return [url] }
+                    let (mine, rest) = Self.splittingUserWritten(url)
+                    written = mine
+                    return rest
+                }
+                if !urls.isEmpty {
+                    items.append(CleanItem(ruleID: "jetbrains.old.\(v.name)", title: tr("\(v.display) 旧版本数据"),
+                                           category: .developer, safety: .safe, action: .trash, paths: urls,
+                                           consequence: removed
+                                               ? tr("\(product) 已经卸载了，这是它留下的缓存、日志和设置")
+                                               : tr("旧版本 IDE 的缓存、日志和设置，新版本不再使用")))
+                }
+                if !written.isEmpty {
+                    items.append(CleanItem(ruleID: "jetbrains.scratches.\(v.name)", title: tr("\(v.display) 的草稿和数据库控制台"),
+                                           category: .developer, safety: .review, action: .trash, paths: written,
+                                           consequence: tr("你在 \(v.product) 里写的草稿（scratches）和数据库控制台（consoles），没有别的备份。确定不要了再勾上")))
+                }
             }
             for v in versions where current.contains(v) {
                 if let cache = found[v]?[Self.cachesRoot], Self.hasCleanableContent(cache) {
-                    let owner = installed[v.name.lowercased()] ?? "com.jetbrains.\(product.lowercased())"
+                    let owner = installed[v.name.lowercased()] ?? Self.bundleIDs[v.product] ?? "com.jetbrains.\(product.lowercased())"
                     let app = env.installedApps.first { $0.bundleID == owner }
                     // Local History 是代码的修改记录，workspace 是项目窗口状态：都不是缓存，不动。
                     let parts = LibraryCachesProvider.children(of: cache)

@@ -50,6 +50,55 @@ import Testing
         #expect(paths(out.softPaths) == [h.url("\(support)/PyCharm2026.3").path])
     }
 
+    /// 旧版本、已卸载的 IDE 的设置文件夹里有用户自己写的草稿（scratches）和数据库控制台（consoles）：
+    /// 和应用卸载页一样不预勾，单独列一项让用户自己决定；设置的其余部分照旧建议清。
+    @Test func scratchesAndConsolesOfOldVersionsAreNotPreTicked() async throws {
+        let h = try TempHome()
+        let scratch = try h.file("\(support)/PyCharm2025.2/scratches/scratch.py")
+        let console = try h.file("\(support)/CLion2026.1/consoles/db/1f2e/console.sql")
+        try h.file("\(support)/PyCharm2025.2/options/x.xml")
+        try h.file("\(caches)/PyCharm2025.2/caches/x", bytes: 50_000)
+        try h.file("\(support)/PyCharm2026.3/scratches/new.py")
+        try h.file("\(caches)/PyCharm2026.3/caches/x", bytes: 50_000)
+        let out = try await JetBrainsProvider(isRegistered: { $0 == "com.jetbrains.pycharm" }).items(in: testEnvironment(h))
+        let byID = Dictionary(uniqueKeysWithValues: out.items.map { ($0.ruleID, $0) })
+        #expect(!tickedPaths(out.items).contains { isInside(scratch, $0) || isInside(console, $0) },
+                "\(out.items.map { ($0.ruleID, $0.safety, paths($0.paths)) })")
+        let old = try #require(byID["jetbrains.old.PyCharm2025.2"])
+        #expect(Set(paths(old.paths)) == [h.url("\(support)/PyCharm2025.2/options").path, h.url("\(caches)/PyCharm2025.2").path])
+        let scratches = try #require(byID["jetbrains.scratches.PyCharm2025.2"])
+        #expect(scratches.safety == .review)
+        #expect(paths(scratches.paths) == [h.url("\(support)/PyCharm2025.2/scratches").path])
+        let uninstalled = try #require(byID["jetbrains.scratches.CLion2026.1"])  // CLion 已经卸载
+        #expect(uninstalled.safety == .review)
+        #expect(paths(uninstalled.paths) == [h.url("\(support)/CLion2026.1/consoles").path])
+        #expect(byID["jetbrains.old.CLion2026.1"] == nil)  // 设置文件夹里只有控制台
+        // 正在用的版本的设置（草稿也在里面）照旧受保护，不列
+        #expect(!out.items.contains { $0.paths.contains { isInside(h.url("\(support)/PyCharm2026.3/scratches"), $0) } })
+    }
+
+    /// JetBrains 把 IntelliJ IDEA 社区版（IdeaIC）并进了统一的 IntelliJ IDEA：装着 IntelliJ IDEA、社区版不在了的话，
+    /// IdeaIC 的文件夹是 IntelliJ IDEA 的旧版本（不是"已经卸载了"），草稿和控制台一样不预勾。
+    @Test func ideaCommunityDataIsAnOlderIntelliJIdea() async throws {
+        let h = try TempHome()
+        let scratch = try h.file("\(support)/IdeaIC2024.3/scratches/scratch.kts")
+        let console = try h.file("\(support)/IdeaIC2024.3/consoles/db/1f2e/console.sql")
+        try h.file("\(caches)/IdeaIC2024.3/caches/x", bytes: 50_000)
+        try h.file("\(support)/IntelliJIdea2025.3/options/x.xml")
+        try h.file("\(caches)/IntelliJIdea2025.3/caches/x", bytes: 50_000)
+        let out = try await JetBrainsProvider(isRegistered: { $0 == "com.jetbrains.intellij" })
+            .items(in: testEnvironment(h))
+        #expect(!tickedPaths(out.items).contains { isInside(scratch, $0) || isInside(console, $0) },
+                "\(out.items.map { ($0.ruleID, $0.safety, paths($0.paths)) })")
+        let old = try #require(out.items.first { $0.ruleID == "jetbrains.old.IdeaIC2024.3" })
+        #expect(!old.consequence.contains("卸载"), "\(old.consequence)")
+        #expect(out.items.contains { $0.ruleID == "jetbrains.current.IntelliJIdea2025.3" })
+
+        // 社区版还装着：两个都在用，IdeaIC 照旧按自己的版本算
+        let both = try await JetBrainsProvider(isRegistered: { _ in true }).items(in: testEnvironment(h))
+        #expect(Set(both.items.map(\.ruleID)) == ["jetbrains.current.IdeaIC2024.3", "jetbrains.current.IntelliJIdea2025.3"])
+    }
+
     @Test func versionOrderingIsNumeric() async throws {
         let h = try TempHome()
         try h.file("\(caches)/CLion2026.9/caches/x")
