@@ -192,8 +192,16 @@ final class AppModel {
 
     func loadSpace(_ url: URL, force: Bool = false) async {
         if !force, spaceCache[url] != nil { return }
-        // 重新计算：上面各层的大小里包括这一层，下面各层在它里面，都过时了。走过去时重新量。
-        if force { dropSpaceLevels(onBranchOf: url) }
+        // 上一层列着的这一项原来多大：量完以后把变化加到上面各层，不用重新量（整个磁盘要量很久）
+        let path = url.standardizedFileURL.path
+        let parentPath = url.deletingLastPathComponent().standardizedFileURL.path
+        let before = spaceCache.first { $0.key.standardizedFileURL.path == parentPath }?
+            .value.nodes.first { $0.url.standardizedFileURL.path == path }?.bytes
+        // 重新计算：下面各层在它里面，都过时了，走进去时重新量
+        if force {
+            spaceCache[url] = nil
+            dropSpaceLevels(inside: url)
+        }
         // 测量整个目录树很慢，放到主线程外面。
         let isDiskRoot = !env.isFixture && url.standardizedFileURL.path == "/"
         // 整个磁盘的地图每一层都要跳过：点进 /System 时 /System/Volumes 会把数据卷再量一遍（设备号和 / 一样）
@@ -213,13 +221,20 @@ final class AppModel {
         if isDiskRoot, let volume = try? VolumeInfo.current() {
             level.hidden = max(0, volume.used - result.nodes.reduce(0) { $0 + $1.bytes })
         }
-        // 在别处删掉了：上面各层还列着它，回去时要重新量
-        if result.gone { dropSpaceLevels(onBranchOf: url) }
+        if let before {
+            let after = result.gone ? 0 : result.nodes.reduce(Int64(0)) { $0 + $1.bytes }
+            for (key, ancestor) in spaceCache where SpaceLens.isInside(url, key) {
+                spaceCache[key]?.nodes = SpaceLens.adjusting(ancestor.nodes, for: url, by: after - before,
+                                                             removing: result.gone)
+            }
+        }
+        // 在别处删掉了：上一层不再列它（上面已经去掉），里面各层也不要了
+        if result.gone { dropSpaceLevels(inside: url) }
         spaceCache[url] = level
     }
 
-    private func dropSpaceLevels(onBranchOf url: URL) {
-        spaceCache = spaceCache.filter { !SpaceLens.sameBranch($0.key, url) }
+    private func dropSpaceLevels(inside url: URL) {
+        spaceCache = spaceCache.filter { !SpaceLens.isInside($0.key, url) }
     }
 
     /// 量完一个先显示一个；这一层已经量完（或者被重新计算清掉了）就不再用半成品覆盖。

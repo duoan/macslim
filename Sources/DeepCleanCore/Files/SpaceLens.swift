@@ -138,13 +138,28 @@ public enum SpaceLens {
         Array(stack.prefix { FileSystem.isRealDirectory($0) })
     }
 
-    /// a 和 b 是同一个文件夹，或者一个在另一个里面。重新量了 b 之后，同一条路径上 a 的结果都过时了：
-    /// 上面各层的大小里包括 b，下面各层就在 b 里面。
-    public static func sameBranch(_ a: URL, _ b: URL) -> Bool {
+    /// a 在 b 里面（不含 b 自己）。
+    public static func isInside(_ a: URL, _ b: URL) -> Bool {
         let x = a.standardizedFileURL.pathComponents
         let y = b.standardizedFileURL.pathComponents
-        let n = min(x.count, y.count)
-        return x.prefix(n) == y.prefix(n)
+        return x.count > y.count && Array(x.prefix(y.count)) == y
+    }
+
+    /// 上一层的列表里，路过 changed（是它自己或包含它）的那一项加上 delta（不小于 0），再按大小重新排序。
+    /// removing：changed 就是这一层的一项、在别处删掉了，直接去掉它。不相干的列表原样返回。
+    public static func adjusting(_ nodes: [SpaceNode], for changed: URL, by delta: Int64, removing: Bool = false) -> [SpaceNode] {
+        let target = changed.standardizedFileURL.path
+        guard let i = nodes.firstIndex(where: {
+            $0.url.standardizedFileURL.path == target || isInside(changed, $0.url)
+        }) else { return nodes }
+        var result = nodes
+        if removing, result[i].url.standardizedFileURL.path == target {
+            result.remove(at: i)
+        } else {
+            result[i].bytes = max(0, result[i].bytes + delta)
+        }
+        result.sort { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.name < $1.name }
+        return result
     }
 
     /// 最多 maxSlices 块；占比小于 minFraction 的和放不下的，合成一块"其他"。各块之和等于全部子项之和，

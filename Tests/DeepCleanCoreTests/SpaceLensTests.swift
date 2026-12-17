@@ -248,14 +248,35 @@ import Testing
         #expect(SpaceLens.existing(stack).isEmpty)
     }
 
-    /// 重新计算一层时，它上面各层（大小里包括它）和下面各层的缓存都过时了；旁边的不受影响。
-    @Test func remeasuringAFolderInvalidatesItsAncestorsAndDescendants() {
+    /// 重新计算一层时，它下面各层的缓存过时了（要重新量）；旁边的和上面的不算在里面。
+    @Test func foldersInsideARemeasuredFolder() {
         let folder = URL(filePath: "/u/Library/Caches", directoryHint: .isDirectory)
-        for stale in ["/", "/u", "/u/Library", "/u/Library/Caches", "/u/Library/Caches/x/y"] {
-            #expect(SpaceLens.sameBranch(URL(filePath: stale, directoryHint: .isDirectory), folder), "\(stale)")
+        for inside in ["/u/Library/Caches/x", "/u/Library/Caches/x/y"] {
+            #expect(SpaceLens.isInside(URL(filePath: inside, directoryHint: .isDirectory), folder), "\(inside)")
         }
-        for fine in ["/u/Library/Cache", "/u/Library/CachesOld", "/u/Documents", "/v"] {
-            #expect(!SpaceLens.sameBranch(URL(filePath: fine, directoryHint: .isDirectory), folder), "\(fine)")
+        for outside in ["/", "/u", "/u/Library", "/u/Library/Caches", "/u/Library/Cache", "/u/Library/CachesOld", "/v"] {
+            #expect(!SpaceLens.isInside(URL(filePath: outside, directoryHint: .isDirectory), folder), "\(outside)")
         }
+    }
+
+    /// 上面各层不用重新量（整个磁盘要量很久）：把这一层变了多少加到路过它的那一项上，再重新排序。
+    @Test func ancestorsAreAdjustedByTheChange() {
+        let caches = URL(filePath: "/u/Library/Caches", directoryHint: .isDirectory)
+        let library = [node("Caches", 0), node("Logs", 0)].enumerated().map { i, n in
+            SpaceNode(url: URL(filePath: "/u/Library/" + n.name), name: n.name, bytes: i == 0 ? 900 : 300,
+                      isDirectory: true, isPackage: false)
+        }
+        let shrunk = SpaceLens.adjusting(library, for: caches, by: -800)
+        #expect(shrunk.map(\.name) == ["Logs", "Caches"])
+        #expect(shrunk.map(\.bytes) == [300, 100])
+        // 再上一层：路过 Caches 的是 Library 这一项
+        let home = [SpaceNode(url: URL(filePath: "/u/Library"), name: "Library", bytes: 1200, isDirectory: true, isPackage: false),
+                    SpaceNode(url: URL(filePath: "/u/Movies"), name: "Movies", bytes: 500, isDirectory: true, isPackage: false)]
+        #expect(SpaceLens.adjusting(home, for: caches, by: -800).map(\.bytes) == [500, 400])
+        // 不会变成负数；在别处删掉了的那一项直接去掉
+        #expect(SpaceLens.adjusting(library, for: caches, by: -5000).first { $0.name == "Caches" }?.bytes == 0)
+        #expect(SpaceLens.adjusting(library, for: caches, by: -900, removing: true).map(\.name) == ["Logs"])
+        // 不相干的路径：原样
+        #expect(SpaceLens.adjusting(home, for: URL(filePath: "/v/x"), by: -100) == home)
     }
 }
