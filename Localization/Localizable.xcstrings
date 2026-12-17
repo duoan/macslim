@@ -565,6 +565,22 @@
         }
       }
     },
+    "%@（%@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (%@)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@（%@）"
+          }
+        }
+      }
+    },
     "%@（命令行工具缓存）": {
       "localizations": {
         "en": {
@@ -1081,6 +1097,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "DEEPCLEAN_HOME 指向的文件夹不存在：%@"
+          }
+        }
+      }
+    },
+    "DEEPCLEAN_HOME 设置了，但是空的。要扫这台 Mac，就不要设置它": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DEEPCLEAN_HOME is set but empty. To scan this Mac, don't set it"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DEEPCLEAN_HOME 设置了，但是空的。要扫这台 Mac，就不要设置它"
           }
         }
       }
@@ -2413,6 +2445,22 @@
         }
       }
     },
+    "偏好设置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preferences"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偏好设置"
+          }
+        }
+      }
+    },
     "先退出 Chrome，改完再打开（标签页没恢复的话按 ⌘⇧T 找回）": {
       "localizations": {
         "en": {
@@ -2425,6 +2473,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "先退出 Chrome，改完再打开（标签页没恢复的话按 ⌘⇧T 找回）"
+          }
+        }
+      }
+    },
+    "共享容器": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Group Containers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共享容器"
           }
         }
       }
@@ -4409,6 +4473,22 @@
         }
       }
     },
+    "开机启动项": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Launch Agents"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开机启动项"
+          }
+        }
+      }
+    },
     "开机要用的系统文件，加上已经下载、等着安装的 macOS 更新。装完更新并重启后会变小": {
       "localizations": {
         "en": {
@@ -5253,6 +5333,22 @@
         }
       }
     },
+    "有读不到的文件夹，为安全起见没有移动": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contains folders that can't be read, so it wasn't moved, to be safe"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有读不到的文件夹，为安全起见没有移动"
+          }
+        }
+      }
+    },
     "未授权": {
       "localizations": {
         "en": {
@@ -5489,6 +5585,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "永久删除"
+          }
+        }
+      }
+    },
+    "沙盒容器": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Containers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沙盒容器"
           }
         }
       }
@@ -6369,6 +6481,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "空间地图"
+          }
+        }
+      }
+    },
+    "窗口状态": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved Window State"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗口状态"
           }
         }
       }

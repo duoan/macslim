@@ -53,8 +53,13 @@ extension Scanner {
     /// 应用看它的 Applications（不问 LaunchServices），命令看它里面的命令文件夹和 PATH 里在它里面的文件夹，
     /// 输入法、设置面板不看系统的。结果不受这台 Mac 装了什么影响。
     public static func fixture(home: URL, searchPath: String? = ProcessInfo.processInfo.environment["PATH"]) -> Scanner {
-        let homePath = home.standardizedFileURL.path
-        let pathDirs = (searchPath ?? "").split(separator: ":").map(String.init).filter { $0.hasPrefix(homePath + "/") }
+        // 两边都按内核的方式解析（.. 、符号链接、/var 和 /private/var）再比："<家目录>/../外面" 不算在家目录里
+        let homeParts = ProtectionPolicy.resolved(home, keepingLast: false)
+        let pathDirs = (searchPath ?? "").split(separator: ":").compactMap { entry -> String? in
+            let parts = ProtectionPolicy.resolved(URL(filePath: String(entry), directoryHint: .isDirectory), keepingLast: false)
+            guard parts.count > homeParts.count, Array(parts.prefix(homeParts.count)) == homeParts else { return nil }
+            return "/" + parts.dropFirst().joined(separator: "/")
+        }
         let leftovers = UninstalledLeftoversProvider(
             ownName: home.lastPathComponent, isRegistered: { _ in false },
             commandExists: { UninstalledLeftoversProvider.commandInstalled($0, home: $1, systemDirs: pathDirs) },

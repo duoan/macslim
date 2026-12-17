@@ -124,6 +124,7 @@ public struct Cleaner: Sendable {
         var bytes: Int64 = 0
         var succeeded = 0
         var protected: [URL] = []
+        var unreadable: [URL] = []
         var failures: [any Error] = []
         // 按 item 里的顺序记下每条没动的路径：有的移走了、有的没有时要逐条报出来。
         var notMoved: [PathFailure] = []
@@ -135,6 +136,12 @@ public struct Cleaner: Sendable {
             guard let measured, !measured.holdsPhotosLibrary else {
                 protected.append(url)
                 notMoved.append(PathFailure(url: url, reason: tr("受保护")))
+                continue
+            }
+            // 里面有读不到的文件夹：看不到里面有没有照片图库，整个移走就可能把图库一起带走
+            guard measured.unreadable.isEmpty else {
+                unreadable.append(url)
+                notMoved.append(PathFailure(url: url, reason: Self.unreadableReason))
                 continue
             }
             let size = measured.bytes
@@ -159,9 +166,12 @@ public struct Cleaner: Sendable {
             return notMoved.isEmpty ? (.done(bytes: bytes), nil) : (.partial(bytes: bytes, failures: notMoved), failures.first)
         }
         if let first = failures.first { return (.failed(first.localizedDescription), first) }
+        if !unreadable.isEmpty { return (.failed(Self.unreadableReason), nil) }
         if let first = protected.first { return (.skipped(.protected(first)), nil) }
         return (.done(bytes: 0), nil)
     }
+
+    static var unreadableReason: String { tr("有读不到的文件夹，为安全起见没有移动") }
 
     private func run(_ command: ShellCommand, item: CleanItem, sessionID: UUID) async -> CleanStatus {
         let status: CleanStatus

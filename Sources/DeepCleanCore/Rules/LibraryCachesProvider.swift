@@ -39,12 +39,29 @@ public struct LibraryCachesProvider: ItemProvider {
         let caches = env.home.appending(path: "Library/Caches", directoryHint: .isDirectory)
         for name in Self.children(of: caches)
         where !Self.belongsToRunningApp(name, running: running) && !Self.stateful.contains(name.lowercased()) {
-            let paths = Self.withoutIDEHistory(caches.appending(path: name, directoryHint: .inferFromPath))
+            var paths: [URL] = []
+            // 从公司文件夹（Google、JetBrains）里拆出来的 IDE、Toolbox 的缓存各归各的主人：
+            // 主人开着就不列（和别的正在运行的程序一样），清理时也按主人检查、先退出
+            var owned: [String: (owner: Owner, paths: [URL])] = [:]
+            for piece in Self.splitPieces(caches.appending(path: name, directoryHint: .inferFromPath)) {
+                guard let owner = piece.vendorFolder.flatMap({ Self.owner(of: $0, vendor: piece.vendor, apps: apps) }) else {
+                    paths += piece.urls
+                    continue
+                }
+                if running.contains(owner.id.lowercased()) { continue }
+                owned[piece.vendorFolder!, default: (owner, [])].paths += piece.urls
+            }
+            for folder in owned.keys.sorted() where !owned[folder]!.paths.isEmpty {
+                let (owner, urls) = owned[folder]!
+                items.append(CleanItem(ruleID: folder == name ? "caches.\(name)" : "caches.\(name).\(folder)", title: owner.name,
+                                       category: .systemCache, safety: .safe, action: .trash, paths: urls,
+                                       ownerBundleIDs: [owner.id], consequence: Self.safeConsequence))
+            }
+            guard !paths.isEmpty else { continue }
             guard let app = apps[name.lowercased()] else {
                 other += paths
                 continue
             }
-            guard !paths.isEmpty else { continue }
             items.append(CleanItem(ruleID: "caches.\(name)", title: app.name, category: .systemCache, safety: .safe,
                                    action: .trash, paths: paths, ownerBundleIDs: [name],
                                    consequence: Self.safeConsequence))
@@ -112,10 +129,48 @@ public struct LibraryCachesProvider: ItemProvider {
     /// 不按公司名认：缓存文件夹自己（老版本直接放在 Caches 下：IntelliJIdea2019.3）或者它下面一层
     /// （<公司>/<IDE>：JetBrains/PyCharm2026.3、Google/AndroidStudio2025.1、Huawei/DevEcoStudio5.0）有就拆。
     static func withoutIDEHistory(_ url: URL) -> [URL] {
-        if JetBrainsProvider.holdsKept(url) { return JetBrainsProvider.withoutKept(url) }
-        let subs = children(of: url).map { url.appending(path: $0, directoryHint: .inferFromPath) }
-        guard subs.contains(where: JetBrainsProvider.holdsKept) else { return [url] }
-        return subs.flatMap(JetBrainsProvider.withoutKept)
+        splitPieces(url).flatMap(\.urls)
+    }
+
+    /// withoutIDEHistory 拆出来的一块。从公司文件夹里拆出来的，记下公司（文件夹名）和它下面那一层的名字：用来认主人。
+    struct Piece {
+        var urls: [URL]
+        var vendor: String?
+        var vendorFolder: String?
+    }
+
+    static func splitPieces(_ url: URL) -> [Piece] {
+        if JetBrainsProvider.holdsKept(url) {
+            // 老版本直接放在 Caches 下的 IDE（IntelliJIdea2019.3、AndroidStudio3.5）：文件夹名就能认出主人
+            return [Piece(urls: JetBrainsProvider.withoutKept(url), vendor: nil, vendorFolder: url.lastPathComponent)]
+        }
+        let names = children(of: url)
+        let subs = names.map { url.appending(path: $0, directoryHint: .inferFromPath) }
+        guard subs.contains(where: JetBrainsProvider.holdsKept) else { return [Piece(urls: [url])] }
+        return zip(names, subs).map { Piece(urls: JetBrainsProvider.withoutKept($1), vendor: url.lastPathComponent, vendorFolder: $0) }
+    }
+
+    struct Owner {
+        var id: String
+        var name: String
+    }
+
+    /// 公司文件夹里的一个子文件夹属于哪个应用：Android Studio、JetBrains Toolbox、JetBrains 的各个 IDE，
+    /// 或者装着的 <公司>.<子文件夹> 应用（Google/Chrome → com.google.Chrome）。认不出就是 nil。
+    static func owner(of folder: String, vendor: String?, apps: [String: InstalledApp]) -> Owner? {
+        func known(_ id: String, _ name: String) -> Owner { Owner(id: id, name: apps[id.lowercased()]?.name ?? name) }
+        let lower = folder.lowercased()
+        if lower.hasPrefix("androidstudio") { return known("com.google.android.studio", "Android Studio") }
+        if lower == "toolbox", vendor?.lowercased() == "jetbrains" { return known("com.jetbrains.toolbox", "JetBrains Toolbox") }
+        if let v = JetBrainsProvider.Version(folderName: folder), let id = JetBrainsProvider.bundleIDs[v.product] {
+            return known(id, v.display)
+        }
+        guard let vendor = vendor?.lowercased() else { return nil }
+        let app = apps.values.sorted { $0.bundleID < $1.bundleID }.first { app in
+            let parts = app.bundleID.lowercased().split(separator: ".")
+            return parts.count >= 3 && parts[1] == vendor && (parts.last == Substring(lower) || app.name.lowercased() == lower)
+        }
+        return app.map { Owner(id: $0.bundleID, name: $0.name) }
     }
 
     /// 文件夹名是正在运行的程序的 bundle ID，或者是 <bundle ID>.<后缀>（它的更新程序、辅助程序：

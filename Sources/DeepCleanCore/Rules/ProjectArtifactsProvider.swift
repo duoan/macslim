@@ -59,32 +59,36 @@ public struct ProjectArtifactsProvider: ItemProvider {
 
     /// 去掉 git 管着里面文件的（仓库把 build/ 或者 node_modules 提交了）。仓库是往上最近的有 .git 的文件夹，
     /// 一直找到家目录为止（家目录自己不算：有人用 git 管 dotfiles）——整个 ~/Projects 是一个仓库时，项目文件夹里没有 .git。
+    /// 从产物自己找起：它自己有 .git（本身就是一个仓库），里面就有提交记录，不能删。
     /// 每个仓库的索引只读一遍。索引读不了、看不懂就当被管着：宁可不删。
     static func untracked(_ artifacts: [URL], home: URL) -> [URL] {
         var result: [URL] = []
-        var repos: [String: (root: URL, gitDir: GitIndex.GitDir, artifacts: [URL])] = [:]
+        var repos: [String: (root: String, gitDir: GitIndex.GitDir, artifacts: [URL])] = [:]
         for artifact in artifacts {
-            guard let (root, gitDir) = repository(containing: artifact.deletingLastPathComponent(), below: home) else {
+            guard let (root, gitDir) = repository(containing: artifact, below: home) else {
                 result.append(artifact)
                 continue
             }
-            repos[root.path, default: (root, gitDir, [])].artifacts.append(artifact)
+            if root == FileSystem.privateFormPath(artifact) { continue }
+            repos[root, default: (root, gitDir, [])].artifacts.append(artifact)
         }
         for repo in repos.values {
-            func rel(_ url: URL) -> String { String(url.path.dropFirst(repo.root.path.count + 1)) }
+            // 仓库和产物用同一种写法算相对路径（家目录写成 /private/var/… 还是 /var/… 都一样）
+            func rel(_ url: URL) -> String { String(FileSystem.privateFormPath(url).dropFirst(repo.root.count + 1)) }
             let tracked = GitIndex.trackedFolders(repo.artifacts.map(rel), gitDir: repo.gitDir)
             result += repo.artifacts.filter { !tracked.contains(rel($0)) }
         }
         return result.sorted { $0.path < $1.path }
     }
 
-    /// 从 dir 往上最近的 git 仓库（有 .git 的文件夹和它的 git 目录），只找家目录里面的、不含家目录自己。
-    static func repository(containing dir: URL, below home: URL) -> (root: URL, gitDir: GitIndex.GitDir)? {
-        let top = home.standardizedFileURL.path
-        var repo = dir.standardizedFileURL
-        while repo.path.hasPrefix(top + "/") {
-            if let gitDir = GitIndex.gitDir(of: repo) { return (repo, gitDir) }
-            repo = repo.deletingLastPathComponent()
+    /// 从 dir（含它自己）往上最近的 git 仓库：有 .git 的文件夹（写成 FileSystem.privateFormPath 的样子）和它的 git 目录。
+    /// 只找家目录里面的、不含家目录自己。
+    static func repository(containing dir: URL, below home: URL) -> (root: String, gitDir: GitIndex.GitDir)? {
+        let top = FileSystem.privateFormPath(home)
+        var repo = FileSystem.privateFormPath(dir)
+        while repo.hasPrefix(top + "/") {
+            if let gitDir = GitIndex.gitDir(of: URL(filePath: repo, directoryHint: .isDirectory)) { return (repo, gitDir) }
+            repo = (repo as NSString).deletingLastPathComponent
         }
         return nil
     }

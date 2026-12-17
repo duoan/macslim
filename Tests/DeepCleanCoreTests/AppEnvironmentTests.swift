@@ -15,7 +15,7 @@ func otherSpelling(of path: String) -> String {
         AppEnvironment.migrateSupportDirectory(home: h.root)
         #expect(FileManager.default.fileExists(atPath: h.url("Library/Application Support/MacSlim/history.jsonl").path))
         #expect(!FileManager.default.fileExists(atPath: h.url("Library/Application Support/Deep Clean").path))
-        #expect(AppEnvironment.make(processEnvironment: ["DEEPCLEAN_HOME": h.root.path]).supportDirectory.lastPathComponent == "MacSlim")
+        #expect(try AppEnvironment.make(processEnvironment: ["DEEPCLEAN_HOME": h.root.path]).supportDirectory.lastPathComponent == "MacSlim")
     }
 
     /// 新文件夹已经有了：旧的不动，绝不覆盖。
@@ -33,7 +33,7 @@ func otherSpelling(of path: String) -> String {
     @Test func demoHomeIsStillAFixture() throws {
         let h = try TempHome()
         try h.file("Library/.macslim-demo")
-        let env = AppEnvironment.make(processEnvironment: ["DEEPCLEAN_HOME": h.root.path])
+        let env = try AppEnvironment.make(processEnvironment: ["DEEPCLEAN_HOME": h.root.path])
         #expect(env.isFixture)
         #expect(env.isDemo)
         #expect(env.trasher is DirectoryTrasher)
@@ -44,7 +44,7 @@ func otherSpelling(of path: String) -> String {
     /// 界面上的路径：家目录里的写成 ~/…（演示和测试家目录也一样），别的原样。
     @Test func displayPathShortensTheHomeFolder() throws {
         let h = try TempHome()
-        let env = AppEnvironment.make(processEnvironment: ["DEEPCLEAN_HOME": h.root.path])
+        let env = try AppEnvironment.make(processEnvironment: ["DEEPCLEAN_HOME": h.root.path])
         #expect(env.displayPath(h.url("Applications/Code.app")) == "~/Applications/Code.app")
         #expect(env.displayPath(URL(filePath: "/Applications/Code.app")) == "/Applications/Code.app")
     }
@@ -54,7 +54,7 @@ func otherSpelling(of path: String) -> String {
     @Test func displayPathShowsTheSymlinkItself() throws {
         let h = try TempHome()
         let link = try h.symlink("Library/Caches/thesis-link", to: try h.dir("Documents/Thesis"))
-        let env = AppEnvironment.make(processEnvironment: ["DEEPCLEAN_HOME": h.root.path])
+        let env = try AppEnvironment.make(processEnvironment: ["DEEPCLEAN_HOME": h.root.path])
         #expect(env.displayPath(link) == "~/Library/Caches/thesis-link")
         #expect(env.displayPath(h.url("Documents/Thesis")) == "~/Documents/Thesis")
         let other = URL(filePath: otherSpelling(of: h.root.path) + "/Library/Caches/thesis-link")
@@ -63,7 +63,7 @@ func otherSpelling(of path: String) -> String {
 
     @Test func fixtureHomeUsesDirectoryTrasherAndNoCommands() async throws {
         let h = try TempHome()
-        let env = AppEnvironment.make(processEnvironment: ["DEEPCLEAN_HOME": h.root.path])
+        let env = try AppEnvironment.make(processEnvironment: ["DEEPCLEAN_HOME": h.root.path])
         #expect(env.isFixture)
         #expect(env.home.path == h.root.path)
         #expect(env.trashDirectory.path == h.url(".Trash").path)
@@ -80,8 +80,8 @@ func otherSpelling(of path: String) -> String {
         #expect(env.largeFileCriteria.staleMinBytes == 500_000)
     }
 
-    @Test func liveUsesRealHomeAndSystemTrash() async {
-        let env = AppEnvironment.make(processEnvironment: [:])
+    @Test func liveUsesRealHomeAndSystemTrash() async throws {
+        let env = try AppEnvironment.make(processEnvironment: [:])
         let home = FileManager.default.homeDirectoryForCurrentUser
         #expect(!env.isFixture)
         #expect(env.home.path == home.path)
@@ -95,7 +95,7 @@ func otherSpelling(of path: String) -> String {
     /// 空间地图从整个磁盘开始；测试家目录还是从家目录开始，免得量到真实磁盘。
     @Test func diskMapStartsAtTheDiskRoot() throws {
         let h = try TempHome()
-        let fixture = AppEnvironment.make(processEnvironment: ["DEEPCLEAN_HOME": h.root.path])
+        let fixture = try AppEnvironment.make(processEnvironment: ["DEEPCLEAN_HOME": h.root.path])
         #expect(fixture.diskMapRoot == fixture.home)
         // 真实环境不在测试里构造（会碰真实家目录），只测规则本身
         #expect(AppEnvironment.diskMapRoot(home: h.root, isFixture: false).path == "/")

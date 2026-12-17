@@ -156,15 +156,23 @@ public struct ProtectionPolicy: Sendable {
     }
 
     /// 只读目录项、不 stat 普通文件，找到一个就停；不跟随替身、不跨卷，不进 git 仓库的 .git。
-    /// 读不了的文件夹看不到里面（没有完全磁盘访问权限的地方，Mac瘦身本来也移不走）。
+    /// 有读不了的文件夹（chmod 000、别的用户的、没有完全磁盘访问权限的地方）就看不到它里面有没有图库：
+    /// 证明不了没有，就当有（整个移走会把里面的图库一起带走）。
     private static func findsPhotosLibrary(inside path: String) -> Bool {
         var found = false
         path.withCString { cPath in
             var roots: [UnsafeMutablePointer<CChar>?] = [UnsafeMutablePointer(mutating: cPath), nil]
-            guard let fts = fts_open(&roots, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV | FTS_NOSTAT, nil) else { return }
+            guard let fts = fts_open(&roots, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV | FTS_NOSTAT, nil) else {
+                found = true
+                return
+            }
             defer { fts_close(fts) }
             while let entry = fts_read(fts) {
                 let e = entry.pointee
+                if [FTS_DNR, FTS_ERR, FTS_NS].contains(Int32(e.fts_info)) {
+                    found = true
+                    return
+                }
                 guard e.fts_level > 0, Int32(e.fts_info) == FTS_D, let p = e.fts_path else { continue }
                 let length = Int(e.fts_pathlen)
                 if PhotosLibrary.isNamed(p, length: length) {

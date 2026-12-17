@@ -27,22 +27,33 @@ enum GitIndex {
 
     /// folders（相对仓库根目录的文件夹）里哪些有 git 管着的文件。索引只读一遍。
     /// 读不了、看不懂（坏了、不认识的版本、拆分索引）就当全都有：宁可不删。
+    /// 每个路径只查它自己的几层上级文件夹（查表），不和每个文件夹逐个比：大仓库（十几万个文件、几百个 node_modules）也快。
     static func trackedFolders(_ folders: [String], gitDir: GitDir) -> Set<String> {
         let all = Set(folders)
         guard case .at(let dir) = gitDir,
               let data = try? Data(contentsOf: dir.appending(path: "index", directoryHint: .notDirectory), options: .mappedIfSafe)
         else { return all }
-        let wanted = all.map { (folder: $0, key: comparable($0 + "/")) }
+        // "a/b/" → 叫这个名字的文件夹（不分大小写时几种写法可能是同一个）
+        var byKey: [ArraySlice<UInt8>: [String]] = [:]
+        // "a/"、"a/b/" → 在它里面（或就是它）的文件夹：稀疏索引把整个文件夹记成一项（"a/"）时用
+        var byAncestor: [ArraySlice<UInt8>: [String]] = [:]
+        for folder in all {
+            let key = comparable(folder + "/")
+            byKey[key[...], default: []].append(folder)
+            for (i, byte) in key.enumerated() where byte == UInt8(ascii: "/") {
+                byAncestor[key[...i], default: []].append(folder)
+            }
+        }
         var found = Set<String>()
         let readable = forEachPath(in: data) { path in
             let key = comparable(path)
-            for w in wanted where !found.contains(w.folder) {
-                // 文件在这个文件夹里；或者是稀疏索引里记成一整个的文件夹（"dir/"），这个文件夹在它里面
-                if key.starts(with: w.key) || (key.last == UInt8(ascii: "/") && w.key.starts(with: key)) {
-                    found.insert(w.folder)
-                }
+            // 文件在这个文件夹里：它的某一层上级就是这个文件夹
+            for (i, byte) in key.enumerated() where byte == UInt8(ascii: "/") {
+                if let folders = byKey[key[...i]] { found.formUnion(folders) }
             }
-            return found.count < wanted.count
+            // 稀疏索引里记成一整个的文件夹（"dir/"）：这个文件夹在它里面
+            if key.last == UInt8(ascii: "/"), let folders = byAncestor[key[...]] { found.formUnion(folders) }
+            return found.count < all.count
         }
         return readable ? found : all
     }

@@ -91,6 +91,40 @@ import Testing
         let result = await Scanner(providers: [p]).scan(env: testEnvironment(h), basePolicy: testPolicy(h))
         #expect(result.items.map(\.ruleID) == ["browser", "big", "small"])
     }
+
+    /// 缓存里有个读不到的子文件夹：只列读得到的部分（拆成几个子路径，照样预勾），读不到的那块和通往它的文件夹不动。
+    /// 一个没权限的子文件夹不会让整个缓存都不列。
+    @Test func unreadableFolderStaysAndTheRestIsOffered() async throws {
+        let h = try TempHome()
+        let dir = try h.dir("Library/Caches/thing")
+        try h.file("Library/Caches/thing/ok", bytes: 10_000)
+        try h.file("Library/Caches/thing/sub/also-ok", bytes: 10_000)
+        try h.file("Library/Caches/thing/sub/locked/secret", bytes: 10_000)
+        try h.file("Library/Caches/other/x", bytes: 10_000)
+        try h.chmod("Library/Caches/thing/sub/locked", 0o000)
+        defer { try? h.chmod("Library/Caches/thing/sub/locked", 0o755) }
+        let p = FakeProvider(id: "p", output: ProviderOutput(items: [item("t", [dir, h.url("Library/Caches/other")])], softPaths: []))
+        let result = await Scanner(providers: [p]).scan(env: testEnvironment(h), basePolicy: testPolicy(h))
+        let offered = try #require(result.items.first)
+        #expect(paths(offered.paths) == [h.url("Library/Caches/thing/ok").path, h.url("Library/Caches/thing/sub/also-ok").path,
+                                         h.url("Library/Caches/other").path])
+        #expect(offered.isDefaultSelected(running: []))
+        #expect(offered.bytes >= 30_000 && offered.bytes < 40_000, "\(offered.bytes)")
+        #expect(result.skipped.map(\.url) == [h.url("Library/Caches/thing/sub/locked")])
+    }
+
+    /// 整个读不到的路径：看不到里面，不列。
+    @Test func whollyUnreadablePathIsNotOffered() async throws {
+        let h = try TempHome()
+        try h.file("Library/Caches/locked/x", bytes: 10_000)
+        try h.file("Library/Caches/open/x", bytes: 10_000)
+        try h.chmod("Library/Caches/locked", 0o000)
+        defer { try? h.chmod("Library/Caches/locked", 0o755) }
+        let p = FakeProvider(id: "p", output: ProviderOutput(
+            items: [item("t", [h.url("Library/Caches/locked"), h.url("Library/Caches/open")])], softPaths: []))
+        let result = await Scanner(providers: [p]).scan(env: testEnvironment(h), basePolicy: testPolicy(h))
+        #expect(result.items.flatMap(\.paths) == [h.url("Library/Caches/open")])
+    }
 }
 
 @Suite struct LiveScannerOrderTests {

@@ -246,6 +246,42 @@ public struct SystemDataScanner: Sendable {
     }
 }
 
+/// 系统数据页上方"一键关掉占空间的功能"里列出来能清的东西：应用内缓存、已卸载应用留下的数据（只要建议清的，量好大小），
+/// 和 Chrome 端侧 AI 的模型。下面"系统数据里都有什么"不能再把它们算成有用的数据。
+public struct SystemDataRemovables: Sendable {
+    public var appCaches: [(item: CleanItem, bytes: Int64)]
+    public var leftovers: [(item: CleanItem, bytes: Int64)]
+    public var chromeModel: URL
+
+    /// 每份东西只算在一行里：已卸载的应用（Discord）整个文件夹算在"已卸载应用留下的数据"里，
+    /// 它里面的缓存（discord/Cache）就不再算在"应用内缓存"里。量出来是 0 的不列（清掉以后剩下的空文件夹）。
+    public init(appCaches: [CleanItem], leftovers: [CleanItem], chromeModel: URL) {
+        func measured(_ items: [CleanItem]) -> [(item: CleanItem, bytes: Int64)] {
+            items.filter { $0.safety == .safe }
+                .map { ($0, $0.paths.reduce(Int64(0)) { $0 + DiskUsage.allocatedSize(of: $1).bytes }) }
+                .filter { $0.1 > 0 }
+        }
+        let orphans = measured(leftovers)
+        let taken = orphans.flatMap(\.item.paths).map(FileSystem.privateFormPath)
+        let caches = appCaches.compactMap { item -> CleanItem? in
+            var copy = item
+            copy.paths = item.paths.filter { url in
+                let path = FileSystem.privateFormPath(url)
+                return !taken.contains { path == $0 || path.hasPrefix($0 + "/") }
+            }
+            return copy.paths.isEmpty ? nil : copy
+        }
+        self.appCaches = measured(caches)
+        self.leftovers = orphans
+        self.chromeModel = chromeModel
+    }
+
+    /// 下面的应用数据里要减掉的：这两行、Chrome 的模型（上面单独一行），加上 extra（一键瘦身里建议清的）。
+    public func paths(plus extra: [URL]) -> [URL] {
+        (appCaches + leftovers).flatMap(\.item.paths) + [chromeModel] + extra
+    }
+}
+
 extension SystemDataScanner {
     /// 启动卷（Preboot）已用空间。
     func prebootBytes() async -> Int64? {
