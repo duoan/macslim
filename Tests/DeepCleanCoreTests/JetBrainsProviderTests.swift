@@ -107,6 +107,32 @@ import Testing
                 == ["Caches/JetBrains/PyCharm2025.2/caches", "Logs/JetBrains/PyCharm2025.2"])
         #expect(!result.items.contains { $0.paths.contains { history.path.hasPrefix($0.path + "/") } })
     }
+
+    /// JetBrains、Google 和老的平铺结构：所有会碰缓存的 provider 一起扫，哪一项（勾不勾都算）都不带 Local History。
+    @Test func localHistoryIsNeverOfferedByAnyProvider() async throws {
+        let h = try TempHome()
+        let histories = try [
+            h.file("Library/Caches/JetBrains/PyCharm2026.3/LocalHistory/changes.storageData", bytes: 50_000),
+            h.file("Library/Caches/JetBrains/PyCharm2025.1/LocalHistory/changes.storageData", bytes: 50_000),
+            h.file("Library/Caches/JetBrains/WebStorm2024.2/LocalHistory/changes.storageData", bytes: 50_000),
+            h.file("Library/Caches/Google/AndroidStudio2025.1/LocalHistory/changes.storageData", bytes: 50_000),
+            h.file("Library/Caches/IdeaIC2019.3/LocalHistory/changes.storageData", bytes: 50_000),
+        ]
+        for ide in ["JetBrains/PyCharm2026.3", "JetBrains/PyCharm2025.1", "JetBrains/WebStorm2024.2",
+                    "Google/AndroidStudio2025.1", "IdeaIC2019.3"] {
+            try h.file("Library/Caches/\(ide)/caches/x", bytes: 50_000)
+        }
+        try h.file("Library/Logs/JetBrains/PyCharm2025.1/idea.log")
+        try h.file("Library/Application Support/JetBrains/PyCharm2025.1/options/x.xml")
+        let scanner = Scanner(providers: [JetBrainsProvider(isRegistered: { _ in false }),
+                                          StaticRuleProvider(rules: BuiltInRules.all), LibraryCachesProvider(),
+                                          AppDataCachesProvider(minimumBytes: 0)])
+        let result = await scanner.scan(env: testEnvironment(h, fda: true), basePolicy: testPolicy(h))
+        let all = result.items.flatMap(\.paths)
+        for history in histories {
+            #expect(!all.contains { isInside(history, $0) }, "\(history.path) offered")
+        }
+    }
 }
 
 /// 审查 I5：当前版本看装着的 IDE，不看文件夹名字。

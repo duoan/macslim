@@ -78,3 +78,15 @@ func markDownloaded(_ url: URL) throws {
     let status = value.withCString { setxattr(url.path, "com.apple.quarantine", $0, strlen($0), 0, 0) }
     if status != 0 { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
 }
+
+/// 默认会勾上的项里的所有路径。
+func tickedPaths(_ items: [CleanItem]) -> [URL] {
+    items.filter { $0.isDefaultSelected(running: []) }.flatMap(\.paths)
+}
+
+/// path 就是 folder，或者在它里面（清掉 folder 就会带上 path）。
+func isInside(_ path: URL, _ folder: URL) -> Bool {
+    let f = folder.standardizedFileURL.path
+    let p = path.standardizedFileURL.path
+    return p == f || p.hasPrefix(f + "/")
+}

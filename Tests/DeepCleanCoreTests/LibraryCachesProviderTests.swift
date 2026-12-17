@@ -64,6 +64,28 @@ import Testing
                 == ["AndroidStudio4.0/caches", "Google/AndroidStudio2025.1/caches", "Google/Earth", "com.apple.helpd"])
     }
 
+    /// 别家的 IntelliJ 系 IDE（华为 DevEco Studio……）一样把 Local History 放在 Caches/<公司>/<IDE>/LocalHistory：
+    /// 不能跟着 Caches/Huawei 整个进预勾的"系统和其他程序的缓存"，其余的照样列出来。
+    @Test func localHistoryOfOtherIntelliJVendorsIsKept() async throws {
+        let h = try TempHome()
+        let histories = try [
+            h.file("Library/Caches/Huawei/DevEcoStudio5.0/LocalHistory/changes.storageData", bytes: 50_000),
+            h.file("Library/Caches/DevEcoStudio3.1/LocalHistory/changes.storageData", bytes: 50_000),
+            h.file("Library/Containers/com.acme.ide/Data/Library/Caches/Acme/AcmeIDE2025.1/LocalHistory/c", bytes: 50_000),
+        ]
+        try h.file("Library/Caches/Huawei/DevEcoStudio5.0/caches/x", bytes: 50_000)
+        try h.file("Library/Caches/DevEcoStudio3.1/caches/x", bytes: 50_000)
+        try h.file("Library/Containers/com.acme.ide/Data/Library/Caches/Acme/AcmeIDE2025.1/caches/x", bytes: 50_000)
+        let scanner = Scanner(providers: [JetBrainsProvider(isRegistered: { _ in false }),
+                                          StaticRuleProvider(rules: BuiltInRules.all), LibraryCachesProvider()])
+        let result = await scanner.scan(env: testEnvironment(h, fda: true), basePolicy: testPolicy(h))
+        let ticked = tickedPaths(result.items)
+        for history in histories {
+            #expect(!ticked.contains { isInside(history, $0) }, "Local History is inside a ticked item: \(paths(ticked))")
+        }
+        #expect(ticked.contains { $0.path == h.url("Library/Caches/Huawei/DevEcoStudio5.0/caches").path }, "\(paths(ticked))")
+    }
+
     @Test func smallDotCacheFoldersFold() async throws {
         let h = try TempHome()
         try h.dir(".cache/codex-runtimes")
