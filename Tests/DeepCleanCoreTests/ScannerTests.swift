@@ -191,6 +191,43 @@ import Testing
         #expect(result.skipped.contains(SkippedPath(url: h.url("Library/Caches/com.qa.huge"), reason: SkippedPath.tooManyPieces)),
                 "\(result.skipped)")
     }
+
+    /// 一个文件硬链接进拆出来的两块：文件夹只算它一次，这一项（几块加起来）也只算一次，不会比文件夹实际占的大。
+    @Test func hardLinkAcrossPiecesIsCountedOnce() async throws {
+        let h = try TempHome()
+        let a = try h.file("Library/Caches/com.qa.hl/a/blob", bytes: 2_000_000)
+        try h.dir("Library/Caches/com.qa.hl/b")
+        try FileManager.default.linkItem(at: a, to: h.url("Library/Caches/com.qa.hl/b/blob"))
+        try h.file("Library/Caches/com.qa.hl/locked/x", bytes: 100)
+        try h.chmod("Library/Caches/com.qa.hl/locked", 0o000)
+        defer { try? h.chmod("Library/Caches/com.qa.hl/locked", 0o755) }
+        let parent = DiskUsage.allocatedSize(of: h.url("Library/Caches/com.qa.hl")).bytes
+        let result = await scanItems(h, [item("c", [h.url("Library/Caches/com.qa.hl")])])
+        let offered = try #require(result.items.first)
+        #expect(paths(offered.paths) == ["a", "b"].map { h.url("Library/Caches/com.qa.hl/\($0)").path })
+        #expect(offered.bytes >= 2_000_000 && offered.bytes <= parent, "item shows \(offered.bytes) bytes, the folder only holds \(parent)")
+    }
+
+    /// r-- 的文件夹（能读名字、不能进去）整个不列，报成跳过的一条（这个文件夹，说明原因），不是里面每个文件各一条。
+    /// 跳过的按路径排好。
+    @Test func unsearchableFolderIsOneSkippedEntry() async throws {
+        let h = try TempHome()
+        try h.file("Library/Caches/com.qa.rdo/a", bytes: 10_000)
+        for name in ["noexec", "b-noexec"] {
+            for i in 0..<5 { try h.file("Library/Caches/com.qa.rdo/\(name)/f\(i)", bytes: 100) }
+            try h.chmod("Library/Caches/com.qa.rdo/\(name)", 0o444)
+        }
+        try h.file("Library/Caches/com.qa.rdo/a-locked/x", bytes: 100)
+        try h.chmod("Library/Caches/com.qa.rdo/a-locked", 0o000)
+        defer {
+            for name in ["noexec", "b-noexec", "a-locked"] { try? h.chmod("Library/Caches/com.qa.rdo/\(name)", 0o755) }
+        }
+        let result = await scanItems(h, [item("c", [h.url("Library/Caches/com.qa.rdo")])])
+        #expect(paths(result.items.flatMap(\.paths)) == [h.url("Library/Caches/com.qa.rdo/a").path])
+        #expect(result.skipped.map(\.url.lastPathComponent) == ["a-locked", "b-noexec", "noexec"],
+                "\(result.skipped.map(\.url.lastPathComponent))")
+        #expect(result.skipped.allSatisfy { $0.reason == SkippedPath.noPermission })
+    }
 }
 
 @Suite struct LiveScannerOrderTests {

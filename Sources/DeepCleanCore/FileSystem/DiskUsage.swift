@@ -21,16 +21,26 @@ public struct SizeResult: Equatable, Sendable {
 /// skipping 里的路径在任何一层都跳过：macOS 上 / 和 /System/Volumes/Data 报的设备号一样，"不跨卷"拦不住。
 public enum DiskUsage {
     public static func allocatedSize(of url: URL, skipping: Set<String> = []) -> SizeResult {
+        var seenHardLinks = HardLinks()
+        return allocatedSize(of: url, skipping: skipping, hardLinks: &seenHardLinks)
+    }
+
+    /// 量好几个路径、加起来当一个总数时（一项拆成的几块）：hardLinks 在几次之间共用，一个文件硬链接进两块也只算一次。
+    /// 量到的硬链接记进 hardLinks。
+    static func allocatedSize(of url: URL, skipping: Set<String> = [], hardLinks seenHardLinks: inout HardLinks) -> SizeResult {
         let path = url.path
         var st = stat()
         guard lstat(path, &st) == 0 else { return SizeResult(bytes: 0, unreadable: []) }
         guard (st.st_mode & S_IFMT) == S_IFDIR else {
+            if st.st_nlink > 1, !seenHardLinks.insert(HardLinkKey(dev: st.st_dev, ino: st.st_ino)).inserted {
+                return SizeResult(bytes: 0, unreadable: [])
+            }
             return SizeResult(bytes: Int64(st.st_blocks) * 512, unreadable: [])
         }
 
         var total: Int64 = 0
         var unreadable: [URL] = []
-        var seenHardLinks = Set<HardLinkKey>()
+        var reported = Set<String>()
         var photosLibrary = false
         var app = false
 
@@ -45,7 +55,13 @@ public enum DiskUsage {
                 let info = Int32(entry.pointee.fts_info)
                 switch info {
                 case FTS_DNR, FTS_ERR, FTS_NS:
-                    unreadable.append(URL(filePath: String(cString: entry.pointee.fts_path)))
+                    var bad = String(cString: entry.pointee.fts_path)
+                    // r-- 的文件夹（能读名字、不能进去）：里面每个东西都 stat 不了（没有权限）。报这个文件夹一次，
+                    // 不是里面的东西各报一次
+                    if info == FTS_NS, entry.pointee.fts_errno == EACCES, entry.pointee.fts_level > 0 {
+                        bad = (bad as NSString).deletingLastPathComponent
+                    }
+                    if reported.insert(bad).inserted { unreadable.append(URL(filePath: bad)) }
                 case FTS_DP:
                     continue
                 case FTS_D where !skipping.isEmpty && skipping.contains(String(cString: entry.pointee.fts_path)):
@@ -167,10 +183,11 @@ public enum DiskUsage {
         return found
     }
 
-    private struct HardLinkKey: Hashable {
+    struct HardLinkKey: Hashable {
         let dev: dev_t
         let ino: ino_t
     }
+    typealias HardLinks = Set<HardLinkKey>
 }
 
 /// 照片图库：名字以 .photoslibrary 结尾（不区分大小写）的文件夹。

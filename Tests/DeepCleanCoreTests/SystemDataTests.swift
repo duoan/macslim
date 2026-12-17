@@ -313,4 +313,42 @@ final class FakeQuitter: AppQuitting, @unchecked Sendable {
         #expect(r.appCaches.isEmpty)
         #expect(r.leftovers.count == 1)
     }
+
+    /// 测试家目录里系统数据页的残留按测试家目录自己的应用算：装在 <测试家目录>/Applications 里的应用的数据不是残留；
+    /// 这台 Mac 上装着、测试家目录里没装的 bundle ID 在那里就是残留。
+    @Test func fixtureRemovablesUseTheFixturesOwnApps() async throws {
+        let h = try TempHome()
+        let old = Date() - 90 * 86_400
+        func plist(_ entries: [String: String]) -> Data {
+            let body = entries.map { "<key>\($0.key)</key><string>\($0.value)</string>" }.joined()
+            return Data(#"<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>\#(body)</dict></plist>"#.utf8)
+        }
+        try h.dir("Library/Safari")   // 测试家目录里的完全磁盘访问探针
+        try plist(["CFBundleIdentifier": "com.qakept.app", "CFBundleName": "Kept"])
+            .write(to: try h.file("Applications/Kept.app/Contents/Info.plist", bytes: 0))
+        try h.file("Library/Containers/com.qakept.app/Data/blob", bytes: 6_000_000, modified: old)
+        try h.file("Library/Containers/com.qagone.app/Data/blob", bytes: 6_000_000, modified: old)
+        // 这台 Mac 上真装着的第三方应用（只读地看一眼 /Applications）；没在运行、也没有同一家的应用在运行
+        // （运行着的应用在哪儿都算装着）
+        let running = WorkspaceRunningApps().runningBundleIDs().compactMap { UninstalledLeftoversProvider.components($0.lowercased(), 2) }
+        let realApp = InstalledApps.scan(dirs: [URL(filePath: "/Applications")]).first {
+            !$0.isApple && $0.bundleID.split(separator: ".").count >= 3
+                && !running.contains(UninstalledLeftoversProvider.components($0.bundleID.lowercased(), 2) ?? "")
+        }
+        if let realApp { try h.file("Library/Containers/\(realApp.bundleID)/Data/blob", bytes: 6_000_000, modified: old) }
+        for p in try FileManager.default.subpathsOfDirectory(atPath: h.url("Library").path) {
+            try? FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: h.url("Library/" + p).path)
+        }
+        let env = try AppEnvironment.make(processEnvironment: ["DEEPCLEAN_HOME": h.root.path], migrate: { _ in })
+        #expect(env.isFixture)
+        let scanEnv = env.refreshedScanEnvironment()
+        #expect(scanEnv.installedApps.map(\.bundleID) == ["com.qakept.app"])
+        let found = await SystemDataRemovables.scan(env.scanner, env: scanEnv, policy: env.policy, chromeModel: h.url("none"))
+        let leftoverPaths = found.leftovers.flatMap(\.item.paths).map(\.path)
+        #expect(!leftoverPaths.contains { $0.contains("com.qakept.app") }, "\(leftoverPaths)")
+        #expect(leftoverPaths.contains { $0.contains("com.qagone.app") }, "\(leftoverPaths)")
+        if let realApp {
+            #expect(leftoverPaths.contains { $0.contains(realApp.bundleID) }, "real Mac's apps leak into fixture: \(leftoverPaths)")
+        }
+    }
 }

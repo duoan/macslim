@@ -184,10 +184,10 @@ public struct LeftoverFinder: Sendable {
         return String(parts[1])
     }
 
-    /// 叫公司名的文件夹（Application Support/Acme）装着同一家别的应用的数据：有叫装着的另一个应用的子文件夹
-    /// （com.acme.Studio 的 Acme/Studio），或者按这家公司的 bundle ID 起名的子文件夹（Acme/com.acme.studio）。
-    /// 这时它是整个公司的，不是这个应用自己的。看不出有别的应用的（Zotero 里的 zotero、Profiles）就是这个应用自己的资料文件夹：
-    /// 普通的子文件夹名（Profiles、Studio）光看名字分不出是这个应用的还是别的应用的。
+    /// 叫公司名的文件夹（Application Support/Acme）装着同一家别的应用的数据：有看起来是装着的另一个应用的子文件夹
+    /// （com.acme.studio-pro 叫 Acme Studio，它的 Acme/AcmeStudio、Acme/Studio），或者按这家公司的 bundle ID 起名的
+    /// 子文件夹（Acme/com.acme.studio）。这时它是整个公司的，不是这个应用自己的。
+    /// 看不出有别的应用的（Zotero 里的 zotero、Profiles）就是这个应用自己的资料文件夹。
     static func isVendorFolder(_ url: URL, of app: InstalledApp, otherApps: [InstalledApp]) -> Bool {
         guard let vendor = vendor(of: app)?.lowercased(), url.lastPathComponent.lowercased() == vendor,
               FileSystem.isRealDirectory(url) else { return false }
@@ -199,8 +199,31 @@ public struct LeftoverFinder: Sendable {
             let n = name.lowercased()
             let parts = n.split(separator: ".")
             let bundleIDLike = parts.count >= 3 && parts[1] == Substring(vendor) && n != own && !n.hasPrefix(own + ".")
-            return bundleIDLike || others.contains { nestedMatch(name: name, app: $0) != nil }
+            return bundleIDLike
+                || others.contains { nestedMatch(name: name, app: $0) != nil || plausiblyBelongs(name, to: $0, vendor: vendor) }
         }
+    }
+
+    /// 只留字母和数字、小写（"Acme Studio"、"AcmeStudio"、"acme-studio" 都是 acmestudio）。
+    static func loose(_ s: String) -> String {
+        String(s.lowercased().unicodeScalars.filter(CharacterSet.alphanumerics.contains).map(Character.init))
+    }
+
+    /// 公司文件夹里的子文件夹名看起来是 other 的：不管大小写、空格和标点，和它的名字、显示名或 bundle ID 的某一段一样，
+    /// 去掉开头的公司名以后一样，或者一个是另一个的开头（AcmeStudio、"Acme Studio"、studio-pro 都算 Acme Studio 的）。
+    /// 宁可多认：认错了只是不把整个公司文件夹列出来。
+    static func plausiblyBelongs(_ name: String, to other: InstalledApp, vendor: String) -> Bool {
+        let vendor = loose(vendor)
+        func forms(_ s: String) -> [String] {
+            let n = loose(s)
+            let stripped = n.hasPrefix(vendor) ? String(n.dropFirst(vendor.count)) : n
+            return [n, stripped].filter { $0.count >= 3 && $0 != vendor }
+        }
+        let mine = forms(name)
+        guard !mine.isEmpty else { return false }
+        let idParts = other.bundleID.split(separator: ".").dropFirst(2).map(String.init)
+        let theirs = ([other.name, other.displayName, other.bundleID] + idParts).flatMap(forms)
+        return mine.contains { m in theirs.contains { t in m == t || t.hasPrefix(m) || m.hasPrefix(t) } }
     }
 
     /// 公司文件夹里这个应用的那一个：叫 bundle ID 的最后一段（Chrome），或者叫应用名（只算猜测，不预勾）。

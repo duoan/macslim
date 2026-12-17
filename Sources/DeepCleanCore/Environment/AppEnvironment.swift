@@ -87,21 +87,49 @@ public struct AppEnvironment: Sendable {
         return homes
     }
 
+    /// 数据卷的根。/Users 之类经过 firmlink 也能写成 /System/Volumes/Data/Users，可这个根自己的 inode 和 / 不一样。
+    static let dataVolumeRoot = "/System/Volumes/Data"
+
+    /// 去掉 /System/Volumes/Data 前缀后的写法（它本身就是 /）；没有这个前缀是 nil。
+    static func strippingDataVolumeRoot(_ path: String) -> String? {
+        let root = dataVolumeRoot
+        if path.caseInsensitiveCompare(root) == .orderedSame { return "/" }
+        guard path.count > root.count, path.lowercased().hasPrefix(root.lowercased() + "/") else { return nil }
+        return String(path.dropFirst(root.count))
+    }
+
     /// dir 是真实的家目录、它上面的某一层（/、/Users）或者它的 Library。按文件的身份比（设备号和 inode）：
-    /// 符号链接、大小写不同的写法、/System/Volumes/Data/Users 这种同一个文件夹的另一种写法都认得出来。
+    /// 符号链接、大小写不同的写法都认得出来。/System/Volumes/Data 开头的写法先去掉这个前缀再比（路径和身份都比）：
+    /// 数据卷的根是家目录上面的一层，可它的 inode 和 / 不一样，只比身份认不出来。
     static func isRealData(_ dir: URL, realHomes: [URL]) -> Bool {
-        guard let target = FileSystem.identity(dir.resolvingSymlinksInPath()) else { return false }
-        var refused = [URL(filePath: "/Users", directoryHint: .isDirectory)]
+        func spellings(_ url: URL) -> [String] {
+            let path = url.resolvingSymlinksInPath().standardizedFileURL.path
+            return [path] + [strippingDataVolumeRoot(path)].compactMap { $0 }
+        }
+        let candidates = spellings(dir)
+        let targets = Set(candidates.compactMap { FileSystem.identity(URL(filePath: $0)) })
+        guard !targets.isEmpty else { return false }
+        var refused = ["/Users"]
         for home in realHomes {
-            var ancestor = home.resolvingSymlinksInPath().standardizedFileURL
-            refused.append(ancestor.appending(path: "Library", directoryHint: .isDirectory))
-            while true {
-                refused.append(ancestor)
-                guard ancestor.path != "/" else { break }
-                ancestor = ancestor.deletingLastPathComponent().standardizedFileURL
+            for spelling in spellings(home) {
+                for path in [spelling, dataVolumeRoot + spelling] {
+                    var ancestor = URL(filePath: path, directoryHint: .isDirectory).standardizedFileURL
+                    refused.append(ancestor.appending(path: "Library", directoryHint: .isDirectory).path)
+                    while true {
+                        refused.append(ancestor.path)
+                        guard ancestor.path != "/" else { break }
+                        ancestor = ancestor.deletingLastPathComponent().standardizedFileURL
+                    }
+                }
             }
         }
-        return refused.contains { FileSystem.identity($0) == target }
+        func key(_ path: String) -> String {
+            let trimmed = path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+            return trimmed.lowercased()
+        }
+        let refusedKeys = Set(refused.map(key))
+        if candidates.contains(where: { refusedKeys.contains(key($0)) }) { return true }
+        return refused.contains { path in FileSystem.identity(URL(filePath: path)).map(targets.contains) ?? false }
     }
 
     /// DEEPCLEAN_HOME 设置了却不对（空的、文件夹不存在）时报错，调用的人要停下来，不能改用真实环境。

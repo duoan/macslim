@@ -219,4 +219,39 @@ import Testing
         #expect(other.droppingCachesOfRunningApps(bundleIDs: ["com.qa.late"], names: []).paths.isEmpty)
         #expect(other.droppingCachesOfRunningApps(bundleIDs: ["com.qa.late.helper"], names: []).paths.count == 1)
     }
+
+    /// 扫描以后才打开的应用的缓存按路径认：前缀碰巧一样的别的应用（com.foobar 之于 com.foo）不算，大小写不管。
+    @Test func lateOpenedAppCachesMatchByPathNotByPrefix() {
+        let home = "/Users/qa"
+        func u(_ p: String) -> URL { URL(filePath: home + "/" + p) }
+        let paths = [
+            u("Library/Caches/com.foobar"),                              // 留着：别的应用
+            u("Library/Caches/com.foobar/sub"),                          // 留着
+            u("Library/Caches/com.foo.helper/x"),                        // 去掉：com.foo 的帮手程序
+            u("Library/Caches/COM.FOO/ok"),                              // 去掉：大小写
+            u("Library/Containers/com.foo/Data/Library/Caches/x"),       // 去掉：com.foo 的容器
+            u("Library/Containers/com.foobar/Data/Library/Caches/x"),    // 留着
+            u("Library/Caches/com.fo/x"),                                // 留着
+            u("library/caches/Com.Foo/y"),                               // 去掉：Library/Caches 的大小写
+        ]
+        let item = CleanItem(ruleID: "caches.other", title: "t", category: .systemCache, safety: .safe, action: .trash,
+                             paths: paths, consequence: "")
+        let kept = item.droppingCachesOfRunningApps(bundleIDs: ["com.foo"], names: []).paths.map(\.path)
+        #expect(kept == [u("Library/Caches/com.foobar"), u("Library/Caches/com.foobar/sub"),
+                         u("Library/Containers/com.foobar/Data/Library/Caches/x"), u("Library/Caches/com.fo/x")].map(\.path))
+    }
+
+    /// 应用名只和最外面的 Library/Caches/<名字> 比：开着叫 "Code" 的应用（VS Code）不会让 com.other.tool 拆出来、
+    /// 碰巧叫 Code 的一块被去掉；Caches/Code 本身和它拆出来的块照样去掉。认不出主人的路径拿不准，名字对得上就去掉。
+    @Test func runningAppNameOnlyMatchesTheTopLevelCacheFolder() {
+        let piece = URL(filePath: "/Users/qa/Library/Caches/com.other.tool/Code")
+        let own = URL(filePath: "/Users/qa/Library/Caches/Code")
+        let ownPiece = URL(filePath: "/Users/qa/Library/Caches/Code/ok")
+        let inContainer = URL(filePath: "/Users/qa/Library/Containers/com.other.tool/Data/Library/Caches/Code")
+        let unowned = URL(filePath: "/Users/qa/.cache/Code")
+        let item = CleanItem(ruleID: "caches.other", title: "t", category: .systemCache, safety: .safe, action: .trash,
+                             paths: [piece, own, ownPiece, inContainer, unowned], consequence: "")
+        let kept = item.droppingCachesOfRunningApps(bundleIDs: ["com.microsoft.VSCode"], names: ["Code"]).paths
+        #expect(kept == [piece, inContainer], "\(kept.map(\.path))")
+    }
 }

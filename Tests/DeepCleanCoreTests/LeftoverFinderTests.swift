@@ -436,4 +436,27 @@ struct FailingTrasher: Trasher {
         let byID = LeftoverFinder(home: h.root).leftovers(for: app, policy: testPolicy(h))
         #expect(byID.map { rel(h, $0) } == ["Application Support/Acme/Acme"])
     }
+
+    /// 同一家另一个装着的应用（Acme Studio，com.acme.studio-pro）的数据在 Acme 里换了个写法：AcmeStudio、Acme Studio、
+    /// studio-pro（不管大小写、空格和标点）。Acme 照样是公司文件夹，卸载 Acme 只拿 Acme/Acme。
+    @Test func vendorFolderHoldingAnotherAppsDataUnderALooseNameIsNotOffered() throws {
+        for name in ["AcmeStudio", "Acme Studio", "studio-pro", "STUDIO_PRO"] {
+            let h = try TempHome()
+            try h.file("Library/Application Support/Acme/Acme/x", bytes: 100)
+            try h.file("Library/Application Support/Acme/\(name)/projects.db", bytes: 50_000)
+            let app = InstalledApp(url: h.url("Applications/Acme.app"), bundleID: "com.acme.Acme", name: "Acme")
+            let studio = InstalledApp(url: h.url("Applications/Acme Studio.app"), bundleID: "com.acme.studio-pro",
+                                      name: "Acme Studio")
+            let found = LeftoverFinder(home: h.root).leftovers(for: app, otherApps: [app, studio], policy: testPolicy(h))
+            #expect(found.map { rel(h, $0) } == ["Application Support/Acme/Acme"], "\(name): \(found.map { rel(h, $0) })")
+        }
+        // 公司的别的应用（Acme Mail）在这里没有数据：Acme 就是 Acme 自己的资料文件夹，照旧整个列
+        let h = try TempHome()
+        try h.file("Library/Application Support/Acme/Acme/x", bytes: 100)
+        try h.file("Library/Application Support/Acme/Profiles/x", bytes: 100)
+        let app = InstalledApp(url: h.url("Applications/Acme.app"), bundleID: "com.acme.Acme", name: "Acme")
+        let mail = InstalledApp(url: h.url("Applications/Acme Mail.app"), bundleID: "com.acme.mail", name: "Acme Mail")
+        let own = LeftoverFinder(home: h.root).leftovers(for: app, otherApps: [app, mail], policy: testPolicy(h))
+        #expect(own.map { rel(h, $0) } == ["Application Support/Acme"])
+    }
 }

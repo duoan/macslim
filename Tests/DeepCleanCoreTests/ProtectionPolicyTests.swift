@@ -139,6 +139,28 @@ import Testing
         #expect(policy.protection(of: sibling.appending(path: "Library/Keychains/login.keychain-db")) == .none)
         #expect(policy.protectedChildren(within: home.appending(path: "Library")).contains("Keychains"))
     }
+
+    /// 能重建的产物不受保护只算项目里的：放代码的地方（~/Projects/<项目>/…）或者旁边有项目标记文件（package.json）的。
+    /// Chrome 扩展的数据受保护（Chrome/*/Extensions），扩展自带的 node_modules 照旧受保护，规则不能清；
+    /// 桌面上没有项目标记的 node_modules 也一样。
+    @Test func artifactExemptionOnlyAppliesInsideProjects() throws {
+        let h = try TempHome()
+        let ext = "Library/Application Support/Google/Chrome/Default/Extensions/abcdef/1.0"
+        try h.file("\(ext)/manifest.json")
+        try h.file("\(ext)/node_modules/lib/index.js", bytes: 1000)
+        try h.file("Desktop/app/package.json")
+        try h.file("Desktop/app/node_modules/lib/index.js")
+        try h.file("Desktop/loose/node_modules/lib/index.js")
+        try h.file("Projects/app/src/__pycache__/m.pyc")
+        let policy = testPolicy(h)
+        #expect(policy.protection(of: h.url("\(ext)/manifest.json")) == .soft)
+        #expect(!policy.permits(h.url("\(ext)/node_modules/lib"), origin: .rule), "extension files permitted for rules")
+        #expect(!policy.permits(h.url("\(ext)/node_modules"), origin: .rule))
+        #expect(policy.permits(h.url("Desktop/app/node_modules/lib"), origin: .rule))
+        #expect(!policy.permits(h.url("Desktop/loose/node_modules/lib"), origin: .rule))
+        #expect(policy.permits(h.url("Projects/app/src/__pycache__"), origin: .rule))
+        #expect(policy.protection(of: h.url("Projects/app/src")) == .soft)
+    }
 }
 
 /// 审查 I2：一个文件夹里有受保护的东西，删这个文件夹就等于删了它们。

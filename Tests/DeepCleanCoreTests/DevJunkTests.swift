@@ -586,6 +586,77 @@ private func git(_ dir: URL, _ arguments: String...) throws {
         // 项目自己的文件照旧受保护
         #expect(testPolicy(h).protection(of: h.url("Projects/app/package.json")) == .soft)
     }
+
+    /// node_modules 里有一个读不到的包和一个指到 ~/Documents/secret 的符号链接：链接本身可以列（移走的只是链接），
+    /// 经过它够到的东西都不能清，清完 ~/Documents 原封不动。
+    @Test func symlinkInAnArtifactToDocumentsOnlyMovesTheLink() async throws {
+        let h = try TempHome()
+        try h.file("Projects/app/package.json")
+        try h.file("Projects/app/node_modules/left-pad/index.js", bytes: 20_000)
+        try h.file("Projects/app/node_modules/locked/x", bytes: 100)
+        try h.file("Documents/secret/thesis.docx", bytes: 30_000)
+        try h.symlink("Projects/app/node_modules/evil", to: h.url("Documents/secret"))
+        try h.chmod("Projects/app/node_modules/locked", 0o000)
+        defer { try? h.chmod("Projects/app/node_modules/locked", 0o755) }
+        let policy = testPolicy(h)
+        #expect(!policy.permits(h.url("Projects/app/node_modules/evil/thesis.docx"), origin: .rule))
+        let result = await scanItems(h, [item("project.Projects/app", [h.url("Projects/app/node_modules")], category: .developer)])
+        _ = await testCleaner(h).clean(result.items, origin: .rule)
+        #expect(FileSystem.lexists(h.url("Documents/secret/thesis.docx")))
+        #expect(!FileSystem.lexists(h.url("Projects/app/node_modules/left-pad")))
+    }
+
+    /// 从产物里用 .. 走出去就到了受保护的项目里：规则照样不能清，经过的那一层产物不存在也一样。
+    @Test func dotDotOutOfAnArtifactStaysProtected() throws {
+        let h = try TempHome()
+        try h.file("Projects/app/package.json")
+        try h.file("Projects/app/src/main.js")
+        try h.file("Projects/app/node_modules/left-pad/index.js")
+        let policy = testPolicy(h)
+        for rel in ["Projects/app/node_modules/../src", "Projects/app/node_modules/left-pad/../../src/main.js",
+                    "Projects/app/node_modules/nope/../../src", "Projects/app/node_modules/./../src/main.js",
+                    "Projects/app/node_modules/.."] {
+            let url = URL(filePath: h.root.path + "/" + rel)
+            #expect(!policy.permits(url, origin: .rule), "\(rel) is permitted for rules")
+        }
+    }
+
+    /// node_modules 自己是指到 ~/Documents 的符号链接：不是产物，它和它里面的东西（拆出来的块也一样）规则都不能清。
+    @Test func symlinkedArtifactIsNotAnArtifact() async throws {
+        let h = try TempHome()
+        try h.file("Projects/app/package.json")
+        try h.file("Documents/deps/left-pad/index.js", bytes: 20_000)
+        try h.file("Documents/deps/locked/x", bytes: 100)
+        try h.symlink("Projects/app/node_modules", to: h.url("Documents/deps"))
+        try h.chmod("Documents/deps/locked", 0o000)
+        defer { try? h.chmod("Documents/deps/locked", 0o755) }
+        let policy = testPolicy(h)
+        #expect(!policy.permits(h.url("Projects/app/node_modules/left-pad"), origin: .rule))
+        let result = await scanItems(h, [item("p", [h.url("Projects/app/node_modules/left-pad"),
+                                                    h.url("Projects/app/node_modules/locked")])])
+        #expect(result.items.isEmpty, "\(result.items.map { paths($0.paths) })")
+    }
+
+    /// 在第一级保护的地方（iCloud 云盘、照片图库）里叫产物名字的文件夹和拆出来的块：谁都不能清。
+    @Test func artifactsInHardProtectedAreasStayRefused() async throws {
+        let h = try TempHome()
+        let icloud = "Library/Mobile Documents/com~apple~CloudDocs/proj"
+        let photos = "Pictures/Photos Library.photoslibrary/resources/proj"
+        for base in [icloud, photos] {
+            try h.file("\(base)/package.json")
+            try h.file("\(base)/node_modules/left-pad/index.js", bytes: 20_000)
+            try h.file("\(base)/node_modules/locked/x", bytes: 100)
+            try h.chmod("\(base)/node_modules/locked", 0o000)
+        }
+        defer { for base in [icloud, photos] { try? h.chmod("\(base)/node_modules/locked", 0o755) } }
+        let policy = testPolicy(h)
+        for base in [icloud, photos] {
+            #expect(!policy.permits(h.url("\(base)/node_modules/left-pad"), origin: .rule))
+            #expect(!policy.permits(h.url("\(base)/node_modules/left-pad"), origin: .manual))
+        }
+        let result = await scanItems(h, [item("p", [h.url("\(icloud)/node_modules"), h.url("\(photos)/node_modules")])])
+        #expect(result.items.isEmpty)
+    }
 }
 
 @Suite struct DevToolCommandsTests {

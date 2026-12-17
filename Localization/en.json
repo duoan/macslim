@@ -91,6 +91,7 @@
 "Gradle 缓存": "Gradle cache",
 "Homebrew 下载缓存": "Homebrew download cache",
 "Homebrew 旧版本和下载": "Homebrew old versions and downloads",
+"IdeaIC 已经卸载了，可不知道装着的 IntelliJ IDEA 是哪个版本、打开过没有：没打开过的话，第一次打开时会从这里导入社区版的设置，所以不替你勾。确定用不着了再勾上": "IdeaIC is uninstalled, but it's unclear which IntelliJ IDEA version is installed or whether it has been opened: if it hasn't, it imports the Community Edition settings from here on first launch, so this isn't ticked. Tick it once you're sure you don't need it",
 "IntelliJ IDEA 装好了还没打开过：第一次打开时会从这里导入社区版的设置。打开过以后再清": "IntelliJ IDEA is installed but hasn't been opened yet: on first launch it imports the Community Edition settings from here. Clean this after you've opened it",
 "Ivy / sbt / Coursier 缓存": "Ivy / sbt / Coursier cache",
 "Lima / Colima 镜像下载缓存": "Lima / Colima image download cache",

@@ -274,4 +274,17 @@ final class SetQuitter: AppQuitting, @unchecked Sendable {
         #expect(quitter.quitCalls.isEmpty)
         #expect(result.tone == .neutral)
     }
+
+    /// 只有占了磁盘块的才算有东西要清：0 字节的文件、符号链接不算，一个真的字节就算。
+    @Test func onlyAllocatedBytesMakeACacheWorthQuittingFor() async throws {
+        let h = try TempHome()
+        let cache = try h.dir("Library/Application Support/obsidian/Cache")
+        try h.file("Library/Application Support/obsidian/Cache/zero", bytes: 0)
+        try h.symlink("Library/Application Support/obsidian/Cache/link", to: h.url("elsewhere"))
+        let cleanup = AppCacheCleanup(quitter: SetQuitter(running: ["md.obsidian"]), cleaner: cleaner(h))
+        let obsidian = item("appcache.obsidian", [cache], owners: ["md.obsidian"])
+        #expect(cleanup.plan([obsidian], running: ["md.obsidian"]).quit.isEmpty)
+        try h.file("Library/Application Support/obsidian/Cache/real", bytes: 1)
+        #expect(cleanup.plan([obsidian], running: ["md.obsidian"]).quit.map(\.ruleID) == ["appcache.obsidian"])
+    }
 }

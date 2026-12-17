@@ -40,6 +40,17 @@ public struct ProjectArtifactsProvider: ItemProvider {
     /// 虚拟环境的标准结构：除了这些还有别的（用户自己的脚本），就不当成能删的。
     static let venvLayout: Set<String> = ["bin", "lib", "lib64", "include", "Include", "Lib", "Scripts", "share", "etc", "man",
                                           "pyvenv.cfg", ".gitignore", "CACHEDIR.TAG", ".lock", ".DS_Store"]
+    /// 项目文件夹的标记：产物旁边有其中一个，它所在的就是代码项目。
+    static let projectMarkers: Set<String> = Set(byMarker.values.flatMap(\.beside)).union([
+        "package.json", "Cargo.toml", "Package.swift", "go.mod", "Gemfile", "composer.json", "pubspec.yaml",
+        "requirements.txt", "Pipfile", "setup.cfg", "settings.gradle", "settings.gradle.kts", "deno.json", ".git",
+    ])
+
+    /// 产物旁边（同一个文件夹里）有项目的标记文件。
+    static func hasProjectMarker(beside artifact: URL) -> Bool {
+        let parent = artifact.deletingLastPathComponent()
+        return projectMarkers.contains { FileSystem.lexists(parent.appending(path: $0)) }
+    }
     static let idleDays = 30
     static let maxDepth = 6
 

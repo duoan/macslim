@@ -148,9 +148,11 @@ import Testing
                 "\(out.items.map { ($0.ruleID, $0.safety, paths($0.paths)) })")
         #expect(out.items.contains { $0.ruleID == "jetbrains.current.IntelliJIdea2024.3" })
         #expect(paths(out.softPaths) == [h.url("\(support)/IntelliJIdea2024.3").path])
-        // 比它新的社区版文件夹按社区版自己算：社区版已经卸载了
+        // 比它新的社区版文件夹按社区版自己算：社区版已经卸载了。可不知道装着的 IntelliJ IDEA 是哪个版本，
+        // 它可能还要从这里导入设置：不预勾
         let community = try #require(out.items.first { $0.ruleID == "jetbrains.old.IdeaIC2025.1" })
         #expect(community.consequence.contains("卸载"), "\(community.consequence)")
+        #expect(community.safety == .review)
     }
 
     /// 系统认得 PyCharm，却找不到装在哪儿（读不到它用哪个数据目录）：正在用的版本是猜的，旧版本照样列出来，但不替用户勾。
@@ -355,5 +357,55 @@ import Testing
         for v in ["GoLand2024.2", "GoLand2024.3"] { try h.file("\(caches)/\(v)/caches/x", bytes: 1000) }
         let out = try await JetBrainsProvider(isRegistered: { _ in false }).items(in: testEnvironment(h))
         #expect(Set(out.items.map(\.ruleID)) == ["jetbrains.current.GoLand2024.2", "jetbrains.old.GoLand2024.3"])
+    }
+
+    /// 老版本 Toolbox 装的 IDE，Info.plist 里只有构建号 CFBundleVersion "PC-241.18034.82"：算装着的 PyCharm2024.1。
+    @Test func toolboxAppVersionComesFromTheBuildNumber() async throws {
+        let h = try TempHome()
+        let contents = "Library/Application Support/JetBrains/Toolbox/apps/PyCharm-P/ch-0/241.18034.82/PyCharm.app/Contents"
+        let plist = #"<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.jetbrains.pycharm</string><key>CFBundleVersion</key><string>PC-241.18034.82</string></dict></plist>"#
+        try Data(plist.utf8).write(to: try h.file("\(contents)/Info.plist", bytes: 0))
+        for v in ["PyCharm2024.1", "PyCharm2024.3", "PyCharm2023.3"] {
+            try h.file("\(caches)/\(v)/caches/x", bytes: 1000)
+            try h.file("\(support)/\(v)/options/x.xml", bytes: 100)
+        }
+        let out = try await JetBrainsProvider(isRegistered: { _ in false }).items(in: testEnvironment(h))
+        let ids = Set(out.items.map(\.ruleID))
+        #expect(ids.contains("jetbrains.current.PyCharm2024.1"), "\(ids)")
+        #expect(!ids.contains("jetbrains.old.PyCharm2024.1"))
+        let ticked = out.items.filter { $0.isDefaultSelected(running: []) }.map(\.ruleID)
+        #expect(ticked.contains("jetbrains.old.PyCharm2023.3"), "\(ticked)")
+    }
+
+    /// 统一的 IntelliJ IDEA 系统认得、却不知道装的是哪个版本（装在扫不到的地方），可能还没打开过；有一个很旧的
+    /// IntelliJIdea2023.1 设置文件夹，IdeaIC2025.2 里是它第一次打开时会导入的设置。不知道版本：社区版的设置不预勾。
+    @Test func communitySettingsAreNotPreTickedWhenTheIdeaVersionIsUnknown() async throws {
+        let h = try TempHome()
+        try h.file("\(support)/IntelliJIdea2023.1/options/x.xml", bytes: 100)
+        try h.file("\(caches)/IdeaIC2025.2/caches/x", bytes: 10_000)
+        try h.file("\(support)/IdeaIC2025.2/options/ide.general.xml", bytes: 1_000)
+        let out = try await JetBrainsProvider(isRegistered: { $0 == "com.jetbrains.intellij" }).items(in: testEnvironment(h))
+        let settings = h.url("\(support)/IdeaIC2025.2")
+        #expect(!tickedPaths(out.items).contains(settings), "\(out.items.map { ($0.ruleID, $0.safety, $0.consequence) })")
+        let community = try #require(out.items.first { $0.paths.contains(settings) })
+        #expect(community.safety == .review)
+        #expect(community.consequence.contains("导入"), "\(community.consequence)")
+    }
+
+    /// 只有装着的版本（或者更新的）的设置文件夹才算 IntelliJ IDEA 自己的：装着 2025.3、只有更旧的 IntelliJIdea2023.1
+    /// （以前装过的版本留下的）时它还没打开过，社区版的设置不预勾；有了 2025.3 的设置文件夹以后才照常预勾。
+    @Test func onlySettingsOfTheInstalledIdeaVersionOrNewerCount() async throws {
+        let h = try TempHome()
+        let idea = try ide(h, "IntelliJ IDEA", bundleID: "com.jetbrains.intellij", dataDir: "IntelliJIdea2025.3")
+        try h.file("\(support)/IntelliJIdea2023.1/options/x.xml", bytes: 100)
+        try h.file("\(caches)/IdeaIC2025.2/caches/x", bytes: 10_000)
+        try h.file("\(support)/IdeaIC2025.2/options/ide.general.xml", bytes: 1_000)
+        let settings = h.url("\(support)/IdeaIC2025.2")
+        let before = try await JetBrainsProvider(isRegistered: { _ in false }).items(in: testEnvironment(h, apps: [idea]))
+        #expect(!tickedPaths(before.items).contains(settings), "\(before.items.map { ($0.ruleID, $0.safety) })")
+
+        try h.file("\(support)/IntelliJIdea2025.3/options/x.xml", bytes: 100)
+        let after = try await JetBrainsProvider(isRegistered: { _ in false }).items(in: testEnvironment(h, apps: [idea]))
+        #expect(tickedPaths(after.items).contains(settings), "\(after.items.map { ($0.ruleID, $0.safety) })")
     }
 }

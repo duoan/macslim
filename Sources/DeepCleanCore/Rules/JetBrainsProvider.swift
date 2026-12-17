@@ -139,14 +139,20 @@ public struct JetBrainsProvider: ItemProvider {
         }
         let ideaID = Self.bundleIDs["IntelliJIdea"]!
         // 装着的 IntelliJ IDEA 还没有自己的设置文件夹（新装的、还没打开过）：第一次打开时会从社区版的设置导入，
-        // 社区版的设置先不替用户勾
+        // 社区版的设置先不替用户勾。只有装着的那个版本（或者更新的）的设置文件夹才算它自己的：更旧的是以前装过的版本留下的。
+        // 不知道装着的是哪个版本时，说不准它打开过没有：社区版的设置一样不替用户勾
         var communityAwaitsImport = false
+        var ideaVersionUnknown = false
         if inUse(ideaID), !inUse(Self.bundleIDs["IdeaIC"]!) {
-            let ideaDirs = Set(installed.filter { $0.value.caseInsensitiveCompare(ideaID) == .orderedSame }.keys)
-            let hasOwnSettings = found.contains { version, roots in
-                version.product == "IntelliJIdea" && roots[Self.supportRoot] != nil
-                    && (ideaDirs.isEmpty || ideaDirs.contains(version.name.lowercased()))
-            }
+            let ideaDirs = installed.filter { $0.value.caseInsensitiveCompare(ideaID) == .orderedSame }.keys
+            let ideaVersions = ideaDirs.map { Version(folderName: $0) }
+            let newestInstalled = ideaVersions.contains(nil) ? nil : ideaVersions.compactMap { $0 }.max()
+            ideaVersionUnknown = newestInstalled == nil
+            let hasOwnSettings = newestInstalled.map { newest in
+                found.contains { version, roots in
+                    version.product == "IntelliJIdea" && roots[Self.supportRoot] != nil && !(version < newest)
+                }
+            } ?? false
             communityAwaitsImport = !hasOwnSettings
             if let community = products["IdeaIC"], let ultimate = products["IntelliJIdea"],
                let newestInUse = judge("IntelliJIdea", sorted(ultimate)).current.max() {
@@ -174,10 +180,12 @@ public struct JetBrainsProvider: ItemProvider {
                 }
                 if !urls.isEmpty {
                     let awaitsImport = communityAwaitsImport && v.product == "IdeaIC" && found[v]?[Self.supportRoot] != nil
-                    let (safety, why): (Safety, String) = if awaitsImport {
+                    let (safety, why): (Safety, String) = if awaitsImport && !ideaVersionUnknown {
                         (.review, tr("IntelliJ IDEA 装好了还没打开过：第一次打开时会从这里导入社区版的设置。打开过以后再清"))
                     } else if guessed {
                         (.review, tr("没找到装着的 \(product)，不确定正在用哪个版本，所以不替你勾。确定不用这个版本了再勾上"))
+                    } else if awaitsImport {
+                        (.review, tr("IdeaIC 已经卸载了，可不知道装着的 IntelliJ IDEA 是哪个版本、打开过没有：没打开过的话，第一次打开时会从这里导入社区版的设置，所以不替你勾。确定用不着了再勾上"))
                     } else if removed {
                         (.safe, tr("\(product) 已经卸载了，这是它留下的缓存、日志和设置"))
                     } else {

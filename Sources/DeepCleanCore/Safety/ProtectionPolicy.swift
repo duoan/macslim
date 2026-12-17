@@ -111,10 +111,27 @@ public struct ProtectionPolicy: Sendable {
 
     /// 项目里能重建的依赖、编译产物（node_modules、target……），和它里面的东西。项目文件夹受保护，这些不算：
     /// 里面的一块（拆开读不到的部分时拆出来的 node_modules/left-pad）和整个一样能清，扫描时勾上的清理时不会拒绝。
+    /// 只算项目里的：在放代码的地方（项目产物规则扫的那些文件夹，~/Projects/<项目>/…），或者旁边有项目的标记文件
+    /// （package.json、Cargo.toml……）。别处叫 node_modules 的（Chrome 扩展自带的）照旧受保护。
     /// 只看家目录里面的几层（名字对不上的一查字典就过去了）；家目录外面只看它自己。
     private func isInArtifact(_ target: [String]) -> Bool {
         let first = isWithinHome(target) ? home.count + 1 : target.count
-        return (first...target.count).contains { ProjectArtifactsProvider.isArtifact(Self.url(Array(target.prefix($0)))) }
+        return (first...target.count).contains { count in
+            let artifact = Array(target.prefix(count))
+            let url = Self.url(artifact)
+            return ProjectArtifactsProvider.isArtifact(url)
+                && (isInProjectRoot(artifact) || ProjectArtifactsProvider.hasProjectMarker(beside: url))
+        }
+    }
+
+    /// 在项目产物规则扫的某个放代码的文件夹里的某个项目里（~/Projects/<项目>/…/node_modules）。
+    private func isInProjectRoot(_ artifact: [String]) -> Bool {
+        guard isWithinHome(artifact) else { return false }
+        let rel = Array(artifact[home.count...])
+        return ProjectArtifactsProvider.roots.contains { root in
+            let parts = root.split(separator: "/").map(String.init)
+            return rel.count >= parts.count + 2 && zip(parts, rel).allSatisfy { $0.caseInsensitiveCompare($1) == .orderedSame }
+        }
     }
 
     /// 照片图库可以放在任何地方（~/Pictures 下面一层只是默认位置）：家目录里任何 *.photoslibrary 和它里面的东西。

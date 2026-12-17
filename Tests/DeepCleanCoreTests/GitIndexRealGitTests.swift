@@ -159,4 +159,19 @@ private func gitTracks(_ repo: URL, _ folder: String) throws -> Bool {
             #expect(got.contains("Projects/mixed/\(f)") == !gitSays, "\(f): git tracks=\(gitSays) got=\(got.sorted())")
         }
     }
+
+    /// 提交进 git 的 node_modules，里面有一个读不到的包：真的 provider 加 Scanner 什么都不列（拆出来的块也不列）。
+    @Test func trackedArtifactWithALockedPackageIsNotOffered() async throws {
+        let h = try TempHome()
+        try h.file("Projects/app/package.json")
+        try h.file("Projects/app/node_modules/left-pad/index.js", bytes: 12_000_000)
+        try h.file("Projects/app/node_modules/locked/x", bytes: 100)
+        try runGit(h.url("Projects/app"), ["init", "-q"])
+        try runGit(h.url("Projects/app"), ["add", "package.json", "node_modules/left-pad/index.js"])
+        try h.chmod("Projects/app/node_modules/locked", 0o000)
+        defer { try? h.chmod("Projects/app/node_modules/locked", 0o755) }
+        let result = await Scanner(providers: [ProjectArtifactsProvider(minimumBytes: 0, isUbiquitous: { _ in false })])
+            .scan(env: testEnvironment(h), basePolicy: testPolicy(h))
+        #expect(result.items.isEmpty, "\(result.items.map { paths($0.paths) })")
+    }
 }

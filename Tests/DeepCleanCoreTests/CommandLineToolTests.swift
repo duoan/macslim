@@ -259,4 +259,51 @@ import Testing
         let inside = AppEnvironment.testHome(processEnvironment: ["DEEPCLEAN_HOME": h.root.path], realHomes: [h.url("..")])
         guard case .success? = inside else { Issue.record("a folder below the home was refused"); return }
     }
+
+    /// 真实的家目录、它上面的几层和它的资源库的别的写法也不行：符号链接、末尾的 / 和 .、..、大小写，
+    /// 经过 firmlink 的 /System/Volumes/Data/…（数据卷的根自己的 inode 和 / 不一样）、/Volumes/Macintosh HD。
+    /// 只调 AppEnvironment.testHome（只 stat），什么都不扫。
+    @Test func testHomeRefusesOtherSpellingsOfTheRealHome() throws {
+        let real = FileManager.default.homeDirectoryForCurrentUser.resolvingSymlinksInPath().path
+        let h = try TempHome()
+        let link = h.url("homelink")
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: real)
+        defer { unlink(link.path) }
+        let values = [
+            link.path, link.path + "/", real + "/./", real + "/Library/..", real + "/Library/./", real + "/Library/../Library",
+            "/System/Volumes/Data" + real, "/System/Volumes/Data" + real + "/Library",
+            "/System/Volumes/Data/Users", "/System/Volumes/Data", "/System/Volumes", "/System",
+            real.uppercased(), "/Volumes/Macintosh HD",
+        ]
+        var accepted: [String] = []
+        for value in values {
+            guard FileManager.default.fileExists(atPath: value) else { continue }
+            if case .success? = AppEnvironment.testHome(processEnvironment: ["DEEPCLEAN_HOME": value]) { accepted.append(value) }
+        }
+        #expect(accepted.isEmpty, "accepted as a fixture home: \(accepted)")
+    }
+
+    /// 去掉 /System/Volumes/Data 前缀再比只是认出同一个地方：经过数据卷写的测试家目录照样可以，
+    /// 经过数据卷写的家目录（和它上面的一层）照样不行。家目录是假的，不碰真的。
+    @Test func dataVolumeSpellingIsComparedWithoutThePrefix() throws {
+        let h = try TempHome()
+        let fakeHome = try h.dir("home")
+        try h.dir("home/fixture")
+        // 数据卷上的真实写法（/var 是系统卷上的符号链接，数据卷上是 /private/var）
+        let resolved = try #require(realpath(h.root.path, nil))
+        defer { free(resolved) }
+        let root = String(cString: resolved)
+        let data = "/System/Volumes/Data"
+        try #require(FileManager.default.fileExists(atPath: data + root))
+        guard case .success? = AppEnvironment.testHome(processEnvironment: ["DEEPCLEAN_HOME": data + root + "/home/fixture"],
+                                                       realHomes: [fakeHome]) else {
+            Issue.record("a fixture below the home spelled through the data volume was refused"); return
+        }
+        for value in [data + root + "/home", data + root + "/home/", data + root] {
+            guard case .failure(.realHomeAsTestHome)? = AppEnvironment.testHome(processEnvironment: ["DEEPCLEAN_HOME": value],
+                                                                               realHomes: [fakeHome]) else {
+                Issue.record("\(value) accepted"); continue
+            }
+        }
+    }
 }

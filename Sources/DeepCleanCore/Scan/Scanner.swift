@@ -120,12 +120,17 @@ public struct Scanner: Sendable {
                     // 工具自己算好的大小（conda、Homebrew）直接用
                     if item.bytes > 0 { return (index, (item.bytes, [], item.paths)) }
                     var result: Measured = (0, [], [])
+                    // 一项的几个路径（拆出来的几块）里同一个硬链接的文件只算一次：总数不会比文件夹实际占的大。
+                    // 不列的路径量到的不算数
+                    var hardLinks = DiskUsage.HardLinks()
                     for url in item.paths {
                         if Task.isCancelled { break }
-                        let size = DiskUsage.allocatedSize(of: url)
+                        var trial = hardLinks
+                        let size = DiskUsage.allocatedSize(of: url, hardLinks: &trial)
                         if size.holdsPhotosLibrary { continue }
                         result.skipped += size.unreadable.map { SkippedPath(url: $0, reason: SkippedPath.noPermission) }
                         guard !size.unreadable.isEmpty else {
+                            hardLinks = trial
                             result.bytes += size.bytes
                             result.paths.append(url)
                             continue
@@ -134,12 +139,15 @@ public struct Scanner: Sendable {
                         result.skipped += split.tooMany.map { SkippedPath(url: $0, reason: SkippedPath.tooManyPieces) }
                         for piece in split.pieces {
                             guard policy.protection(within: piece, findingPhotosLibraries: false) == .none else { continue }
-                            let pieceSize = DiskUsage.allocatedSize(of: piece)
+                            var pieceTrial = hardLinks
+                            let pieceSize = DiskUsage.allocatedSize(of: piece, hardLinks: &pieceTrial)
                             guard !pieceSize.holdsPhotosLibrary, pieceSize.unreadable.isEmpty else { continue }
+                            hardLinks = pieceTrial
                             result.bytes += pieceSize.bytes
                             result.paths.append(piece)
                         }
                     }
+                    result.skipped.sort { ($0.url.path, $0.reason) < ($1.url.path, $1.reason) }
                     return (index, result)
                 }
             }
@@ -161,6 +169,8 @@ public struct Scanner: Sendable {
             item.bytes = bytes
             if bytes > 0 { items.append(item) }
         }
+        // 跳过的按路径排好（fts 按目录里的顺序给，不是按名字）
+        skipped.sort { ($0.url.path, $0.reason) < ($1.url.path, $1.reason) }
 
         // 5. 按类别顺序，再按大小倒序。
         let order = Dictionary(uniqueKeysWithValues: CleanCategory.allCases.enumerated().map { ($1, $0) })

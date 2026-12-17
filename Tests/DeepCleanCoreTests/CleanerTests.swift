@@ -205,6 +205,21 @@ import Testing
         try h.chmod("Library/Caches/com.qa.parent", 0o755)
         #expect(exists("Library/Caches/com.qa.parent/a") && exists("Library/Caches/com.qa.parent/b"))
     }
+
+    /// 一个路径不在了（ENOENT），另一个在读不到的文件夹里（EACCES）：不算"已经不在了"，Cleaner 说查不了。
+    /// 上一层变成了文件（ENOTDIR）的才算不在了。
+    @Test func missingAndUncheckablePathsAreNotGone() async throws {
+        let locked = try h.file("Library/Caches/com.qa.p/a", bytes: 10_000)
+        let missing = h.url("Library/Caches/com.qa.gone/a")
+        try h.chmod("Library/Caches/com.qa.p", 0o000)
+        defer { try? h.chmod("Library/Caches/com.qa.p", 0o755) }
+        let it = item("c", [missing, locked])
+        #expect(!it.isGone)
+        let report = await cleaner().clean([it], origin: .rule)
+        #expect(report.outcomes.first?.status == .failed(Cleaner.cannotCheckReason))
+        try h.file("Library/Caches/com.qa.file", bytes: 10)
+        #expect(item("x", [h.url("Library/Caches/com.qa.file/sub")]).isGone)
+    }
 }
 
 @Suite struct DirectoryTrasherTests {
@@ -304,6 +319,25 @@ import Testing
         let store = HistoryStore(fileURL: url)
         try await store.append([record("A")])
         #expect(try await store.all().map(\.title) == ["A"])
+    }
+
+    /// 文件已经以换行结尾时不多加空行；半截的一行后面接着追加两次，两条都读得出来。
+    @Test func appendHandlesFinalNewlineAndTornLine() async throws {
+        let h = try TempHome()
+        let url = h.url("history.jsonl")
+        let store = HistoryStore(fileURL: url)
+        try await store.append([record("A")])
+        try await store.append([record("B")])
+        let raw = try String(contentsOf: url, encoding: .utf8)
+        #expect(!raw.contains("\n\n"))
+        #expect(raw.hasSuffix("\n"))
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(#"{"title":"tor"#.utf8))
+        try handle.close()
+        try await store.append([record("C")])
+        try await store.append([record("D")])
+        #expect(try await store.all().map(\.title) == ["A", "B", "C", "D"])
     }
 }
 

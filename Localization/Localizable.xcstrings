@@ -1293,6 +1293,22 @@
         }
       }
     },
+    "IdeaIC 已经卸载了，可不知道装着的 IntelliJ IDEA 是哪个版本、打开过没有：没打开过的话，第一次打开时会从这里导入社区版的设置，所以不替你勾。确定用不着了再勾上": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IdeaIC is uninstalled, but it's unclear which IntelliJ IDEA version is installed or whether it has been opened: if it hasn't, it imports the Community Edition settings from here on first launch, so this isn't ticked. Tick it once you're sure you don't need it"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IdeaIC 已经卸载了，可不知道装着的 IntelliJ IDEA 是哪个版本、打开过没有：没打开过的话，第一次打开时会从这里导入社区版的设置，所以不替你勾。确定用不着了再勾上"
+          }
+        }
+      }
+    },
     "IntelliJ IDEA 装好了还没打开过：第一次打开时会从这里导入社区版的设置。打开过以后再清": {
       "localizations": {
         "en": {

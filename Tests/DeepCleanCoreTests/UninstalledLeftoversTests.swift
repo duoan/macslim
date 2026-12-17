@@ -421,4 +421,33 @@ import Testing
         #expect(leftover.isDefaultSelected(running: []) == false, "folder holding Gone Helper.app is pre-ticked by the scan")
         #expect(leftover.consequence.contains("应用"), "\(leftover.consequence)")
     }
+
+    /// 应用在按 bundle ID 起名的残留里往下两层（Application Support/com.qa.gone/bin/tools/Helper.app）：照样列出、不预勾；
+    /// 装着应用的小残留也不并进预勾的"零碎残留"那一项。
+    @Test func leftoverHoldingANestedAppIsNotPreTicked() async throws {
+        let h = try TempHome()
+        let old = Date() - 90 * 86_400
+        func plist(_ id: String) -> Data {
+            Data(#"<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>\#(id)</string></dict></plist>"#.utf8)
+        }
+        try h.file("Library/Application Support/com.qa.gone/blob", bytes: 6_000_000, modified: old)
+        // 按 bundle ID 起名的应用支持文件夹要有同一个应用的偏好设置（或容器）才算残留
+        try h.file("Library/Preferences/com.qa.gone.plist", bytes: 100, modified: old)
+        try plist("com.qa.gone.helper").write(to: try h.file("Library/Application Support/com.qa.gone/bin/tools/Helper.app/Contents/Info.plist", bytes: 0))
+        try h.file("Library/Application Support/com.qa.tiny/Tiny Helper.app/Contents/MacOS/t", bytes: 100, modified: old)
+        try plist("com.qa.tiny.helper").write(to: try h.file("Library/Application Support/com.qa.tiny/Tiny Helper.app/Contents/Info.plist", bytes: 0))
+        try h.file("Library/Preferences/com.qa.tiny.plist", bytes: 100, modified: old)
+        for p in try FileManager.default.subpathsOfDirectory(atPath: h.url("Library").path) {
+            try? FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: h.url("Library/" + p).path)
+        }
+        let provider = UninstalledLeftoversProvider(ownName: "qa-nobody", isRegistered: { _ in false },
+                                                    commandExists: { _, _ in false }, systemBundleDirs: false)
+        let out = try await provider.items(in: testEnvironment(h, fda: true))
+        let ticked = tickedPaths(out.items).map(\.path)
+        #expect(!ticked.contains { $0.contains("com.qa.gone") }, "\(out.items.map { ($0.ruleID, $0.safety) })")
+        #expect(!ticked.contains { $0.contains("com.qa.tiny") }, "\(out.items.map { ($0.ruleID, $0.safety, paths($0.paths)) })")
+        let gone = try #require(out.items.first { $0.paths.contains { $0.path == h.url("Library/Application Support/com.qa.gone").path } },
+                                "\(out.items.map { paths($0.paths) })")
+        #expect(gone.safety == .review)
+    }
 }
