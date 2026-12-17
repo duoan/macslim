@@ -95,30 +95,36 @@ public struct JetBrainsProvider: ItemProvider {
             }
         }
 
-        // 装着的 IDE 用哪个数据目录（product-info.json 的 dataDirectoryName），那个版本就是正在用的。
+        // 装着的 IDE：应用程序文件夹里的，加上 Toolbox 装的（老版本装在 Application Support/JetBrains/Toolbox/apps 里，
+        // 新版本在 ~/Applications/JetBrains Toolbox 里）。
+        let known = Set(env.installedApps.map { $0.url.standardizedFileURL })
+        let apps = env.installedApps + Self.toolboxApps(home: env.home).filter { !known.contains($0.url.standardizedFileURL) }
+        func isInstalled(_ id: String) -> Bool { apps.contains { $0.bundleID.caseInsensitiveCompare(id) == .orderedSame } }
+        // 装着的 IDE 用哪个数据目录（product-info.json 的 dataDirectoryName，没有就按 Info.plist 的版本号），那个版本就是正在用的。
         var installed: [String: String] = [:]  // 小写的数据目录名 → bundle ID
-        for app in env.installedApps {
-            let info = app.url.appending(path: "Contents/Resources/product-info.json", directoryHint: .notDirectory)
-            guard let data = try? Data(contentsOf: info),
-                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let dir = json["dataDirectoryName"] as? String else { continue }
+        for app in apps {
+            guard let dir = Self.dataDirectoryName(of: app) else { continue }
             installed[dir.lowercased()] = app.bundleID
         }
+        // 知道装着的是哪个版本的产品（数据目录还没建也算知道：新装的、还没打开过）
+        let determined = Set(installed.keys.compactMap { Version(folderName: $0)?.product.lowercased() })
 
-        // 每个产品自己判断哪个版本正在用、是不是已经卸载了
-        func judge(_ product: String, _ versions: [Version]) -> (current: Set<Version>, removed: Bool) {
+        // 每个产品自己判断哪个版本正在用、是不是已经卸载了。guessed：正在用的版本是猜的（系统认得这个 IDE，
+        // 却不知道装的是哪个版本）：旧版本照样列出来，但不替用户勾。
+        func judge(_ product: String, _ versions: [Version]) -> (current: Set<Version>, removed: Bool, guessed: Bool) {
             var current = Set(versions.filter { installed[$0.name.lowercased()] != nil })
             // 这个 IDE 已经卸载了（没装着、系统也不知道）：所有版本都是残留
-            let removed = current.isEmpty && Self.bundleIDs[product].map { id in
-                !isRegistered(id) && !env.installedApps.contains { $0.bundleID.caseInsensitiveCompare(id) == .orderedSame }
-            } == true
+            let removed = current.isEmpty && Self.bundleIDs[product].map { id in !isRegistered(id) && !isInstalled(id) } == true
+            var guessed = false
             if current.isEmpty && !removed {
-                // 没找到装着的 IDE：退回到"最新的、在缓存或设置目录里有文件夹的版本"。只有日志的版本（试用版、EAP）不算。
+                // 没找到用这些文件夹的 IDE：退回到"最新的、在缓存或设置目录里有文件夹的版本"。只有日志的版本（试用版、EAP）不算。
+                // 装着的版本知道、只是还没打开过（文件夹还没建）时，它第一次打开会从这个版本导入设置
                 if let newest = versions.last(where: { found[$0]?[Self.cachesRoot] != nil || found[$0]?[Self.supportRoot] != nil }) {
                     current = [newest]
                 }
+                guessed = !determined.contains(product.lowercased())
             }
-            return (current, removed)
+            return (current, removed, guessed)
         }
         func sorted(_ versions: [Version]) -> [Version] {
             versions.sorted { ($0.year, $0.minor, $0.product) < ($1.year, $1.minor, $1.product) }
@@ -129,23 +135,33 @@ public struct JetBrainsProvider: ItemProvider {
         // 只算比 IntelliJ IDEA 正在用的版本旧的：IdeaIC 绝不能让 IntelliJ IDEA 自己的文件夹变成"旧版本"
         // （IntelliJ IDEA 装在扫不到的地方时，正在用的版本是猜的，更新的 IdeaIC 文件夹会被当成正在用的）。
         func inUse(_ id: String) -> Bool {
-            installed.values.contains(id) || isRegistered(id)
-                || env.installedApps.contains { $0.bundleID.caseInsensitiveCompare(id) == .orderedSame }
+            installed.values.contains(id) || isRegistered(id) || isInstalled(id)
         }
-        if inUse(Self.bundleIDs["IntelliJIdea"]!), !inUse(Self.bundleIDs["IdeaIC"]!),
-           let community = products["IdeaIC"], let ultimate = products["IntelliJIdea"],
-           let newestInUse = judge("IntelliJIdea", sorted(ultimate)).current.max() {
-            let older = community.filter { $0 <= newestInUse }
-            products["IntelliJIdea"] = ultimate + older
-            products["IdeaIC"] = community.filter { !($0 <= newestInUse) }
-            if products["IdeaIC"]!.isEmpty { products["IdeaIC"] = nil }
+        let ideaID = Self.bundleIDs["IntelliJIdea"]!
+        // 装着的 IntelliJ IDEA 还没有自己的设置文件夹（新装的、还没打开过）：第一次打开时会从社区版的设置导入，
+        // 社区版的设置先不替用户勾
+        var communityAwaitsImport = false
+        if inUse(ideaID), !inUse(Self.bundleIDs["IdeaIC"]!) {
+            let ideaDirs = Set(installed.filter { $0.value.caseInsensitiveCompare(ideaID) == .orderedSame }.keys)
+            let hasOwnSettings = found.contains { version, roots in
+                version.product == "IntelliJIdea" && roots[Self.supportRoot] != nil
+                    && (ideaDirs.isEmpty || ideaDirs.contains(version.name.lowercased()))
+            }
+            communityAwaitsImport = !hasOwnSettings
+            if let community = products["IdeaIC"], let ultimate = products["IntelliJIdea"],
+               let newestInUse = judge("IntelliJIdea", sorted(ultimate)).current.max() {
+                let older = community.filter { $0 <= newestInUse }
+                products["IntelliJIdea"] = ultimate + older
+                products["IdeaIC"] = community.filter { !($0 <= newestInUse) }
+                if products["IdeaIC"]!.isEmpty { products["IdeaIC"] = nil }
+            }
         }
         var items: [CleanItem] = []
         var softPaths: [URL] = []
         for product in products.keys.sorted() {
             let versions = sorted(products[product]!)
             // 正在用的版本只在这个产品自己的文件夹里找（并进来的 IdeaIC 只会是旧版本）
-            let (current, removed) = judge(product, versions.filter { $0.product == product })
+            let (current, removed, guessed) = judge(product, versions.filter { $0.product == product })
             for v in versions where !current.contains(v) {
                 // 旧版本的 Local History 也是代码的修改记录：留着。草稿和数据库控制台单独列，不预勾
                 var written: [URL] = []
@@ -157,11 +173,19 @@ public struct JetBrainsProvider: ItemProvider {
                     return rest
                 }
                 if !urls.isEmpty {
+                    let awaitsImport = communityAwaitsImport && v.product == "IdeaIC" && found[v]?[Self.supportRoot] != nil
+                    let (safety, why): (Safety, String) = if awaitsImport {
+                        (.review, tr("IntelliJ IDEA 装好了还没打开过：第一次打开时会从这里导入社区版的设置。打开过以后再清"))
+                    } else if guessed {
+                        (.review, tr("没找到装着的 \(product)，不确定正在用哪个版本，所以不替你勾。确定不用这个版本了再勾上"))
+                    } else if removed {
+                        (.safe, tr("\(product) 已经卸载了，这是它留下的缓存、日志和设置"))
+                    } else {
+                        (.safe, tr("旧版本 IDE 的缓存、日志和设置，新版本不再使用"))
+                    }
                     items.append(CleanItem(ruleID: "jetbrains.old.\(v.name)", title: tr("\(v.display) 旧版本数据"),
-                                           category: .developer, safety: .safe, action: .trash, paths: urls,
-                                           consequence: removed
-                                               ? tr("\(product) 已经卸载了，这是它留下的缓存、日志和设置")
-                                               : tr("旧版本 IDE 的缓存、日志和设置，新版本不再使用")))
+                                           category: .developer, safety: safety, action: .trash, paths: urls,
+                                           consequence: why))
                 }
                 if !written.isEmpty {
                     items.append(CleanItem(ruleID: "jetbrains.scratches.\(v.name)", title: tr("\(v.display) 的草稿和数据库控制台"),
@@ -172,7 +196,7 @@ public struct JetBrainsProvider: ItemProvider {
             for v in versions where current.contains(v) {
                 if let cache = found[v]?[Self.cachesRoot], Self.hasCleanableContent(cache) {
                     let owner = installed[v.name.lowercased()] ?? Self.bundleIDs[v.product] ?? "com.jetbrains.\(product.lowercased())"
-                    let app = env.installedApps.first { $0.bundleID == owner }
+                    let app = apps.first { $0.bundleID == owner }
                     // Local History 是代码的修改记录，workspace 是项目窗口状态：都不是缓存，不动。
                     let parts = LibraryCachesProvider.children(of: cache)
                         .filter { !Self.keepInCache.contains($0) }
@@ -196,5 +220,37 @@ public struct JetBrainsProvider: ItemProvider {
             }
         }
         return ProviderOutput(items: items, softPaths: softPaths)
+    }
+
+    /// Toolbox 装的 IDE：老版本的 Toolbox 装在 Application Support/JetBrains/Toolbox/apps/<产品>/<渠道>/<版本>/ 里，
+    /// 新版本装在 ~/Applications/JetBrains Toolbox/ 里。读不到 bundle ID 的不算。
+    static func toolboxApps(home: URL) -> [InstalledApp] {
+        let newer = home.appending(path: "Applications/JetBrains Toolbox", directoryHint: .isDirectory)
+        let bundles = LeftoverFinder(home: home).toolboxInstalledApps()
+            + LibraryCachesProvider.children(of: newer).filter { $0.lowercased().hasSuffix(".app") }
+                .map { newer.appending(path: $0, directoryHint: .isDirectory) }
+        return bundles.compactMap { url in
+            UninstalledLeftoversProvider.bundleID(of: url).map {
+                InstalledApp(url: url, bundleID: $0, name: url.deletingPathExtension().lastPathComponent)
+            }
+        }
+    }
+
+    /// 装着的 IDE 用的数据目录名：product-info.json 的 dataDirectoryName；没有的话按 Info.plist 的版本号拼
+    /// （com.jetbrains.pycharm、2024.1.4 → PyCharm2024.1；版本号不像 2024.1 时看构建号 PC-241.xxx）。
+    static func dataDirectoryName(of app: InstalledApp) -> String? {
+        if let dir = LeftoverFinder.dataDirectoryName(ofBundle: app.url) { return dir }
+        guard let product = bundleIDs.first(where: { $0.value.caseInsensitiveCompare(app.bundleID) == .orderedSame })?.key,
+              let data = try? Data(contentsOf: app.url.appending(path: "Contents/Info.plist", directoryHint: .notDirectory)),
+              let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return nil }
+        if let short = info["CFBundleShortVersionString"] as? String,
+           let m = short.prefixMatch(of: /(\d{4})\.(\d+)/) {
+            return "\(product)\(m.1).\(m.2)"
+        }
+        if let build = info["CFBundleVersion"] as? String,
+           let m = build.firstMatch(of: /(?:^|-)(\d{2})(\d)\.\d/) {
+            return "\(product)20\(m.1).\(m.2)"
+        }
+        return nil
     }
 }

@@ -141,9 +141,11 @@ public enum SpaceLens {
 
     /// 比较地图里的路径用：去掉 . 和 ..、末尾的 /，/var /tmp /etc 一律写成 /private/var /private/tmp /private/etc
     /// （列文件夹拿到的就是这种写法，/private 那一项也就包含它们）。
+    /// 不分大小写（APFS 默认不分：规则里写的 Homebrew 和列出来的 homebrew 是同一个文件夹）；
+    /// é 合成不合成都一样（Swift 的字符串比较本来就按 Unicode 等价比）。
     /// 不用 standardizedFileURL：它只在路径还在的时候去掉 /private，删掉了的路径就和它上一层对不上了。
     private static func components(_ url: URL) -> [String] {
-        var c = url.standardized.pathComponents
+        var c = url.standardized.pathComponents.map { $0.lowercased() }
         if c.count >= 2, c[0] == "/", ["var", "tmp", "etc"].contains(c[1]) { c.insert("private", at: 1) }
         return c
     }

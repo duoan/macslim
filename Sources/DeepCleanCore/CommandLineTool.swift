@@ -27,6 +27,8 @@ public enum CommandLineTool {
         case missingTestHome(String)
         /// DEEPCLEAN_HOME 设置了，但是空的。
         case emptyTestHome
+        /// DEEPCLEAN_HOME 指向真实的家目录、它上面的文件夹（/、/Users）或者它的资源库：测试用的规则会动到真实数据。
+        case realHomeAsTestHome(String)
     }
 
     /// 扫哪里：设置了 DEEPCLEAN_HOME 时和应用一样只扫那个测试用的家目录（不跑 brew 之类的命令，"装没装"只看它自己），
@@ -46,6 +48,8 @@ public enum CommandLineTool {
         switch error {
         case .missingTestHome(let path): tr("DEEPCLEAN_HOME 指向的文件夹不存在：\(path)")
         case .emptyTestHome: tr("DEEPCLEAN_HOME 设置了，但是空的。要扫这台 Mac，就不要设置它")
+        case .realHomeAsTestHome(let path):
+            tr("DEEPCLEAN_HOME 不能是真实的家目录、它上面的文件夹或者它的资源库：\(path)。要扫这台 Mac，就不要设置它")
         }
     }
 

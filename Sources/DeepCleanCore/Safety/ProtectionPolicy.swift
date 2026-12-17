@@ -104,9 +104,17 @@ public struct ProtectionPolicy: Sendable {
             return .hard
         }
         if softSubtrees.contains(where: { Self.matches(prefix: $0, target, exact: false) }) {
-            return isAppCache(target) || ProjectArtifactsProvider.isArtifact(Self.url(target)) ? .none : .soft
+            return isAppCache(target) || isInArtifact(target) ? .none : .soft
         }
         return .none
+    }
+
+    /// 项目里能重建的依赖、编译产物（node_modules、target……），和它里面的东西。项目文件夹受保护，这些不算：
+    /// 里面的一块（拆开读不到的部分时拆出来的 node_modules/left-pad）和整个一样能清，扫描时勾上的清理时不会拒绝。
+    /// 只看家目录里面的几层（名字对不上的一查字典就过去了）；家目录外面只看它自己。
+    private func isInArtifact(_ target: [String]) -> Bool {
+        let first = isWithinHome(target) ? home.count + 1 : target.count
+        return (first...target.count).contains { ProjectArtifactsProvider.isArtifact(Self.url(Array(target.prefix($0)))) }
     }
 
     /// 照片图库可以放在任何地方（~/Pictures 下面一层只是默认位置）：家目录里任何 *.photoslibrary 和它里面的东西。

@@ -359,7 +359,10 @@ public struct UninstalledLeftoversProvider: ItemProvider {
         let recentCutoff = env.now.addingTimeInterval(-Self.recentDays * 86_400)
         for l in order {
             let found = paths[l]!.sorted { $0.path < $1.path }
-            let bytes = found.reduce(Int64(0)) { $0 + DiskUsage.allocatedSize(of: $1).bytes }
+            let sizes = found.map { DiskUsage.allocatedSize(of: $0) }
+            let bytes = sizes.reduce(Int64(0)) { $0 + $1.bytes }
+            // 里面装着应用（它的辅助程序、自带的工具）：可能还在用，不是残留。和卸载页（LeftoverFinder）一样不替用户勾
+            let holdsApp = sizes.contains(where: \.holdsApp)
             let key = keys[l]!
             let name = titles[l] ?? Self.displayNames[l] ?? key
             // 最近几天还有程序在写：可能还在用（装在外接盘上、自己编的、命令行版），列出来但不默认勾选
@@ -374,7 +377,7 @@ public struct UninstalledLeftoversProvider: ItemProvider {
             let unsure = profile == .unknown
             guard bytes >= minimumBytes else {
                 // 合成的那一项是预勾的，不放这些；这么小也不值得单独列
-                if !recent && !browser && !unsure && dotDirs.isEmpty { small.append((name, found)) }
+                if !recent && !browser && !unsure && !holdsApp && dotDirs.isEmpty { small.append((name, found)) }
                 continue
             }
             let ownerIDs = (owners[l] ?? [key]).filter { !$0.hasPrefix("cli.") }.sorted()
@@ -383,6 +386,8 @@ public struct UninstalledLeftoversProvider: ItemProvider {
                 tr("没找到 \(name)，但这里有它保存的密码、书签和浏览记录，所以不替你勾。确定不要了再勾上")
             } else if !dotDirs.isEmpty {
                 tr("没找到 \(name)，但它可能装在 Mac瘦身找不到的地方。\(dirs) 里有它的设置、登录信息和历史记录，可能还有你自己写的配置，所以不替你勾")
+            } else if holdsApp {
+                tr("没找到 \(name)，但这里面还装着应用（比如它的辅助程序），可能还在用，所以不替你勾。确定不要了再勾上")
             } else if recent {
                 tr("没找到 \(name)，但最近几天还有程序在改这些文件，可能还在用（比如装在外接磁盘上）。确定不用了再勾上")
             } else if unsure {
@@ -392,7 +397,7 @@ public struct UninstalledLeftoversProvider: ItemProvider {
             }
             items.append(CleanItem(
                 ruleID: "leftover.\(key)", title: tr("\(name)（已卸载）留下的数据"), category: .apps,
-                safety: recent || browser || unsure || !dotDirs.isEmpty ? .review : .safe, action: .trash, paths: found,
+                safety: recent || browser || unsure || holdsApp || !dotDirs.isEmpty ? .review : .safe, action: .trash, paths: found,
                 ownerBundleIDs: ownerIDs, consequence: consequence))
         }
         // 几 KB 的残留（卸载了的应用留下的空文件夹、设置文件）合成一项

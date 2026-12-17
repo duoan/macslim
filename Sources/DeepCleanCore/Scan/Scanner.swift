@@ -26,6 +26,8 @@ public struct SkippedPath: Hashable, Sendable {
     }
 
     public static let noPermission = tr("无权限，已跳过")
+    /// 文件夹里有读不到的地方，读得到的部分又太多、没法一个一个列出来。
+    public static var tooManyPieces: String { tr("里面有读不到的文件夹，其余的东西太多，没法一个个列出，已跳过") }
 }
 
 public struct ScanProgress: Sendable {
@@ -54,6 +56,12 @@ public struct Scanner: Sendable {
     }
 
     public var providerIDs: [String] { providers.map(\.id) }
+
+    /// 只留下 ids 里的 provider（顺序照原来的）。系统数据页只跑其中两个，配置和一键瘦身一样
+    /// （测试家目录里"装没装"只看它自己，不问 LaunchServices）。
+    public func only(_ ids: Set<String>) -> Scanner {
+        Scanner(providers: providers.filter { ids.contains($0.id) })
+    }
 
     public func scan(env: ScanEnvironment, basePolicy: ProtectionPolicy,
                      progress: @escaping @Sendable (ScanProgress) -> Void = { _ in }) async -> ScanResult {
@@ -104,7 +112,8 @@ public struct Scanner: Sendable {
         // 4. 并发测量大小。装着照片图库的路径（量的时候看到的）去掉：图库在哪儿都不能删。
         // 里面有读不到的文件夹的路径，看不到那里面有没有照片图库：只列读得到的部分（拆成几个子路径），
         // 读不到的那块和通往它的文件夹留着不动。缓存里偶尔一个没权限的子文件夹，不会让整个缓存都不列。
-        typealias Measured = (bytes: Int64, unreadable: [URL], paths: [URL])
+        // 拆出来的每一块再按保护策略查一遍：整个能清、拆开的一块却不能清（清理时会被拒绝）的，不列也不勾。
+        typealias Measured = (bytes: Int64, skipped: [SkippedPath], paths: [URL])
         let measured = await withTaskGroup(of: (Int, Measured).self) { group in
             for (index, item) in candidates.enumerated() {
                 group.addTask {
@@ -115,13 +124,16 @@ public struct Scanner: Sendable {
                         if Task.isCancelled { break }
                         let size = DiskUsage.allocatedSize(of: url)
                         if size.holdsPhotosLibrary { continue }
-                        result.unreadable += size.unreadable
+                        result.skipped += size.unreadable.map { SkippedPath(url: $0, reason: SkippedPath.noPermission) }
                         guard !size.unreadable.isEmpty else {
                             result.bytes += size.bytes
                             result.paths.append(url)
                             continue
                         }
-                        for piece in DiskUsage.readablePieces(of: url, avoiding: size.unreadable) {
+                        let split = DiskUsage.readableSplit(of: url, avoiding: size.unreadable)
+                        result.skipped += split.tooMany.map { SkippedPath(url: $0, reason: SkippedPath.tooManyPieces) }
+                        for piece in split.pieces {
+                            guard policy.protection(within: piece, findingPhotosLibraries: false) == .none else { continue }
                             let pieceSize = DiskUsage.allocatedSize(of: piece)
                             guard !pieceSize.holdsPhotosLibrary, pieceSize.unreadable.isEmpty else { continue }
                             result.bytes += pieceSize.bytes
@@ -143,8 +155,8 @@ public struct Scanner: Sendable {
 
         var items: [CleanItem] = []
         for (index, var item) in candidates.enumerated() {
-            let (bytes, unreadable, paths) = measured[index]
-            skipped += unreadable.map { SkippedPath(url: $0, reason: SkippedPath.noPermission) }
+            let (bytes, notListed, paths) = measured[index]
+            skipped += notListed
             item.paths = paths
             item.bytes = bytes
             if bytes > 0 { items.append(item) }

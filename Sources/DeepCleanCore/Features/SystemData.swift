@@ -276,6 +276,21 @@ public struct SystemDataRemovables: Sendable {
         self.chromeModel = chromeModel
     }
 
+    /// 两行各用哪个 provider（AppDataCachesProvider、UninstalledLeftoversProvider 的 id）。
+    public static let appCachesProviderID = "appDataCaches"
+    public static let leftoversProviderID = "uninstalledLeftovers"
+
+    /// 用 scanner 里配好的这两个 provider 找（测试家目录里"装没装"只看它自己），走和一键瘦身一样的 Scanner 流程：
+    /// 受保护的路径去掉，有读不到的文件夹的只列读得到的部分，按大小量好。两行分开扫：
+    /// 同一份东西在两行里都有时，由 init 决定算在哪一行。
+    public static func scan(_ scanner: Scanner, env: ScanEnvironment, policy: ProtectionPolicy,
+                            chromeModel: URL) async -> SystemDataRemovables {
+        async let caches = scanner.only([appCachesProviderID]).scan(env: env, basePolicy: policy)
+        async let leftovers = scanner.only([leftoversProviderID]).scan(env: env, basePolicy: policy)
+        let (found, orphans) = await (caches.items, leftovers.items)
+        return SystemDataRemovables(appCaches: found, leftovers: orphans, chromeModel: chromeModel)
+    }
+
     /// 下面的应用数据里要减掉的：这两行、Chrome 的模型（上面单独一行），加上 extra（一键瘦身里建议清的）。
     public func paths(plus extra: [URL]) -> [URL] {
         (appCaches + leftovers).flatMap(\.item.paths) + [chromeModel] + extra

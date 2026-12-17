@@ -264,3 +264,53 @@ final class FakeQuitter: AppQuitting, @unchecked Sendable {
         #expect(change.growers.first?.bytes == 20)
     }
 }
+
+/// 系统数据页上方"应用内缓存""已卸载应用留下的数据"两行，和一键瘦身走同一条 Scanner 流程。
+@Suite struct SystemDataRemovablesScanTests {
+    /// provider 给出的受保护路径（钥匙串、文稿里的东西）不列；有读不到的子文件夹就只列读得到的部分。
+    @Test func protectedPathsFromProvidersAreNotListed() async throws {
+        let h = try TempHome()
+        try h.file("Library/Keychains/login.keychain-db", bytes: 50_000)
+        try h.file("Documents/notes/x", bytes: 50_000)
+        try h.file("Library/Application Support/Slack/Cache/ok", bytes: 50_000)
+        try h.file("Library/Application Support/Slack/Cache/locked/x", bytes: 100)
+        try h.chmod("Library/Application Support/Slack/Cache/locked", 0o000)
+        defer { try? h.chmod("Library/Application Support/Slack/Cache/locked", 0o755) }
+        let caches = FakeProvider(id: SystemDataRemovables.appCachesProviderID, output: ProviderOutput(items: [
+            item("appcache.slack", [h.url("Library/Application Support/Slack/Cache"), h.url("Library/Keychains")]),
+        ], softPaths: []))
+        let leftovers = FakeProvider(id: SystemDataRemovables.leftoversProviderID, output: ProviderOutput(items: [
+            item("leftover.notes", [h.url("Documents/notes")]),
+        ], softPaths: []))
+        let unrelated = FakeProvider(id: "other", output: ProviderOutput(items: [
+            item("other", [h.url("Library/Application Support/Slack")]),
+        ], softPaths: []))
+        let scanner = Scanner(providers: [unrelated, caches, leftovers])
+        let found = await SystemDataRemovables.scan(scanner, env: testEnvironment(h), policy: testPolicy(h),
+                                                    chromeModel: h.url("none"))
+        #expect(paths(found.appCaches.flatMap(\.item.paths)) == [h.url("Library/Application Support/Slack/Cache/ok").path])
+        #expect(found.leftovers.isEmpty)
+    }
+
+    /// 测试家目录里用的是它自己的 provider 配置（"装没装"只看这个家目录，不问 LaunchServices）。
+    @Test func usesTheScannersOwnProviders() throws {
+        let h = try TempHome()
+        let ids = Scanner.fixture(home: h.root).only([SystemDataRemovables.appCachesProviderID,
+                                                      SystemDataRemovables.leftoversProviderID]).providerIDs
+        #expect(ids == ["appDataCaches", "uninstalledLeftovers"])
+    }
+
+    /// 同一个文件夹在一个列表里写成 /var/…、在另一个里写成 /private/var/…：只算一次。
+    @Test func cacheInsideLeftoverSpelledDifferentlyIsCountedOnce() throws {
+        let h = try TempHome()
+        try h.file("Library/Application Support/discord/Cache/data", bytes: 50_000)
+        try h.file("Library/Application Support/discord/settings.json", bytes: 50_000)
+        let root = h.url("Library/Application Support/discord")
+        let other = URL(filePath: root.path.hasPrefix("/private/") ? String(root.path.dropFirst(8)) : "/private" + root.path)
+        let caches = [item("appcache.discord", [other.appending(path: "Cache")])]
+        let leftovers = [item("leftover.discord", [root])]
+        let r = SystemDataRemovables(appCaches: caches, leftovers: leftovers, chromeModel: h.url("nope"))
+        #expect(r.appCaches.isEmpty)
+        #expect(r.leftovers.count == 1)
+    }
+}

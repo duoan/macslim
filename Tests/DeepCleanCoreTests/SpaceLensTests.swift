@@ -352,4 +352,34 @@ import Testing
         #expect(SpaceLens.emptyState(nodes: [zero], unreadable: [URL(filePath: "/a/z/x")], gone: false) == .unreadable)
         #expect(SpaceLens.emptyState(nodes: [zero], unreadable: [], gone: false) == .nothingTakesSpace)
     }
+
+    /// 同一个位置的几种写法：/var 和 /private/var、..、é 合成不合成；名字只是开头一样的不算。
+    @Test func samePathForms() {
+        func u(_ p: String) -> URL { URL(filePath: p) }
+        #expect(SpaceLens.samePath(u("/var/folders/x"), u("/private/var/folders/x/")))
+        #expect(SpaceLens.samePath(u("/tmp/a/../b"), u("/private/tmp/b")))
+        #expect(SpaceLens.samePath(u("/Users/q/Caf\u{E9}"), u("/Users/q/Cafe\u{301}")))
+        #expect(!SpaceLens.samePath(u("/Users/q/private/var/x"), u("/Users/q/var/x")))
+        #expect(SpaceLens.isInside(u("/var/x"), u("/private")))
+        #expect(SpaceLens.isInside(u("/"), u("/")) == false)
+        #expect(SpaceLens.isInside(u("/a"), u("/")))
+        #expect(!SpaceLens.isInside(u("/Users/q/privatestuff/x"), u("/Users/q/private")))
+    }
+
+    /// APFS 默认不分大小写：规则里写的 Homebrew 和地图列出来的 homebrew 是同一个文件夹，地图要跟着减。
+    @Test func adjustingIgnoresCaseLikeTheDisk() {
+        let node = SpaceNode(url: URL(filePath: "/Users/q/Library/Caches/homebrew"), name: "homebrew", bytes: 100,
+                             isDirectory: true, isPackage: false)
+        let adjusted = SpaceLens.adjusting([node], for: URL(filePath: "/Users/q/Library/Caches/Homebrew/downloads"), by: -60)
+        #expect(adjusted.first?.bytes == 40)
+        #expect(SpaceLens.samePath(URL(filePath: "/Users/q/Caf\u{C9}"), URL(filePath: "/users/Q/cafe\u{301}")))
+    }
+
+    /// 减不到 0 以下；文件不会"包含"别的路径。
+    @Test func adjustingNeverGoesNegativeAndFilesDoNotAbsorb() {
+        let file = SpaceNode(url: URL(filePath: "/q/a"), name: "a", bytes: 10, isDirectory: false, isPackage: false)
+        let dir = SpaceNode(url: URL(filePath: "/q/b"), name: "b", bytes: 10, isDirectory: true, isPackage: false)
+        #expect(SpaceLens.adjusting([file, dir], for: URL(filePath: "/q/a/x"), by: -5).map(\.bytes) == [10, 10])
+        #expect(SpaceLens.adjusting([file, dir], for: URL(filePath: "/q/b/x"), by: -50).first { $0.name == "b" }?.bytes == 0)
+    }
 }

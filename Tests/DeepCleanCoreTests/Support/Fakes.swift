@@ -46,6 +46,19 @@ func testPolicy(_ h: TempHome) -> ProtectionPolicy {
     ProtectionPolicy(home: h.root, applicationsDirs: [h.url("Applications")])
 }
 
+/// 测试用的 Cleaner：假废纸篓 <家目录>/.Trash，清理记录 <家目录>/history.jsonl，没有正在运行的应用。
+func testCleaner(_ h: TempHome, history: HistoryStore? = nil) -> Cleaner {
+    Cleaner(policy: testPolicy(h), trasher: DirectoryTrasher(trashDirectory: h.url(".Trash")),
+            history: history ?? HistoryStore(fileURL: h.url("history.jsonl")),
+            runningApps: FakeRunningApps(), commandRunner: FakeCommandRunner())
+}
+
+/// 这几项走一遍 Scanner（去掉受保护的、拆开读不到的部分、量大小）。
+func scanItems(_ h: TempHome, _ items: [CleanItem]) async -> ScanResult {
+    let provider = FakeProvider(id: "test", output: ProviderOutput(items: items, softPaths: []))
+    return await Scanner(providers: [provider]).scan(env: testEnvironment(h), basePolicy: testPolicy(h))
+}
+
 func item(_ id: String, _ urls: [URL], category: CleanCategory = .apps, safety: Safety = .safe,
           owners: [String] = []) -> CleanItem {
     CleanItem(ruleID: id, title: id, category: category, safety: safety, action: .trash, paths: urls,

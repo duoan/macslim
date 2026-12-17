@@ -6,7 +6,8 @@ extension CleanItem {
     /// 跑命令的（brew cleanup 之类）从路径看不出来，一律当作还在。
     public var isGone: Bool {
         guard case .trash = action else { return false }
-        return !paths.contains(where: FileSystem.lexists)
+        // 查不了（上一层读不到）的不算不在：留给清理时报"读不到"
+        return paths.allSatisfy(FileSystem.isMissing)
     }
 }
 

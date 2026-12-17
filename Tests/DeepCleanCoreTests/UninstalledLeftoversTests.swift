@@ -401,4 +401,24 @@ import Testing
         #expect(result != .none)
         #expect(took < .seconds(3), "took \(took)")
     }
+
+    /// 按 bundle ID 起名的文件夹里还装着应用（Gone Helper.app）：可能还在用，和卸载页（LeftoverFinder）一样不预勾。
+    @Test func leftoverHoldingAnAppIsNotPreTicked() async throws {
+        let h = try TempHome()
+        let old = Date() - 90 * 86_400
+        try h.file("Library/Containers/com.qa.gone/Data/blob", bytes: 6_000_000, modified: old)
+        let plist = #"<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.qa.gone.helper</string></dict></plist>"#
+        let info = try h.file("Library/Application Support/com.qa.gone/Gone Helper.app/Contents/Info.plist", bytes: 0, modified: old)
+        try Data(plist.utf8).write(to: info)
+        try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: info.path)
+        try h.file("Library/Application Support/com.qa.gone/Gone Helper.app/Contents/MacOS/Gone Helper", bytes: 100_000, modified: old)
+        try h.file("Library/Preferences/com.qa.gone.plist", bytes: 100, modified: old)
+        let provider = UninstalledLeftoversProvider(ownName: "qa-nobody", isRegistered: { _ in false },
+                                                    commandExists: { _, _ in false }, systemBundleDirs: false)
+        let out = try await provider.items(in: testEnvironment(h, fda: true))
+        let support = h.url("Library/Application Support/com.qa.gone").path
+        let leftover = try #require(out.items.first { $0.paths.contains { $0.path == support } }, "\(out.items.map { paths($0.paths) })")
+        #expect(leftover.isDefaultSelected(running: []) == false, "folder holding Gone Helper.app is pre-ticked by the scan")
+        #expect(leftover.consequence.contains("应用"), "\(leftover.consequence)")
+    }
 }

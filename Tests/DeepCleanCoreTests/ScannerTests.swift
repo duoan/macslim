@@ -125,6 +125,72 @@ import Testing
         let result = await Scanner(providers: [p]).scan(env: testEnvironment(h), basePolicy: testPolicy(h))
         #expect(result.items.flatMap(\.paths) == [h.url("Library/Caches/open")])
     }
+
+    /// 读不到的是一个文件（不是文件夹）：fts 不算它"读不到"，缓存整个列出、整个清掉。
+    @Test func unreadableFileDoesNotBlockTheCache() async throws {
+        let h = try TempHome()
+        try h.file("Library/Caches/com.qa.file/ok", bytes: 10_000)
+        try h.file("Library/Caches/com.qa.file/locked.bin", bytes: 10_000)
+        try h.chmod("Library/Caches/com.qa.file/locked.bin", 0o000)
+        defer { try? h.chmod("Library/Caches/com.qa.file/locked.bin", 0o644) }
+        let result = await scanItems(h, [item("c", [h.url("Library/Caches/com.qa.file")])])
+        #expect(result.items.flatMap(\.paths) == [h.url("Library/Caches/com.qa.file")])
+        let report = await testCleaner(h).clean(result.items, origin: .rule)
+        #expect(report.outcomes.first?.status.freedBytes ?? 0 >= 20_000)
+        #expect(!FileSystem.lexists(h.url("Library/Caches/com.qa.file")))
+    }
+
+    /// 缓存里指向别处读不到的文件夹的符号链接：不跟过去，缓存照样列出，清的时候只移走链接本身。
+    @Test func symlinkToLockedFolderOnlyMovesTheLink() async throws {
+        let h = try TempHome()
+        try h.file("outside/locked/secret", bytes: 10_000)
+        try h.chmod("outside/locked", 0o000)
+        defer { try? h.chmod("outside/locked", 0o755) }
+        try h.file("Library/Caches/com.qa.link/ok", bytes: 10_000)
+        try h.symlink("Library/Caches/com.qa.link/link", to: h.url("outside/locked"))
+        let result = await scanItems(h, [item("c", [h.url("Library/Caches/com.qa.link")])])
+        #expect(result.items.flatMap(\.paths) == [h.url("Library/Caches/com.qa.link")])
+        _ = await testCleaner(h).clean(result.items, origin: .rule)
+        try h.chmod("outside/locked", 0o755)
+        #expect(FileSystem.lexists(h.url("outside/locked/secret")))
+    }
+
+    /// r-- 的文件夹（能读名字、不能进去）：列不出它的内容，就把它整个当成读不到的一块，它旁边读得到的照样列。
+    @Test func readOnlyUnsearchableFolderKeepsReadableSiblings() async throws {
+        let h = try TempHome()
+        try h.file("Library/Caches/com.qa.rdonly/a", bytes: 10_000)
+        try h.file("Library/Caches/com.qa.rdonly/noexec/x", bytes: 10_000)
+        try h.chmod("Library/Caches/com.qa.rdonly/noexec", 0o444)
+        defer { try? h.chmod("Library/Caches/com.qa.rdonly/noexec", 0o755) }
+        let result = await scanItems(h, [item("c", [h.url("Library/Caches/com.qa.rdonly")])])
+        #expect(paths(result.items.flatMap(\.paths)) == [h.url("Library/Caches/com.qa.rdonly/a").path])
+    }
+
+    /// 一个读不到的文件夹旁边有六百个文件（以前超过 500 块整个缓存就悄悄不见了）：读得到的照样列，只报那个读不到的。
+    @Test func manySiblingsOfALockedFolderAreStillOffered() async throws {
+        let h = try TempHome()
+        for i in 0..<600 { try h.file("Library/Caches/com.qa.flat/f\(i)", bytes: 8192) }
+        try h.file("Library/Caches/com.qa.flat/locked/x", bytes: 100)
+        try h.chmod("Library/Caches/com.qa.flat/locked", 0o000)
+        defer { try? h.chmod("Library/Caches/com.qa.flat/locked", 0o755) }
+        let result = await scanItems(h, [item("c", [h.url("Library/Caches/com.qa.flat")])])
+        #expect((result.items.first?.bytes ?? 0) >= 4_000_000, "readable part of the cache is not offered at all")
+        #expect(result.skipped.map(\.url.lastPathComponent) == ["locked"])
+    }
+
+    /// 拆出来的块太多、整个没列的文件夹要报出来，说清楚为什么。
+    @Test func foldersTooFineToSplitAreReportedAsSkipped() async throws {
+        let h = try TempHome()
+        for i in 0..<(DiskUsage.pieceLimit + 1) { try h.dir("Library/Caches/com.qa.huge/d\(i)") }
+        try h.file("Library/Caches/com.qa.huge/d0/x", bytes: 100)
+        try h.file("Library/Caches/com.qa.huge/locked/x", bytes: 100)
+        try h.chmod("Library/Caches/com.qa.huge/locked", 0o000)
+        defer { try? h.chmod("Library/Caches/com.qa.huge/locked", 0o755) }
+        let result = await scanItems(h, [item("c", [h.url("Library/Caches/com.qa.huge")])])
+        #expect(result.items.isEmpty)
+        #expect(result.skipped.contains(SkippedPath(url: h.url("Library/Caches/com.qa.huge"), reason: SkippedPath.tooManyPieces)),
+                "\(result.skipped)")
+    }
 }
 
 @Suite struct LiveScannerOrderTests {

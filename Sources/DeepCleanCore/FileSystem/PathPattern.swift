@@ -48,6 +48,14 @@ public enum FileSystem {
         return lstat(url.path, &st) == 0
     }
 
+    /// 能确定它不在了：没有这个文件（ENOENT），或者上面某一层不是文件夹（ENOTDIR）。
+    /// 没有权限查（上一层不让进，EACCES）不算不在：lexists 这时也是 false，但东西可能还在。
+    public static func isMissing(_ url: URL) -> Bool {
+        var st = stat()
+        guard lstat(url.path, &st) != 0 else { return false }
+        return errno == ENOENT || errno == ENOTDIR
+    }
+
     /// 文件的身份（设备号:inode，不跟随符号链接）。同一个卷里移动不会变，用来认出"还是当初那个文件"。
     public static func identity(_ url: URL) -> String? {
         var st = stat()

@@ -116,9 +116,15 @@ public actor HistoryStore {
             try data.write(to: fileURL)
             return
         }
-        let handle = try FileHandle(forWritingTo: fileURL)
+        let handle = try FileHandle(forUpdating: fileURL)
         defer { try? handle.close() }
-        try handle.seekToEnd()
+        let end = try handle.seekToEnd()
+        // 上次写到一半就断了（崩溃、磁盘满），最后一行没有换行：先补一个，不然这次的第一条会接在那半行后面，一起读不出来
+        if end > 0 {
+            try handle.seek(toOffset: end - 1)
+            if try handle.read(upToCount: 1) != Data([0x0A]) { data.insert(0x0A, at: 0) }
+            try handle.seekToEnd()
+        }
         try handle.write(contentsOf: data)
     }
 

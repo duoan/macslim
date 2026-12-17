@@ -68,29 +68,103 @@ public enum DiskUsage {
         return SizeResult(bytes: total, unreadable: unreadable, holdsPhotosLibrary: photosLibrary, holdsApp: app)
     }
 
+    /// readableSplit 的结果。
+    public struct ReadableSplit: Equatable, Sendable {
+        /// 几个互不重叠、整个都读得到的子路径。
+        public var pieces: [URL]
+        /// 读得到的部分拆出来太多块、整个没列的文件夹（要报出来，不能悄悄不见）。
+        public var tooMany: [URL]
+    }
+
+    /// root 里除了 unreadable（读不到的文件夹，和通往它们的那几层文件夹）以外的东西。见 readableSplit。
+    public static func readablePieces(of root: URL, avoiding unreadable: [URL], limit: Int = pieceLimit) -> [URL] {
+        readableSplit(of: root, avoiding: unreadable, limit: limit).pieces
+    }
+
+    /// 一项最多拆成几块：每块都要单独量、单独移到废纸篓、单独记一条清理记录。
+    public static let pieceLimit = 2_000
+
     /// root 里除了 unreadable（读不到的文件夹，和通往它们的那几层文件夹）以外的东西：几个互不重叠、整个都读得到的子路径。
-    /// unreadable 是量 root 时拿到的（路径从 root 拼出来）。root 自己读不到就什么都没有；拆出来超过 limit 块也当什么都没有。
-    public static func readablePieces(of root: URL, avoiding unreadable: [URL], limit: Int = 500) -> [URL] {
-        let blocked = unreadable.map(\.path)
-        var pieces: [URL] = []
-        func split(_ dir: URL) -> Bool {
-            let path = dir.path
-            guard !blocked.contains(path),
-                  let names = try? FileManager.default.contentsOfDirectory(atPath: path) else { return false }
+    /// unreadable 是量 root 时拿到的（路径从 root 拼出来）。root 自己读不到就什么都没有。
+    /// 列不出内容的文件夹（r--：能读名字、不能进去）整个当成读不到的一块，它旁边的照样列。
+    /// 拆出来超过 limit 块时在最近的一层合起来：拆得最碎的子文件夹整个不列（放进 tooMany），直到不超过 limit；
+    /// 一层自己直接的东西就超过 limit，这一层整个不列。
+    /// 读不到的路径和通往它们的文件夹先放进集合里，每个目录项只查一次：几千个读不到的兄弟文件夹也很快。
+    public static func readableSplit(of root: URL, avoiding unreadable: [URL], limit: Int = pieceLimit) -> ReadableSplit {
+        let rootPath = root.path
+        let blocked = Set(unreadable.map(\.path))
+        var onTheWay = Set<String>()
+        for path in blocked where path.hasPrefix(rootPath + "/") {
+            var parent = (path as NSString).deletingLastPathComponent
+            // 碰到已经记下的就停：它上面的几层那时候都记过了
+            while parent.count > rootPath.count, onTheWay.insert(parent).inserted {
+                parent = (parent as NSString).deletingLastPathComponent
+            }
+        }
+        func split(_ dir: URL) -> ReadableSplit? {
+            guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else { return nil }
+            // 按名字排好；拆开的子文件夹带着它自己的结果
+            var entries: [(url: URL, split: ReadableSplit?)] = []
+            var direct = 0
             for name in names.sorted() {
                 let child = dir.appending(path: name, directoryHint: .inferFromPath)
-                let childPath = child.path
-                if blocked.contains(childPath) { continue }
-                if blocked.contains(where: { $0.hasPrefix(childPath + "/") }) {
-                    guard split(child) else { return false }
+                let path = child.path
+                if blocked.contains(path) { continue }
+                if onTheWay.contains(path) {
+                    guard let inner = split(child) else { continue }
+                    entries.append((child, inner))
                 } else {
-                    pieces.append(child)
+                    entries.append((child, nil))
+                    direct += 1
                 }
-                guard pieces.count <= limit else { return false }
             }
-            return true
+            guard direct <= limit else { return ReadableSplit(pieces: [], tooMany: [dir]) }
+            var total = entries.reduce(0) { $0 + ($1.split?.pieces.count ?? 1) }
+            if total > limit {
+                let finest = entries.indices.filter { entries[$0].split != nil }
+                    .sorted { entries[$0].split!.pieces.count > entries[$1].split!.pieces.count }
+                for i in finest where total > limit {
+                    total -= entries[i].split!.pieces.count
+                    entries[i].split = ReadableSplit(pieces: [], tooMany: [entries[i].url])
+                }
+            }
+            return ReadableSplit(pieces: entries.flatMap { $0.split?.pieces ?? [$0.url] },
+                                 tooMany: entries.flatMap { $0.split?.tooMany ?? [] })
         }
-        return split(root) ? pieces : []
+        guard !blocked.contains(rootPath) else { return ReadableSplit(pieces: [], tooMany: []) }
+        return split(root) ?? ReadableSplit(pieces: [], tooMany: [])
+    }
+
+    /// 里面有占空间的东西（不是文件夹的、占了磁盘块的；找到一个就停）。空文件夹、只装着空文件夹的文件夹是 false。
+    /// 查不了（上一层读不到）、里面有读不到的文件夹：看不见，当成有。
+    public static func holdsBytes(_ url: URL) -> Bool {
+        var st = stat()
+        guard lstat(url.path, &st) == 0 else { return !FileSystem.isMissing(url) }
+        guard (st.st_mode & S_IFMT) == S_IFDIR else { return st.st_blocks > 0 }
+        var found = false
+        url.path.withCString { cPath in
+            var roots: [UnsafeMutablePointer<CChar>?] = [UnsafeMutablePointer(mutating: cPath), nil]
+            guard let fts = fts_open(&roots, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nil) else {
+                found = true
+                return
+            }
+            defer { fts_close(fts) }
+            while let entry = fts_read(fts) {
+                switch Int32(entry.pointee.fts_info) {
+                case FTS_DNR, FTS_ERR, FTS_NS:
+                    found = true
+                    return
+                case FTS_D, FTS_DP, FTS_DC:
+                    continue
+                default:
+                    if let sp = entry.pointee.fts_statp, sp.pointee.st_blocks > 0 {
+                        found = true
+                        return
+                    }
+                }
+            }
+        }
+        return found
     }
 
     private struct HardLinkKey: Hashable {

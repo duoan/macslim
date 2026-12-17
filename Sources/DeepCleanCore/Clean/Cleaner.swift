@@ -87,7 +87,8 @@ public struct Cleaner: Sendable {
     public func uninstall(app: CleanItem, leftovers: [CleanItem]) async -> CleanReport {
         let sessionID = UUID()
         var report = await clean([app], origin: .uninstall, sessionID: sessionID)
-        if app.paths.contains(where: FileSystem.lexists) {
+        // 查不了还在不在（上一层读不到）也当成还在
+        if app.paths.contains(where: { !FileSystem.isMissing($0) }) {
             report.outcomes += leftovers.map { CleanOutcome(item: $0, status: .skipped(.appNotRemoved)) }
             return report
         }
@@ -124,13 +125,21 @@ public struct Cleaner: Sendable {
         var bytes: Int64 = 0
         var succeeded = 0
         var protected: [URL] = []
-        var unreadable: [URL] = []
+        var unreadable: [PathFailure] = []
         var failures: [any Error] = []
         // 按 item 里的顺序记下每条没动的路径：有的移走了、有的没有时要逐条报出来。
         var notMoved: [PathFailure] = []
 
         for url in item.paths {
-            guard FileSystem.lexists(url) else { continue }
+            // 已经不在了（在别处删掉了）：没什么要做的
+            guard !FileSystem.isMissing(url) else { continue }
+            // 上一层读不到（扫描以后改了权限）：查不了它还在不在，不能当成已经不在、报"完成"
+            guard FileSystem.lexists(url) else {
+                let failure = PathFailure(url: url, reason: Self.cannotCheckReason)
+                unreadable.append(failure)
+                notMoved.append(failure)
+                continue
+            }
             // 照片图库在量大小时顺便找（不为它再把文件夹走一遍）
             let measured = policy.permits(url, origin: origin, findingPhotosLibraries: false) ? DiskUsage.allocatedSize(of: url) : nil
             guard let measured, !measured.holdsPhotosLibrary else {
@@ -140,8 +149,9 @@ public struct Cleaner: Sendable {
             }
             // 里面有读不到的文件夹：看不到里面有没有照片图库，整个移走就可能把图库一起带走
             guard measured.unreadable.isEmpty else {
-                unreadable.append(url)
-                notMoved.append(PathFailure(url: url, reason: Self.unreadableReason))
+                let failure = PathFailure(url: url, reason: Self.unreadableReason)
+                unreadable.append(failure)
+                notMoved.append(failure)
                 continue
             }
             let size = measured.bytes
@@ -166,12 +176,13 @@ public struct Cleaner: Sendable {
             return notMoved.isEmpty ? (.done(bytes: bytes), nil) : (.partial(bytes: bytes, failures: notMoved), failures.first)
         }
         if let first = failures.first { return (.failed(first.localizedDescription), first) }
-        if !unreadable.isEmpty { return (.failed(Self.unreadableReason), nil) }
+        if let first = unreadable.first { return (.failed(first.reason), nil) }
         if let first = protected.first { return (.skipped(.protected(first)), nil) }
         return (.done(bytes: 0), nil)
     }
 
     static var unreadableReason: String { tr("有读不到的文件夹，为安全起见没有移动") }
+    static var cannotCheckReason: String { tr("读不到，没有移动") }
 
     private func run(_ command: ShellCommand, item: CleanItem, sessionID: UUID) async -> CleanStatus {
         let status: CleanStatus

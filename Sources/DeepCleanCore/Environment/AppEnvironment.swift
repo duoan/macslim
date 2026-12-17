@@ -66,12 +66,42 @@ public struct AppEnvironment: Sendable {
     /// DEEPCLEAN_HOME（测试、演示用的假家目录），解析过符号链接。没设置是 nil：用真实的家目录。
     /// 设置了就是测试家目录，哪怕是空的（`DEEPCLEAN_HOME=$拼错的变量`）：空的、指向的不是文件夹都是错，
     /// 绝不当成没设置、退回去扫真实的家目录、往真的废纸篓里移东西。
-    public static func testHome(processEnvironment: [String: String]) -> Result<URL, CommandLineTool.SetupError>? {
+    /// 真实的家目录、它上面的每一层（/、/Users）和它的资源库也不行：测试家目录里的规则（装着的应用只看
+    /// <家目录>/Applications，真实的应用大多会被当成卸载了）会跑在真实数据上，东西会被移进真的 ~/.Trash。
+    public static func testHome(processEnvironment: [String: String],
+                                realHomes: [URL] = AppEnvironment.realHomes()) -> Result<URL, CommandLineTool.SetupError>? {
         guard let value = processEnvironment["DEEPCLEAN_HOME"] else { return nil }
         guard !value.isEmpty else { return .failure(.emptyTestHome) }
         let home = URL(filePath: value, directoryHint: .isDirectory).resolvingSymlinksInPath()
         guard FileSystem.isRealDirectory(home) else { return .failure(.missingTestHome(value)) }
+        guard !isRealData(home, realHomes: realHomes) else { return .failure(.realHomeAsTestHome(value)) }
         return .success(home)
+    }
+
+    /// 这个用户真实的家目录（几种问法，HOME 环境变量可能被改过）。
+    public static func realHomes() -> [URL] {
+        var homes = [FileManager.default.homeDirectoryForCurrentUser, URL(filePath: NSHomeDirectory())]
+        if let entry = getpwuid(getuid()), let dir = entry.pointee.pw_dir {
+            homes.append(URL(filePath: String(cString: dir)))
+        }
+        return homes
+    }
+
+    /// dir 是真实的家目录、它上面的某一层（/、/Users）或者它的 Library。按文件的身份比（设备号和 inode）：
+    /// 符号链接、大小写不同的写法、/System/Volumes/Data/Users 这种同一个文件夹的另一种写法都认得出来。
+    static func isRealData(_ dir: URL, realHomes: [URL]) -> Bool {
+        guard let target = FileSystem.identity(dir.resolvingSymlinksInPath()) else { return false }
+        var refused = [URL(filePath: "/Users", directoryHint: .isDirectory)]
+        for home in realHomes {
+            var ancestor = home.resolvingSymlinksInPath().standardizedFileURL
+            refused.append(ancestor.appending(path: "Library", directoryHint: .isDirectory))
+            while true {
+                refused.append(ancestor)
+                guard ancestor.path != "/" else { break }
+                ancestor = ancestor.deletingLastPathComponent().standardizedFileURL
+            }
+        }
+        return refused.contains { FileSystem.identity($0) == target }
     }
 
     /// DEEPCLEAN_HOME 设置了却不对（空的、文件夹不存在）时报错，调用的人要停下来，不能改用真实环境。

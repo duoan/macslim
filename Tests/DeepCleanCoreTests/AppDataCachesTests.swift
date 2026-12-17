@@ -258,4 +258,20 @@ final class SetQuitter: AppQuitting, @unchecked Sendable {
         #expect(result.message.hasPrefix("应用内缓存 \(formatBytes(result.freed)) 已移到废纸篓"))
         #expect(result.message.hasSuffix("（没清：Obsidian 还开着，退出后再试）"))
     }
+
+    /// 缓存文件夹还在、但是空的（在别处清过了，0 字节）：没什么可清，不为它退出、重开应用。
+    @Test func emptyCacheFoldersDoNotQuitTheApp() async throws {
+        let h = try TempHome()
+        let cache = try h.dir("Library/Application Support/obsidian/Cache")
+        try h.dir("Library/Application Support/obsidian/Cache/Cache_Data")
+        let quitter = SetQuitter(running: ["md.obsidian"])
+        let cleanup = AppCacheCleanup(quitter: quitter, cleaner: cleaner(h))
+        let obsidian = item("appcache.obsidian", [cache], owners: ["md.obsidian"])
+        let plan = cleanup.plan([obsidian], running: ["md.obsidian"])
+        #expect(plan.quit.isEmpty, "quits Obsidian to clean an empty folder")
+        #expect(plan.nothingToClean != nil)
+        let result = await cleanup.run([obsidian])
+        #expect(quitter.quitCalls.isEmpty)
+        #expect(result.tone == .neutral)
+    }
 }

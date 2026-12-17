@@ -116,9 +116,9 @@ import Testing
         let other = try #require(out.items.first { $0.ruleID == "caches.other" })
         #expect(other.paths.map(\.lastPathComponent).sorted() == ["com.anthropic.claudefordesktopx", "com.other.tool", "y"])
 
-        // 扫描以后才打开的：清理前从这一项里去掉
+        // 扫描以后才打开的：清理前从这一项里去掉。它容器里的缓存（y）也是它的：扫描时开着就不列，清理时一样
         let dropped = other.droppingCachesOfRunningApps(bundleIDs: ["COM.OTHER.TOOL"], names: [])
-        #expect(dropped.paths.map(\.lastPathComponent).sorted() == ["com.anthropic.claudefordesktopx", "y"])
+        #expect(dropped.paths.map(\.lastPathComponent).sorted() == ["com.anthropic.claudefordesktopx"])
         let all = CleanItem(ruleID: "caches.other", title: "", category: .systemCache, safety: .safe, action: .trash,
                             paths: [h.url("Library/Caches/com.anthropic.claudefordesktop.ShipIt")], consequence: "")
         #expect(all.droppingCachesOfRunningApps(bundleIDs: ["com.anthropic.claudefordesktop"], names: []).paths.isEmpty)
@@ -202,5 +202,21 @@ import Testing
         let offered = await fullScan(h).items.flatMap(\.paths)
         #expect(!offered.contains { isInside(h.url("\(caches)/ExampleIDE2025.1/LocalHistory/x"), $0) })
         #expect(offered.contains { isInside(h.url("\(caches)/ExampleIDE2025.1/caches/x"), $0) })
+    }
+
+    /// 扫描以后才打开的应用，它的缓存在清理前从"系统和其他程序的缓存"里去掉。缓存里有读不到的子文件夹、被拆成了几块
+    /// （com.qa.late/ok）时也一样：按路径认主人，不只看最后一段的名字。
+    @Test func splitPiecesOfALateOpenedAppAreDropped() async throws {
+        let h = try TempHome()
+        try h.file("Library/Caches/com.qa.late/ok", bytes: 10_000)
+        try h.file("Library/Caches/com.qa.late/locked/x", bytes: 100)
+        try h.chmod("Library/Caches/com.qa.late/locked", 0o000)
+        defer { try? h.chmod("Library/Caches/com.qa.late/locked", 0o755) }
+        let out = try await LibraryCachesProvider().items(in: testEnvironment(h))
+        let result = await Scanner(providers: [FakeProvider(id: "lc", output: out)]).scan(env: testEnvironment(h), basePolicy: testPolicy(h))
+        let other = try #require(result.items.first { $0.ruleID == "caches.other" })
+        #expect(paths(other.paths) == [h.url("Library/Caches/com.qa.late/ok").path])
+        #expect(other.droppingCachesOfRunningApps(bundleIDs: ["com.qa.late"], names: []).paths.isEmpty)
+        #expect(other.droppingCachesOfRunningApps(bundleIDs: ["com.qa.late.helper"], names: []).paths.count == 1)
     }
 }

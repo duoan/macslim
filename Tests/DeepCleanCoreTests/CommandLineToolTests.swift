@@ -238,4 +238,25 @@ import Testing
         #expect(env.runningBundleIDs == ["com.example.running"])
         #expect(!scanner.providerIDs.contains("devToolCommands") && !scanner.providerIDs.contains("simulators"))
     }
+
+    /// DEEPCLEAN_HOME 指向真实的家目录、它上面的文件夹（/、/Users）或者它的资源库：测试用的规则（装着的应用只看
+    /// <家目录>/Applications）会跑在真实数据上，东西移进真的 ~/.Trash。和别的错一样报错，不启动、不扫描。
+    @Test func testHomeRefusesTheRealHomeAndRoot() throws {
+        let real = FileManager.default.homeDirectoryForCurrentUser.path
+        for value in [real, real + "/", "/", "/Users", real + "/Library", real + "/Library/../"] {
+            let result = AppEnvironment.testHome(processEnvironment: ["DEEPCLEAN_HOME": value])
+            guard case .failure(.realHomeAsTestHome(value))? = result else {
+                Issue.record("DEEPCLEAN_HOME=\(value) accepted as a fixture home: \(String(describing: result))")
+                continue
+            }
+            #expect(throws: CommandLineTool.SetupError.realHomeAsTestHome(value)) {
+                try CommandLineTool.scanSetup(processEnvironment: ["DEEPCLEAN_HOME": value], runningApps: FakeRunningApps())
+            }
+        }
+        #expect(CommandLineTool.message(for: .realHomeAsTestHome("/x")).contains("/x"))
+        // 家目录里面的文件夹（演示家目录）照样可以
+        let h = try TempHome()
+        let inside = AppEnvironment.testHome(processEnvironment: ["DEEPCLEAN_HOME": h.root.path], realHomes: [h.url("..")])
+        guard case .success? = inside else { Issue.record("a folder below the home was refused"); return }
+    }
 }

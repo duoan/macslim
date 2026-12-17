@@ -264,14 +264,14 @@ public struct AppCacheCleanup: Sendable {
         return plan
     }
 
-    /// 至少还有一个路径在。
-    static func isPresent(_ item: CleanItem) -> Bool { item.paths.contains(where: FileSystem.lexists) }
+    /// 至少还有一个路径里有占空间的东西。只剩空文件夹（在别处清过了）就没什么可清：不为它退出、重开应用。
+    static func isPresent(_ item: CleanItem) -> Bool { item.paths.contains(where: DiskUsage.holdsBytes) }
 
     public func run(_ items: [CleanItem]) async -> Result {
         var quitted: [String] = []
         var ready: [CleanItem] = []
         var skipped: [String] = []
-        // 缓存已经不在了的没什么可清：不为它退出应用，也不算清了一项（Cleaner 对它会报"完成、0 字节"）
+        // 缓存已经不在了、只剩空文件夹的没什么可清：不为它退出应用，也不算清了一项（Cleaner 对它会报"完成、0 字节"）
         for item in items where Self.isPresent(item) {
             var clear = true
             for id in item.ownerBundleIDs where !quitted.contains(id) && quitter.isRunning(id) {

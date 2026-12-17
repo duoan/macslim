@@ -1085,6 +1085,22 @@
         }
       }
     },
+    "DEEPCLEAN_HOME 不能是真实的家目录、它上面的文件夹或者它的资源库：%@。要扫这台 Mac，就不要设置它": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DEEPCLEAN_HOME can't be your real home folder, a folder above it, or its Library: %@. To scan this Mac, don't set it"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DEEPCLEAN_HOME 不能是真实的家目录、它上面的文件夹或者它的资源库：%@。要扫这台 Mac，就不要设置它"
+          }
+        }
+      }
+    },
     "DEEPCLEAN_HOME 指向的文件夹不存在：%@": {
       "localizations": {
         "en": {
@@ -1273,6 +1289,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Homebrew 旧版本和下载"
+          }
+        }
+      }
+    },
+    "IntelliJ IDEA 装好了还没打开过：第一次打开时会从这里导入社区版的设置。打开过以后再清": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IntelliJ IDEA is installed but hasn't been opened yet: on first launch it imports the Community Edition settings from here. Clean this after you've opened it"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IntelliJ IDEA 装好了还没打开过：第一次打开时会从这里导入社区版的设置。打开过以后再清"
           }
         }
       }
@@ -5749,6 +5781,38 @@
         }
       }
     },
+    "没找到 %@，但这里面还装着应用（比如它的辅助程序），可能还在用，所以不替你勾。确定不要了再勾上": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wasn't found, but this still contains an app (such as its helper) that may be in use, so it isn't selected for you. Tick it only if you're sure you don't need it"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没找到 %@，但这里面还装着应用（比如它的辅助程序），可能还在用，所以不替你勾。确定不要了再勾上"
+          }
+        }
+      }
+    },
+    "没找到装着的 %@，不确定正在用哪个版本，所以不替你勾。确定不用这个版本了再勾上": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't find the installed %@, so it's unclear which version is in use and this isn't selected for you. Tick it only if you're sure you no longer use this version"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没找到装着的 %@，不确定正在用哪个版本，所以不替你勾。确定不用这个版本了再勾上"
+          }
+        }
+      }
+    },
     "没有": {
       "localizations": {
         "en": {
@@ -6949,6 +7013,22 @@
         }
       }
     },
+    "读不到，没有移动": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't be read, so it wasn't moved"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读不到，没有移动"
+          }
+        }
+      }
+    },
     "跟随系统": {
       "localizations": {
         "en": {
@@ -7409,6 +7489,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "里面有个人数据或应用数据（%@），对应的应用最好先退出。\n\n"
+          }
+        }
+      }
+    },
+    "里面有读不到的文件夹，其余的东西太多，没法一个个列出，已跳过": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contains a folder that can't be read, and too many other items to list one by one, so it was skipped"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "里面有读不到的文件夹，其余的东西太多，没法一个个列出，已跳过"
           }
         }
       }

@@ -66,4 +66,35 @@ import Testing
         let size = DiskUsage.allocatedSize(of: h.url("nope"))
         #expect(size == SizeResult(bytes: 0, unreadable: []))
     }
+
+    /// 拆出来的块超过上限时，在最近的一层合起来：拆得最碎的子文件夹整个不列（报出来），它旁边的照样列。
+    @Test func tooManyPiecesCollapseAtTheNearestLevel() throws {
+        let h = try TempHome()
+        try h.file("d/a", bytes: 100)
+        try h.file("d/b", bytes: 100)
+        for i in 0..<5 { try h.file("d/sub/x\(i)", bytes: 100) }
+        try h.file("d/sub/locked/y", bytes: 100)
+        let split = DiskUsage.readableSplit(of: h.url("d"), avoiding: [h.url("d/sub/locked")], limit: 3)
+        #expect(split.pieces.map(\.lastPathComponent) == ["a", "b"])
+        #expect(split.tooMany == [h.url("d/sub")])
+        // 自己这一层就放不下：整个不列
+        let whole = DiskUsage.readableSplit(of: h.url("d/sub"), avoiding: [h.url("d/sub/locked")], limit: 3)
+        #expect(whole.pieces.isEmpty)
+        #expect(whole.tooMany == [h.url("d/sub")])
+    }
+
+    /// 几千个读不到的兄弟文件夹：每个目录项只查一次，不随读不到的个数变慢（以前要 1.4 秒）。
+    @Test func manyLockedSiblingsSplitQuickly() throws {
+        let h = try TempHome()
+        let root = try h.dir("Library/Caches/com.qa.perf")
+        try h.file("Library/Caches/com.qa.perf/keep", bytes: 1000)
+        var locked: [URL] = []
+        for i in 0..<6000 { locked.append(try h.dir("Library/Caches/com.qa.perf/d\(i)")) }
+        let clock = ContinuousClock()
+        let start = clock.now
+        let pieces = DiskUsage.readablePieces(of: root, avoiding: locked)
+        let took = clock.now - start
+        #expect(pieces.map(\.lastPathComponent) == ["keep"])
+        #expect(took < .seconds(0.5), "\(took)")
+    }
 }

@@ -92,6 +92,7 @@ public struct CleanItem: Identifiable, Hashable, Sendable {
 extension CleanItem {
     /// "系统和其他程序的缓存"是扫描时拼的：清理那一刻才打开的应用，它的缓存要去掉。
     /// 文件夹名可能是 bundle ID（或 <bundle ID>.<后缀>，比如它的 ShipIt 更新程序），也可能是应用名（Zotero）。
+    /// 按路径认：拆开读不到的部分时拆出来的 Caches/com.foo/ok 也是 com.foo 的，容器里的缓存是那个容器的应用的。
     /// 只对 caches.other 生效。
     public func droppingCachesOfRunningApps(bundleIDs: Set<String>, names: Set<String>) -> CleanItem {
         guard ruleID == "caches.other" else { return self }
@@ -99,9 +100,23 @@ extension CleanItem {
         let names = Set(names.map { $0.lowercased() })
         var copy = self
         copy.paths = paths.filter { url in
-            let name = url.lastPathComponent
-            return !names.contains(name.lowercased()) && !LibraryCachesProvider.belongsToRunningApp(name, running: ids)
+            !Self.cacheOwnerNames(url).contains {
+                names.contains($0.lowercased()) || LibraryCachesProvider.belongsToRunningApp($0, running: ids)
+            }
         }
         return copy
+    }
+
+    /// 认缓存的主人要看的名字：它自己的名字，和它所在的 Library/Caches/<名字>、Library/Containers/<名字>。
+    static func cacheOwnerNames(_ url: URL) -> [String] {
+        let parts = url.standardizedFileURL.pathComponents
+        var names = [url.lastPathComponent]
+        for i in parts.indices where i >= 1 && i + 1 < parts.count
+            && parts[i - 1].caseInsensitiveCompare("Library") == .orderedSame
+            && (parts[i].caseInsensitiveCompare("Caches") == .orderedSame
+                || parts[i].caseInsensitiveCompare("Containers") == .orderedSame) {
+            names.append(parts[i + 1])
+        }
+        return names
     }
 }

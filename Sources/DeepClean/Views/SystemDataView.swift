@@ -358,9 +358,12 @@ struct SystemDataView: View {
         async let modelBytes = Task.detached { DiskUsage.allocatedSize(of: ai.modelDir).bytes }.value
         async let listed = env.isFixture ? [] : SimulatorRuntimes.list(runner: env.commandRunner)
         async let measured = Task.detached(priority: .userInitiated) { await scanner.measure() }.value
+        // 和一键瘦身用同一套 provider 和同一条 Scanner 流程（保护、拆开读不到的部分；测试家目录里只看它自己装的应用）
         let scanEnv = env.refreshedScanEnvironment()
-        async let caches = Self.find(AppDataCachesProvider(), scanEnv)
-        async let orphans = Self.find(UninstalledLeftoversProvider(), scanEnv)
+        let (appScanner, policy, modelDir) = (env.scanner, env.policy, ai.modelDir)
+        async let removables = Task.detached(priority: .userInitiated) {
+            await SystemDataRemovables.scan(appScanner, env: scanEnv, policy: policy, chromeModel: modelDir)
+        }.value
         let home = env.home
         async let apple = Task.detached(priority: .userInitiated) { AppleApps.scan(home: home) }.value
         async let trashed = env.trashManager.deepCleanItemsInTrash()
@@ -372,11 +375,7 @@ struct SystemDataView: View {
         }
         runtimes = await listed
         // 每份东西只算一行（已卸载应用的缓存不在"应用内缓存"里再算一遍）
-        let (foundCaches, foundOrphans) = (await caches, await orphans)
-        let modelDir = ai.modelDir
-        let above = await Task.detached(priority: .userInitiated) {
-            SystemDataRemovables(appCaches: foundCaches, leftovers: foundOrphans, chromeModel: modelDir)
-        }.value
+        let above = await removables
         appCaches = above.appCaches
         leftovers = above.leftovers
         appleApps = await apple.sorted { $0.bytes > $1.bytes }
@@ -448,12 +447,6 @@ struct SystemDataView: View {
         }
         busy = nil
         await load()
-    }
-
-    private nonisolated static func find(_ provider: some ItemProvider, _ env: ScanEnvironment) async -> [CleanItem] {
-        await Task.detached(priority: .userInitiated) {
-            (try? await provider.items(in: env).items) ?? []
-        }.value
     }
 
     private func cleanAppCaches() async {

@@ -173,6 +173,38 @@ import Testing
         #expect(exists(".Trash/Cache") && exists(".Trash/Cache 2"))
         #expect(exists(".Trash/report.log") && exists(".Trash/report 2.log"))
     }
+
+    /// 扫描以后、清理之前一个子文件夹变得读不到：这条路径不动（看不到里面），同一项的另一条照样移走。
+    @Test func folderLockedBetweenScanAndCleanIsRefused() async throws {
+        try h.file("Library/Caches/com.qa.race/sub/x", bytes: 10_000)
+        try h.file("Library/Caches/com.qa.other/y", bytes: 10_000)
+        let result = await scanItems(h, [item("c", [h.url("Library/Caches/com.qa.race"), h.url("Library/Caches/com.qa.other")])])
+        #expect(result.items.first?.paths.count == 2)
+        try h.chmod("Library/Caches/com.qa.race/sub", 0o000)
+        defer { try? h.chmod("Library/Caches/com.qa.race/sub", 0o755) }
+        let report = await cleaner().clean(result.items, origin: .rule)
+        guard case .partial(_, let failures)? = report.outcomes.first?.status else {
+            Issue.record("expected partial, got \(String(describing: report.outcomes.first?.status))")
+            return
+        }
+        #expect(failures.map(\.url) == [h.url("Library/Caches/com.qa.race")])
+        #expect(exists("Library/Caches/com.qa.race"))
+        #expect(!exists("Library/Caches/com.qa.other"))
+    }
+
+    /// 拆出来的几块所在的文件夹在扫描以后变得不让进：lexists 查不了（EACCES），不能当成"已经不在了"报完成、0 字节，
+    /// 要报"读不到，没有移动"。
+    @Test func parentLockedAfterScanIsReportedAsUnreadable() async throws {
+        try h.file("Library/Caches/com.qa.parent/a", bytes: 10_000)
+        try h.file("Library/Caches/com.qa.parent/b", bytes: 10_000)
+        let pieces = [h.url("Library/Caches/com.qa.parent/a"), h.url("Library/Caches/com.qa.parent/b")]
+        try h.chmod("Library/Caches/com.qa.parent", 0o000)
+        defer { try? h.chmod("Library/Caches/com.qa.parent", 0o755) }
+        let report = await cleaner().clean([item("c", pieces)], origin: .rule)
+        #expect(report.outcomes.first?.status == .failed(Cleaner.cannotCheckReason))
+        try h.chmod("Library/Caches/com.qa.parent", 0o755)
+        #expect(exists("Library/Caches/com.qa.parent/a") && exists("Library/Caches/com.qa.parent/b"))
+    }
 }
 
 @Suite struct DirectoryTrasherTests {
@@ -245,6 +277,34 @@ import Testing
         #expect(ids[4] != ids[0])
         #expect(HistoryRecord.itemCount(try await store.all()) == 4)
     }
+
+    /// 上次写到一半就断了（崩溃、磁盘满），文件最后是没有换行的半行：下一条记录不能接在它后面一起丢掉。
+    @Test func recordAfterTruncatedLineIsNotLost() async throws {
+        let h = try TempHome()
+        let url = h.url("history.jsonl")
+        let store = HistoryStore(fileURL: url)
+        let session = UUID()
+        try await store.append([HistoryRecord(sessionID: session, kind: .trashed, ruleID: "a", title: "A",
+                                              originalPath: "/a", trashPath: "/t/a", bytes: 1)])
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(#"{"bytes":5,"date":"2026-12-1"#.utf8))
+        try handle.close()
+        try await store.append([HistoryRecord(sessionID: session, kind: .trashed, ruleID: "b", title: "B",
+                                              originalPath: "/b", trashPath: "/t/b", bytes: 2)])
+        let titles = try await store.all().map(\.title)
+        #expect(titles == ["A", "B"], "\(titles)")
+    }
+
+    /// 乱码、不是记录的 JSON 都跳过，好的照样读出来。
+    @Test func garbageLinesAreSkipped() async throws {
+        let h = try TempHome()
+        let url = h.url("history.jsonl")
+        try Data("not json\n\u{0}\u{1}\n{}\n[1,2]\n".utf8).write(to: url)
+        let store = HistoryStore(fileURL: url)
+        try await store.append([record("A")])
+        #expect(try await store.all().map(\.title) == ["A"])
+    }
 }
 
 @Suite struct HistoryFateTests {
@@ -315,6 +375,16 @@ import Testing
         let report = await cleaner(DirectoryTrasher(trashDirectory: h.url(".Trash")), running: ["com.foo.Foo"])
             .uninstall(app: item("uninstall.app", [app], owners: ["com.foo.Foo"]),
                        leftovers: [item("uninstall.leftover", [container])])
+        #expect(FileSystem.lexists(container))
+        #expect(report.outcomes.last?.status == .skipped(.appNotRemoved))
+    }
+
+    /// 查不了应用还在不在（上一层读不到）：不当成已经删掉，残留一个都不动。
+    @Test func appThatCannotBeCheckedLeavesLeftoversInPlace() async throws {
+        try h.chmod("Applications", 0o000)
+        defer { try? h.chmod("Applications", 0o755) }
+        let report = await cleaner(DirectoryTrasher(trashDirectory: h.url(".Trash")))
+            .uninstall(app: item("uninstall.app", [app]), leftovers: [item("uninstall.leftover", [container])])
         #expect(FileSystem.lexists(container))
         #expect(report.outcomes.last?.status == .skipped(.appNotRemoved))
     }

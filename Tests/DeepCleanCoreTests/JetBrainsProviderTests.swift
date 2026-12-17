@@ -27,8 +27,12 @@ import Testing
         try h.dir("\(support)/PyCharm2026.3")
         try h.dir("\(support)/Daemon")
         try h.file("\(caches)/JetBrainsClient263.7307.206/caches/x")
+        // 装着的 PyCharm 用 PyCharm2026.3（不知道装的是哪个版本时旧版本不预勾，见 oldVersionsAreNotPreTickedWhenTheInstalledVersionIsUnknown）
+        try Data(#"{"dataDirectoryName":"PyCharm2026.3"}"#.utf8)
+            .write(to: try h.file("Applications/PyCharm.app/Contents/Resources/product-info.json", bytes: 0))
+        let pycharm = InstalledApp(url: h.url("Applications/PyCharm.app"), bundleID: "com.jetbrains.pycharm", name: "PyCharm")
 
-        let out = try await JetBrainsProvider(isRegistered: { _ in true }).items(in: testEnvironment(h))
+        let out = try await JetBrainsProvider(isRegistered: { _ in true }).items(in: testEnvironment(h, apps: [pycharm]))
         let byID = Dictionary(uniqueKeysWithValues: out.items.map { ($0.ruleID, $0) })
         #expect(Set(byID.keys) == ["jetbrains.old.PyCharm2025.2", "jetbrains.old.PyCharm2026.2",
                                    "jetbrains.current.PyCharm2026.3"])
@@ -147,6 +151,19 @@ import Testing
         // 比它新的社区版文件夹按社区版自己算：社区版已经卸载了
         let community = try #require(out.items.first { $0.ruleID == "jetbrains.old.IdeaIC2025.1" })
         #expect(community.consequence.contains("卸载"), "\(community.consequence)")
+    }
+
+    /// 系统认得 PyCharm，却找不到装在哪儿（读不到它用哪个数据目录）：正在用的版本是猜的，旧版本照样列出来，但不替用户勾。
+    @Test func oldVersionsAreNotPreTickedWhenTheInstalledVersionIsUnknown() async throws {
+        let h = try TempHome()
+        for v in ["PyCharm2025.1", "PyCharm2025.3"] {
+            try h.file("\(caches)/\(v)/caches/x", bytes: 1_000)
+            try h.file("\(support)/\(v)/options/x.xml", bytes: 100)
+        }
+        let out = try await JetBrainsProvider(isRegistered: { $0 == "com.jetbrains.pycharm" }).items(in: testEnvironment(h))
+        let old = try #require(out.items.first { $0.ruleID == "jetbrains.old.PyCharm2025.1" })
+        #expect(old.safety == .review, "\(old.consequence)")
+        #expect(tickedPaths(out.items).isEmpty, "\(out.items.map { ($0.ruleID, $0.safety) })")
     }
 
     /// 旧版本的草稿单独列出来、不勾。
@@ -270,5 +287,73 @@ import Testing
         try h.file("\(caches)/IntelliJIdea2026.3/caches/x")
         let out = try await JetBrainsProvider(isRegistered: { _ in true }).items(in: testEnvironment(h, apps: [idea]))
         #expect(out.items.first { $0.ruleID == "jetbrains.current.IntelliJIdea2026.3" }?.ownerBundleIDs == ["com.jetbrains.intellij"])
+    }
+
+    /// 统一的 IntelliJ IDEA 刚装好、还没打开过（IntelliJIdea2025.3 文件夹还没有）：第一次打开时会导入社区版的设置
+    /// （IdeaIC2025.2），这时社区版的设置不能预勾，也不能说"已经卸载了"。
+    @Test func communitySettingsAreNotPreTickedBeforeTheUnifiedIdeaFirstRuns() async throws {
+        let h = try TempHome()
+        let idea = try ide(h, "IntelliJ IDEA", bundleID: "com.jetbrains.intellij", dataDir: "IntelliJIdea2025.3")
+        try h.file("\(caches)/IdeaIC2025.2/caches/x", bytes: 10_000)
+        try h.file("\(support)/IdeaIC2025.2/options/ide.general.xml", bytes: 1000)
+        let out = try await JetBrainsProvider(isRegistered: { _ in false }).items(in: testEnvironment(h, apps: [idea]))
+        let settings = h.url("\(support)/IdeaIC2025.2")
+        #expect(!tickedPaths(out.items).contains(settings), "\(out.items.map { ($0.ruleID, $0.consequence) })")
+        let old = try #require(out.items.first { $0.paths.contains(settings) })
+        #expect(!old.consequence.contains("卸载"), "\(old.consequence)")
+
+        // 打开过以后（有了自己的设置文件夹）社区版的设置就是旧版本，照常预勾
+        try h.file("\(support)/IntelliJIdea2025.3/options/ide.general.xml", bytes: 1000)
+        let later = try await JetBrainsProvider(isRegistered: { _ in false }).items(in: testEnvironment(h, apps: [idea]))
+        #expect(tickedPaths(later.items).contains(settings), "\(later.items.map { ($0.ruleID, $0.safety) })")
+    }
+
+    /// 每个产品各算各的：装着的 PyCharm 不会让 GoLand 最新的文件夹变成"旧版本"；比正在用的 IntelliJ IDEA 新的 IdeaIC
+    /// 不并进去，按 IdeaIC 自己算。
+    @Test func familiesAreJudgedSeparately() async throws {
+        let h = try TempHome()
+        let idea = try ide(h, "IntelliJ IDEA", bundleID: "com.jetbrains.intellij", dataDir: "IntelliJIdea2025.1")
+        let goland = try ide(h, "GoLand", bundleID: "com.jetbrains.goland", dataDir: "GoLand2024.3")
+        for v in ["IntelliJIdea2025.1", "IdeaIC2024.3", "IdeaIC2025.2", "GoLand2024.3", "GoLand2024.2"] {
+            try h.file("\(caches)/\(v)/caches/x", bytes: 1000)
+            try h.file("\(support)/\(v)/options/x.xml", bytes: 100)
+        }
+        let out = try await JetBrainsProvider(isRegistered: { _ in false }).items(in: testEnvironment(h, apps: [idea, goland]))
+        let ids = Set(out.items.map(\.ruleID))
+        #expect(ids.contains("jetbrains.old.IdeaIC2024.3"))
+        #expect(ids.contains("jetbrains.old.GoLand2024.2"))
+        #expect(!ids.contains("jetbrains.old.IntelliJIdea2025.1"))
+        #expect(!ids.contains("jetbrains.old.GoLand2024.3"))
+        let newer = out.items.first { $0.ruleID == "jetbrains.old.IdeaIC2025.2" }
+        #expect(newer?.consequence.contains("IdeaIC") == true)
+    }
+
+    /// 老版本 Toolbox 装的 PyCharm（Application Support/JetBrains/Toolbox/apps/…/PyCharm.app，用 PyCharm2024.1），
+    /// 旁边还有试用留下的更新的 PyCharm2024.3：装着的那个版本才是正在用的，它的设置和缓存不能当旧版本勾上。
+    @Test func toolboxInstalledIDEVersionIsCurrent() async throws {
+        let h = try TempHome()
+        let contents = "Library/Application Support/JetBrains/Toolbox/apps/PyCharm-P/ch-0/241.1/PyCharm.app/Contents"
+        let plist = #"<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.jetbrains.pycharm</string></dict></plist>"#
+        try Data(plist.utf8).write(to: try h.file("\(contents)/Info.plist", bytes: 0))
+        try Data(#"{"dataDirectoryName":"PyCharm2024.1"}"#.utf8).write(to: try h.file("\(contents)/Resources/product-info.json", bytes: 0))
+        for v in ["PyCharm2024.1", "PyCharm2024.3"] {
+            try h.file("\(caches)/\(v)/caches/x", bytes: 1000)
+            try h.file("\(support)/\(v)/options/x.xml", bytes: 100)
+        }
+        let out = try await JetBrainsProvider(isRegistered: { $0 == "com.jetbrains.pycharm" }).items(in: testEnvironment(h))
+        let ticked = out.items.filter { $0.isDefaultSelected(running: []) }.map(\.ruleID)
+        #expect(!ticked.contains("jetbrains.old.PyCharm2024.1"), "\(ticked)")
+        #expect(out.items.contains { $0.ruleID == "jetbrains.current.PyCharm2024.1" })
+        #expect(paths(out.softPaths) == [h.url("\(support)/PyCharm2024.1").path])
+    }
+
+    /// 新版本 Toolbox 装在 ~/Applications/JetBrains Toolbox 里；没有 product-info.json 时按 Info.plist 的版本号认。
+    @Test func toolboxAppVersionComesFromInfoPlist() async throws {
+        let h = try TempHome()
+        let plist = #"<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.jetbrains.goland</string><key>CFBundleShortVersionString</key><string>2024.2.3</string></dict></plist>"#
+        try Data(plist.utf8).write(to: try h.file("Applications/JetBrains Toolbox/GoLand.app/Contents/Info.plist", bytes: 0))
+        for v in ["GoLand2024.2", "GoLand2024.3"] { try h.file("\(caches)/\(v)/caches/x", bytes: 1000) }
+        let out = try await JetBrainsProvider(isRegistered: { _ in false }).items(in: testEnvironment(h))
+        #expect(Set(out.items.map(\.ruleID)) == ["jetbrains.current.GoLand2024.2", "jetbrains.old.GoLand2024.3"])
     }
 }

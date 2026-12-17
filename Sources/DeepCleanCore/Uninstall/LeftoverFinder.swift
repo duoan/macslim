@@ -110,7 +110,11 @@ public struct LeftoverFinder: Sendable {
                 guard let match = Self.match(name: name, dir: dir, app: app) else { continue }
                 let n = name.lowercased()
                 if siblings.contains(where: { n == $0 || n.hasPrefix($0 + ".") || n.hasSuffix("." + $0) }) { continue }
-                add(parent.appending(path: name, directoryHint: .inferFromPath), match)
+                let url = parent.appending(path: name, directoryHint: .inferFromPath)
+                // 应用和公司同名（com.acme.Acme 叫 Acme）时，Acme 文件夹可能是整个公司的：按公司放的就不整个列，
+                // 只拿里面这个应用的那一个（下面按公司找）
+                if Self.vendorNestedDirs.contains(dir), Self.isVendorFolder(url, of: app, otherApps: otherApps) { continue }
+                add(url, match)
             }
             // 按公司放的：只拿公司文件夹里这个应用的那一个，公司文件夹本身（里面还有别的，比如 Google 的更新程序）不动
             guard Self.vendorNestedDirs.contains(dir), let vendor = Self.vendor(of: app) else { continue }
@@ -178,6 +182,25 @@ public struct LeftoverFinder: Sendable {
         let parts = app.bundleID.split(separator: ".")
         guard parts.count >= 3, parts[1].count >= 2, parts[1].lowercased() != "apple" else { return nil }
         return String(parts[1])
+    }
+
+    /// 叫公司名的文件夹（Application Support/Acme）装着同一家别的应用的数据：有叫装着的另一个应用的子文件夹
+    /// （com.acme.Studio 的 Acme/Studio），或者按这家公司的 bundle ID 起名的子文件夹（Acme/com.acme.studio）。
+    /// 这时它是整个公司的，不是这个应用自己的。看不出有别的应用的（Zotero 里的 zotero、Profiles）就是这个应用自己的资料文件夹：
+    /// 普通的子文件夹名（Profiles、Studio）光看名字分不出是这个应用的还是别的应用的。
+    static func isVendorFolder(_ url: URL, of app: InstalledApp, otherApps: [InstalledApp]) -> Bool {
+        guard let vendor = vendor(of: app)?.lowercased(), url.lastPathComponent.lowercased() == vendor,
+              FileSystem.isRealDirectory(url) else { return false }
+        let others = otherApps.filter {
+            self.vendor(of: $0)?.lowercased() == vendor && $0.bundleID.caseInsensitiveCompare(app.bundleID) != .orderedSame
+        }
+        let own = app.bundleID.lowercased()
+        return LibraryCachesProvider.children(of: url).contains { name in
+            let n = name.lowercased()
+            let parts = n.split(separator: ".")
+            let bundleIDLike = parts.count >= 3 && parts[1] == Substring(vendor) && n != own && !n.hasPrefix(own + ".")
+            return bundleIDLike || others.contains { nestedMatch(name: name, app: $0) != nil }
+        }
     }
 
     /// 公司文件夹里这个应用的那一个：叫 bundle ID 的最后一段（Chrome），或者叫应用名（只算猜测，不预勾）。

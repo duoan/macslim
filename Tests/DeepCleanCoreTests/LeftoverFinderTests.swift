@@ -418,4 +418,22 @@ struct FailingTrasher: Trasher {
         #expect(found.first { rel(h, $0) == "Application Support/com.foo.App" }?.protection == .hard)
         #expect(found.first { rel(h, $0) == "Caches/com.foo.App" }?.isDefaultSelected == true)
     }
+
+    /// 应用和公司同名（com.acme.Acme 叫 Acme），Application Support/Acme 里还有同一家别的应用的数据：
+    /// 装着的 Acme Studio 的 Acme/Studio，或者按 bundle ID 起名的 Acme/com.acme.studio。这时 Acme 是公司文件夹，
+    /// 不为这一个应用整个列出来，只拿它自己的 Acme/Acme。看不出别的应用（Zotero 那样）时照旧整个列，见上面。
+    @Test func vendorFolderNamedLikeTheAppIsNotOffered() throws {
+        let h = try TempHome()
+        try h.file("Library/Application Support/Acme/Acme/x", bytes: 100)
+        try h.file("Library/Application Support/Acme/Studio/x", bytes: 100)
+        let app = InstalledApp(url: h.url("Applications/Acme.app"), bundleID: "com.acme.Acme", name: "Acme")
+        let studio = InstalledApp(url: h.url("Applications/Acme Studio.app"), bundleID: "com.acme.Studio", name: "Acme Studio")
+        let found = LeftoverFinder(home: h.root).leftovers(for: app, otherApps: [app, studio], policy: testPolicy(h))
+        #expect(found.map { rel(h, $0) } == ["Application Support/Acme/Acme"])
+
+        try FileManager.default.moveItem(at: h.url("Library/Application Support/Acme/Studio"),
+                                         to: h.url("Library/Application Support/Acme/com.acme.studio"))
+        let byID = LeftoverFinder(home: h.root).leftovers(for: app, policy: testPolicy(h))
+        #expect(byID.map { rel(h, $0) } == ["Application Support/Acme/Acme"])
+    }
 }

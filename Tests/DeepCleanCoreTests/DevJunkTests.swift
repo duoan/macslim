@@ -567,6 +567,25 @@ private func git(_ dir: URL, _ arguments: String...) throws {
         let items = try await scan(h)
         #expect(names(items["project.Projects/outer"], h, "Projects/outer") == ["inner/build"])
     }
+
+    /// ~/Projects 里的东西受保护，node_modules 是能重建的产物所以不算。node_modules 里有一个读不到的包时扫描只列
+    /// 读得到的那几块（node_modules/left-pad），这几块和整个 node_modules 一样能清：勾上的清理时不会被拒绝成"受保护"。
+    @Test func piecesOfAnArtifactInProjectsCanBeCleaned() async throws {
+        let h = try TempHome()
+        try h.file("Projects/app/package.json")
+        try h.file("Projects/app/node_modules/left-pad/index.js", bytes: 20_000)
+        try h.file("Projects/app/node_modules/locked/x", bytes: 100)
+        try h.chmod("Projects/app/node_modules/locked", 0o000)
+        defer { try? h.chmod("Projects/app/node_modules/locked", 0o755) }
+        let nm = h.url("Projects/app/node_modules")
+        let result = await scanItems(h, [item("project.Projects/app", [nm], category: .developer)])
+        let offered = try #require(result.items.first)
+        #expect(paths(offered.paths) == [h.url("Projects/app/node_modules/left-pad").path])
+        let report = await testCleaner(h).clean(result.items, origin: .rule)
+        #expect(report.bytes > 0, "\(String(describing: report.outcomes.first?.status))")
+        // 项目自己的文件照旧受保护
+        #expect(testPolicy(h).protection(of: h.url("Projects/app/package.json")) == .soft)
+    }
 }
 
 @Suite struct DevToolCommandsTests {

@@ -22,6 +22,15 @@ import Testing
         #expect(!command.isGone)
     }
 
+    /// 上一层改成读不到了（查不了还在不在）：不算已经不在，留给清理时报"读不到"。
+    @Test func itemBehindAnUnreadableFolderIsNotGone() throws {
+        let h = try TempHome()
+        let a = try h.file("Library/Caches/p/a")
+        try h.chmod("Library/Caches/p", 0o000)
+        defer { try? h.chmod("Library/Caches/p", 0o755) }
+        #expect(!item("locked", [a]).isGone)
+    }
+
     @Test func droppingGoneItemsKeepsTheRest() throws {
         let h = try TempHome()
         let kept = try h.file("Library/Caches/kept/x").deletingLastPathComponent()
