@@ -19,8 +19,8 @@ struct HistoryView: View {
         var bytes: Int64 { done.reduce(0) { $0 + $1.bytes } }
         /// 全是移到废纸篓的（没有直接删除、移除下载的）：空间要等清空废纸篓才腾出来，不能说"回收"。
         var trashedOnly: Bool { done.allSatisfy { $0.kind == .trashed } }
-        /// 清了哪些东西：一项有好几个路径时只算一次（恢复结果也这样算）。
-        var titles: [String] { HistoryRecord.itemTitles(done.isEmpty ? records : done) }
+        /// 清了哪些东西，"等 N 项"按项目算：一项有好几个路径时只算一次，同名的两项算两项（恢复结果也这样算）。
+        var summary: String { HistoryRecord.itemSummary(done.isEmpty ? records : done) }
     }
 
     /// 清理会话：有移到废纸篓、执行命令、移除下载或失败记录的会话（恢复和清空本身不算会话）。
@@ -71,11 +71,11 @@ struct HistoryView: View {
             .buttonStyle(.borderless)
             .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 2) {
-                Text(session.date.formatted(date: .abbreviated, time: .shortened)).fontWeight(.medium)
+                Text(formatDateTime(session.date)).fontWeight(.medium)
                 Text(session.trashedOnly ? tr("移到废纸篓 \(formatBytes(session.bytes))") : tr("处理了 \(formatBytes(session.bytes))"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text(summary(session.titles))
+                Text(session.summary)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
@@ -90,12 +90,6 @@ struct HistoryView: View {
         .padding(.vertical, 2)
         .contentShape(Rectangle())
         .onTapGesture(perform: toggle)
-    }
-
-    /// 前三项的名字，多的写"等 N 项"。
-    private func summary(_ titles: [String]) -> String {
-        let shown = titles.prefix(3).joined(separator: tr("、"))
-        return titles.count > 3 ? tr("\(shown) 等 \(titles.count) 项") : shown
     }
 
     private func recordRow(_ r: HistoryRecord) -> some View {

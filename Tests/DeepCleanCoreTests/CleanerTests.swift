@@ -224,6 +224,27 @@ import Testing
         let home = URL(filePath: "/Users/x")
         #expect(HistoryStore.defaultURL(home: home).path == "/Users/x/Library/Application Support/MacSlim/history.jsonl")
     }
+
+    /// 一次写入里同一规则、同一名字的记录是同一项的几个路径；分开写的是不同的项。调用方填了的不改。
+    @Test func appendGivesEachItemItsOwnID() async throws {
+        let h = try TempHome()
+        let store = HistoryStore(fileURL: h.url("h.jsonl"))
+        let session = UUID()
+        func record(_ title: String, _ path: String, itemID: UUID? = nil) -> HistoryRecord {
+            HistoryRecord(sessionID: session, kind: .trashed, ruleID: "r", title: title, originalPath: path,
+                          trashPath: nil, bytes: 1, itemID: itemID)
+        }
+        let given = UUID()
+        try await store.append([record("x", "/1"), record("x", "/2"), record("y", "/3"), record("y", "/4", itemID: given)])
+        try await store.append([record("x", "/5")])
+        let ids = try await store.all().map(\.itemID)
+        #expect(ids.allSatisfy { $0 != nil })
+        #expect(ids[0] == ids[1])
+        #expect(ids[2] != ids[0])
+        #expect(ids[3] == given)
+        #expect(ids[4] != ids[0])
+        #expect(HistoryRecord.itemCount(try await store.all()) == 4)
+    }
 }
 
 @Suite struct HistoryFateTests {

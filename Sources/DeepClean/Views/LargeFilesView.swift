@@ -82,13 +82,15 @@ struct LargeFilesView: View {
             }
             TableColumn("大小") { f in Text(formatBytes(f.bytes)).monospacedDigit() }
                 .width(min: 70, ideal: 80, max: 100)
-            // 数字日期（2025/11/3）：中文的"2025年11月3日"在这一栏放不下
+            // 和应用里别处一样的日期写法（formatDate）。不用数字日期：中文界面、美国地区时它是"11/28/2025"。
+            // 中文"2025年11月28日"约 110pt，列宽按它定；拖窄了看不全时停在上面看
             TableColumn("最后使用") { f in
-                Text(f.lastUsed == .distantPast ? tr("未知") : f.lastUsed.formatted(date: .numeric, time: .omitted))
+                Text(f.lastUsed == .distantPast ? tr("未知") : formatDate(f.lastUsed))
                     .monospacedDigit()
-                    .help(f.lastUsed == .distantPast ? "" : f.lastUsed.formatted(date: .long, time: .omitted))
+                    .lineLimit(1)
+                    .help(f.lastUsed == .distantPast ? "" : formatDate(f.lastUsed))
             }
-            .width(min: 90, ideal: 100, max: 130)
+            .width(min: 90, ideal: 125, max: 160)
             TableColumn("位置") { f in
                 Text(displayPath(f.url.deletingLastPathComponent()))
                     .foregroundStyle(.secondary)

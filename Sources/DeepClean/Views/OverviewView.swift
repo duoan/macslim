@@ -30,7 +30,7 @@ struct OverviewView: View {
                 }
                 if let last = model.lastClean {
                     // 移到废纸篓的要清空废纸篓才腾出空间，不说"回收"
-                    let when = last.date.formatted(.dateTime.month().day().hour().minute())
+                    let when = formatDateTime(last.date)
                     Text(last.trashedOnly ? tr("上次清理：\(when)，\(formatBytes(last.bytes)) 移到了废纸篓")
                                           : tr("上次清理：\(when)，处理了 \(formatBytes(last.bytes))"))
                         .foregroundStyle(.secondary)

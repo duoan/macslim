@@ -5,8 +5,8 @@ import SwiftUI
 struct TrashView: View {
     @Environment(AppModel.self) private var model
     @State private var deepCleanBytes: Int64 = 0
-    /// MacSlim 放进废纸篓、现在还在的项目名称（去重），清空前列给用户看。
-    @State private var deepCleanTitles: [String] = []
+    /// MacSlim 放进废纸篓、现在还在的项目：前几个名字和"等 N 项"（按项目算，和清理记录一样），清空前列给用户看。
+    @State private var deepCleanSummary = ""
     @State private var entireBytes: Int64?
     /// 第一次统计完之前不显示数字和"需要权限"：那时 entireBytes 还是 nil，不代表读不了。
     @State private var loaded = false
@@ -59,7 +59,7 @@ struct TrashView: View {
             Button("永久删除", role: .destructive) { Task { await purge(all: false) } }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("将永久删除 \(formatBytes(deepCleanBytes))，无法恢复：\n\(titleList)")
+            Text("将永久删除 \(formatBytes(deepCleanBytes))，无法恢复：\n\(deepCleanSummary)")
         }
         .alert("清空整个废纸篓？", isPresented: $confirmEmptyAll) {
             Button("永久删除", role: .destructive) { Task { await purge(all: true) } }
@@ -82,23 +82,16 @@ struct TrashView: View {
         }
     }
 
-    private var titleList: String {
-        let shown = deepCleanTitles.prefix(8).joined(separator: tr("、"))
-        return deepCleanTitles.count > 8 ? tr("\(shown) 等 \(deepCleanTitles.count) 项") : shown
-    }
-
     /// 废纸篓可能有几十 GB，统计放到后台，不卡界面。
     private func load() async {
         let manager = model.env.trashManager
-        let (bytes, titles, entire) = await Task.detached {
+        let (bytes, summary, entire) = await Task.detached {
             let items = (try? await manager.deepCleanItemsInTrash()) ?? []
-            var seen = Set<String>()
-            let titles = items.map(\.title).filter { seen.insert($0).inserted }
             let bytes = items.reduce(Int64(0)) { $0 + DiskUsage.allocatedSize(of: URL(filePath: $1.trashPath!)).bytes }
-            return (bytes, titles, manager.entireTrashSize())
+            return (bytes, HistoryRecord.itemSummary(items, showing: 8), manager.entireTrashSize())
         }.value
         deepCleanBytes = bytes
-        deepCleanTitles = titles
+        deepCleanSummary = summary
         entireBytes = entire
         loaded = true
     }

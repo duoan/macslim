@@ -170,7 +170,63 @@ final class SetQuitter: AppQuitting, @unchecked Sendable {
         let fake = AppCacheCleanup(quitter: NoAppQuitter(), cleaner: cleaner).plan([obsidian], running: ["md.obsidian"])
         #expect(fake.quit.isEmpty)
         #expect(fake.skip.map(\.title) == ["Obsidian · 应用内缓存"])
-        #expect(AppCacheCleanup(quitter: NoAppQuitter(), cleaner: cleaner).plan([obsidian], running: []) == .init(quit: [], skip: []))
+        #expect(AppCacheCleanup(quitter: NoAppQuitter(), cleaner: cleaner).plan([obsidian], running: [])
+                == .init(quit: [], skip: [], clean: [obsidian]))
+    }
+
+    private func cleaner(_ h: TempHome, running: Set<String> = []) -> Cleaner {
+        Cleaner(policy: testPolicy(h), trasher: DirectoryTrasher(trashDirectory: h.url(".Trash")),
+                history: HistoryStore(fileURL: h.url("h.jsonl")), runningApps: FakeRunningApps(ids: running),
+                commandRunner: FakeCommandRunner())
+    }
+
+    /// 只剩开着的 Obsidian 的缓存：确认框里不能给一个"清理 0 KB"，要说剩下什么、为什么。
+    @Test func planWithOnlyAnOpenAppLeftHasNothingToClean() async throws {
+        let h = try TempHome()
+        let obsidian = try obsidianCache(h)
+        let cleanup = AppCacheCleanup(quitter: NoAppQuitter(), cleaner: cleaner(h))
+        let plan = cleanup.plan([obsidian], running: ["md.obsidian"])
+        #expect(plan.clean.isEmpty)
+        #expect(plan.nothingToClean == "只剩 Obsidian 的缓存，它还开着。退出后再清")
+
+        try h.file("Library/Application Support/Slack/Cache/x", bytes: 10_000)
+        let slack = CleanItem(ruleID: "appcache.slack", title: "Slack · 应用内缓存", category: .apps, safety: .safe,
+                              action: .trash, paths: [h.url("Library/Application Support/Slack/Cache")],
+                              ownerBundleIDs: ["com.tinyspeck.slackmacgap"], consequence: "")
+        let both = cleanup.plan([obsidian, slack], running: ["md.obsidian"])
+        #expect(both.clean == [slack])
+        #expect(both.nothingToClean == nil)
+    }
+
+    /// 缓存文件夹在确认之后、清理之前就没了：什么都没移走，不能算清了一项，也不能报"0 KB 已移到废纸篓"。
+    @Test func foldersGoneAtCleanTimeAreNotReportedAsCleaned() async throws {
+        let h = try TempHome()
+        let obsidian = try obsidianCache(h)
+        let quitter = SetQuitter(running: ["md.obsidian"])
+        let cleanup = AppCacheCleanup(quitter: quitter, cleaner: cleaner(h))
+        let plan = cleanup.plan([obsidian], running: ["md.obsidian"])
+        #expect(plan.quit == [obsidian])
+        try FileManager.default.removeItem(at: h.url("Library/Application Support/obsidian"))
+        let result = await cleanup.run([obsidian])
+        #expect(result.cleaned == 0)
+        #expect(result.freed == 0)
+        #expect(result.tone == .neutral)
+        #expect(result.message == "没有需要清理的：这些缓存已经不在了")
+        // 没有东西要清，就不用退出它
+        #expect(quitter.quitCalls.isEmpty)
+        #expect(try await HistoryStore(fileURL: h.url("h.jsonl")).all().isEmpty)
+        // 文件夹已经不在了，确认前再看一次也是什么都不能清
+        #expect(cleanup.plan([obsidian], running: []).nothingToClean == "没有需要清理的：这些缓存已经不在了")
+    }
+
+    @Test func resultToneSaysWhetherAnythingWasCleaned() async throws {
+        let h = try TempHome()
+        let obsidian = try obsidianCache(h)
+        let open = await AppCacheCleanup(quitter: NoAppQuitter(), cleaner: cleaner(h, running: ["md.obsidian"])).run([obsidian])
+        #expect(open.tone == .warning)
+        let done = await AppCacheCleanup(quitter: NoAppQuitter(), cleaner: cleaner(h)).run([obsidian])
+        #expect(done.cleaned == 1)
+        #expect(done.tone == .success)
     }
 
     /// 应用还开着、一项都没清：不能说"0 KB 已移到废纸篓"，要说没有清理、为什么。

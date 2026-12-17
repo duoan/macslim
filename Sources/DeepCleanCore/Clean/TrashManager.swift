@@ -10,7 +10,8 @@ public enum RestoreOutcome: Hashable, Sendable {
 }
 
 extension RestoreOutcome {
-    /// 恢复结果的第一句。和清理记录里的"等 N 项"一样按项目算；一项有好几个路径时，把文件和文件夹数另外写出来。
+    /// 恢复结果的第一句。和清理记录里的"等 N 项"一样按项目算（不按名字：两项同名也是两项）；
+    /// 一项有好几个路径时，把文件和文件夹数另外写出来。
     public static func summary(_ outcomes: [RestoreOutcome]) -> String {
         let restored = outcomes.compactMap { outcome -> HistoryRecord? in
             if case .restored(let record) = outcome { record } else { nil }
@@ -90,7 +91,8 @@ public struct TrashManager: Sendable {
                 try fm.moveItem(at: from, to: to)
                 outcomes.append(.restored(r))
                 log.append(HistoryRecord(sessionID: sessionID, kind: .restored, ruleID: r.ruleID, title: r.title,
-                                         originalPath: originalPath, trashPath: trashPath, bytes: r.bytes))
+                                         originalPath: originalPath, trashPath: trashPath, bytes: r.bytes,
+                                         itemID: r.itemID))
             } catch {
                 outcomes.append(.failed(r, error.localizedDescription))
             }
@@ -130,7 +132,8 @@ public struct TrashManager: Sendable {
                 bytes += size
                 if let r = byPath[url.path] {
                     log.append(HistoryRecord(sessionID: sessionID, kind: .purged, ruleID: r.ruleID, title: r.title,
-                                             originalPath: r.originalPath, trashPath: url.path, bytes: size))
+                                             originalPath: r.originalPath, trashPath: url.path, bytes: size,
+                                             itemID: r.itemID))
                 }
             } catch {
                 failures.append("\(url.lastPathComponent)：\(error.localizedDescription)")

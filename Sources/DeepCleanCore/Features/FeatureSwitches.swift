@@ -159,6 +159,9 @@ public enum SimulatorRuntimes {
     }
 }
 
+/// 做完一件事之后那句话的样子：做成了（绿色对勾）、什么都没做成（警告），或者本来就没什么要做（中性）。
+public enum MessageTone: Sendable { case success, warning, neutral }
+
 /// 一键清理应用内缓存：先退出用到这些缓存的应用，清完再把它们打开。
 /// Claude 和 MacSlim 自己绝不退出：它们的缓存这次跳过。
 public struct AppCacheCleanup: Sendable {
@@ -177,12 +180,20 @@ public struct AppCacheCleanup: Sendable {
         /// 清掉了（全部或一部分路径）的项目数。0 就是什么都没清，界面上不能报成功。
         public var cleaned = 0
 
+        /// 清了就是成功；什么都没清、因为应用开着或移不走是警告；缓存本来就不在了、没什么要清是中性的。
+        public var tone: MessageTone {
+            if cleaned > 0 { return .success }
+            return skipped.isEmpty && failed.isEmpty ? .neutral : .warning
+        }
+
         /// 清完显示的一句话。什么都没清时说没有清理、为什么，不说"0 KB 已移到废纸篓"。
         public var message: String {
             let open = Self.names(skipped)
             let notMoved = Self.names(failed)
             var text: String
-            if cleaned == 0 && !skipped.isEmpty {
+            if cleaned == 0 && skipped.isEmpty && failed.isEmpty {
+                return Self.nothingLeft
+            } else if cleaned == 0 && !skipped.isEmpty {
                 text = tr("没有清理：\(open) 还开着，退出后再试")
             } else if cleaned == 0 && !failed.isEmpty {
                 return tr("没有清理：\(notMoved) 没能移到废纸篓")
@@ -194,20 +205,36 @@ public struct AppCacheCleanup: Sendable {
             return text
         }
 
+        /// 缓存已经不在了（比如在别处删掉了）：没有东西要清。
+        static var nothingLeft: String { tr("没有需要清理的：这些缓存已经不在了") }
+
         /// "Obsidian · 应用内缓存" → "Obsidian"。
         static func names(_ titles: [String]) -> String {
             titles.map { $0.components(separatedBy: " · ").first ?? $0 }.joined(separator: tr("、"))
         }
     }
 
-    /// 清理前给用户看的：哪些项目的应用会先退出、清完再打开，哪些项目的应用开着却不能退出、这次跳过。
+    /// 清理前给用户看的：哪些项目的应用会先退出、清完再打开，哪些项目的应用开着却不能退出、这次跳过，
+    /// 一共会清哪些。
     public struct Plan: Equatable, Sendable {
         public var quit: [CleanItem]
         public var skip: [CleanItem]
+        /// 会清的项目：应用没开的，和会先退出应用的。缓存已经不在了的不算。
+        public var clean: [CleanItem]
 
-        public init(quit: [CleanItem], skip: [CleanItem]) {
+        public init(quit: [CleanItem], skip: [CleanItem], clean: [CleanItem] = []) {
             self.quit = quit
             self.skip = skip
+            self.clean = clean
+        }
+
+        /// 什么都清不了时说剩下什么、为什么，确认框里就不给"清理 0 KB"；能清时是 nil。
+        public var nothingToClean: String? {
+            guard clean.isEmpty else { return nil }
+            guard !skip.isEmpty else { return Result.nothingLeft }
+            let names = Result.names(skip.map(\.title))
+            return skip.count == 1 ? tr("只剩 \(names) 的缓存，它还开着。退出后再清")
+                                   : tr("只剩 \(names) 的缓存，它们还开着。退出后再清")
         }
     }
 
@@ -223,23 +250,29 @@ public struct AppCacheCleanup: Sendable {
     /// 以及退出器看不到的（测试家目录里退出器是假的，开着的真实应用退不掉，Cleaner 会跳过）。
     public func plan(_ items: [CleanItem], running: Set<String>) -> Plan {
         var plan = Plan(quit: [], skip: [])
-        for item in items {
+        for item in items where Self.isPresent(item) {
             let open = Set(item.runningOwners(in: running)).union(item.ownerBundleIDs.filter(quitter.isRunning))
-            guard !open.isEmpty else { continue }
-            if open.contains(where: { Self.isNeverQuit($0) || !quitter.isRunning($0) }) {
+            if open.isEmpty {
+                plan.clean.append(item)
+            } else if open.contains(where: { Self.isNeverQuit($0) || !quitter.isRunning($0) }) {
                 plan.skip.append(item)
             } else {
                 plan.quit.append(item)
+                plan.clean.append(item)
             }
         }
         return plan
     }
 
+    /// 至少还有一个路径在。
+    static func isPresent(_ item: CleanItem) -> Bool { item.paths.contains(where: FileSystem.lexists) }
+
     public func run(_ items: [CleanItem]) async -> Result {
         var quitted: [String] = []
         var ready: [CleanItem] = []
         var skipped: [String] = []
-        for item in items {
+        // 缓存已经不在了的没什么可清：不为它退出应用，也不算清了一项（Cleaner 对它会报"完成、0 字节"）
+        for item in items where Self.isPresent(item) {
             var clear = true
             for id in item.ownerBundleIDs where !quitted.contains(id) && quitter.isRunning(id) {
                 guard !Self.isNeverQuit(id) else {

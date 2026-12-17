@@ -16,8 +16,8 @@ struct SystemDataView: View {
     @State private var appleAI: Bool?
     @State private var busy: String?
     @State private var message: String?
-    /// 什么都没做成（比如应用都还开着）：不用绿色的对勾。
-    @State private var messageIsWarning = false
+    /// 什么都没做成（比如应用都还开着）是警告，本来就没什么要做是中性的：都不用绿色的对勾。
+    @State private var messageTone = MessageTone.success
     @State private var confirmChrome = false
     @State private var confirmRuntime: SimulatorRuntime?
     @State private var appCaches: [(item: CleanItem, bytes: Int64)] = []
@@ -40,8 +40,11 @@ struct SystemDataView: View {
                 Text("系统设置里的\"系统数据\"是个杂项：不属于应用、文稿、照片的都算在里面，所以一直在涨。下面先把能关的占空间功能一键关掉，再把剩下的拆开说清楚。")
                     .foregroundStyle(.secondary)
                 if let message {
-                    Label(message, systemImage: messageIsWarning ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                        .foregroundStyle(messageIsWarning ? Color.orange : Color.green)
+                    switch messageTone {
+                    case .success: Label(message, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    case .warning: Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    case .neutral: Label(message, systemImage: "info.circle").foregroundStyle(.secondary)
+                    }
                 }
                 if let change, change.total != 0 {
                     growthBanner(change)
@@ -136,10 +139,10 @@ struct SystemDataView: View {
             .plan(appCaches.map(\.item), running: model.runningBundleIDs)
     }
 
-    /// 跳过的不算在"清理 …"里。
+    /// 跳过的、已经不在了的不算在"清理 …"里。
     private var appCachesToClean: Int64 {
-        let skipped = Set(appCachesPlan.skip.map(\.id))
-        return appCaches.filter { !skipped.contains($0.item.id) }.reduce(0) { $0 + $1.bytes }
+        let clean = Set(appCachesPlan.clean.map(\.id))
+        return appCaches.filter { clean.contains($0.item.id) }.reduce(0) { $0 + $1.bytes }
     }
 
     private var appCachesConfirmText: String {
@@ -180,7 +183,14 @@ struct SystemDataView: View {
             if !appCaches.isEmpty {
                 actionButton(id: "appcache", title: tr("清理")) {
                     model.refreshRunningApps()
-                    confirmAppCaches = true
+                    // 什么都清不了（只剩开着的应用的缓存）：不给"清理 0 KB"，说剩下什么、为什么
+                    let plan = appCachesPlan
+                    if let reason = plan.nothingToClean {
+                        showAlert(reason, "")
+                        if plan.skip.isEmpty { Task { await load() } }
+                    } else {
+                        confirmAppCaches = true
+                    }
                 }
             }
         }
@@ -223,7 +233,7 @@ struct SystemDataView: View {
         } else {
             ForEach(runtimes) { runtime in
                 featureRow(icon: "iphone", title: tr("\(runtime.name) 模拟器系统"),
-                           detail: tr("Xcode 下载的，模拟器跑 App 用。") + (runtime.lastUsed.map { tr("上次使用：\($0.formatted(.relative(presentation: .named)))") } ?? tr("没用过")),
+                           detail: tr("Xcode 下载的，模拟器跑 App 用。") + (runtime.lastUsed.map { tr("上次使用：\(formatDate($0))") } ?? tr("没用过")),
                            bytes: runtime.bytes) {
                     actionButton(id: runtime.id, title: tr("删除")) { confirmRuntime = runtime }
                 }
@@ -322,7 +332,7 @@ struct SystemDataView: View {
 
     private func growthBanner(_ change: SystemDataHistory.Change) -> some View {
         let growers = change.growers.prefix(3).map { "\($0.title) +\(formatBytes($0.bytes))" }.joined(separator: tr("，"))
-        let when = change.since.formatted(date: .abbreviated, time: .shortened)
+        let when = formatDateTime(change.since)
         let text = change.total > 0
             ? tr("和 \(when) 比多了 \(formatBytes(change.total))") + (growers.isEmpty ? "" : tr("，主要是：\(growers)"))
             : tr("和 \(when) 比少了 \(formatBytes(-change.total))")
@@ -452,7 +462,7 @@ struct SystemDataView: View {
         let cleanup = AppCacheCleanup(quitter: env.appQuitter, cleaner: env.makeCleaner(extraSoftPaths: []))
         let result = await cleanup.run(appCaches.map(\.item))
         message = result.message
-        messageIsWarning = result.cleaned == 0
+        messageTone = result.tone
         busy = nil
         await model.diskChanged()
         await load()
@@ -470,7 +480,7 @@ struct SystemDataView: View {
 
     private func clearMessage() {
         message = nil
-        messageIsWarning = false
+        messageTone = .success
     }
 
     private func showAlert(_ title: String, _ text: String) {

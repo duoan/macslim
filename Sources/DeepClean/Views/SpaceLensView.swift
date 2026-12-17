@@ -96,34 +96,45 @@ struct SpaceLensView: View {
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
                 crumb(url.lastPathComponent, depth: i + 1)
             }
-            Spacer()
-            if root != model.env.home {
-                Button { stack = SpaceLens.steps(from: root, to: model.env.home) } label: {
-                    Label("家目录", systemImage: "house")
+            Spacer(minLength: 8)
+            // 右边的按钮和数字不缩，窗口窄时让面包屑缩（见 crumb）
+            HStack(spacing: 4) {
+                if root != model.env.home {
+                    Button { stack = SpaceLens.steps(from: root, to: model.env.home) } label: {
+                        Label("家目录", systemImage: "house")
+                    }
+                    .disabled(stack.last == model.env.home)
                 }
-                .disabled(stack.last == model.env.home)
-            }
-            if let level {
-                if !level.pending.isEmpty {
-                    ProgressView().controlSize(.small)
-                    Text("还在量 \(level.pending.count) 项").foregroundStyle(.secondary)
-                        .help(level.pending.prefix(20).joined(separator: "\n"))
+                if let level {
+                    if !level.pending.isEmpty {
+                        ProgressView().controlSize(.small)
+                        Text("还在量 \(level.pending.count) 项").foregroundStyle(.secondary)
+                            .help(level.pending.prefix(20).joined(separator: "\n"))
+                    }
+                    Text(formatBytes(level.nodes.reduce(0) { $0 + $1.bytes } + level.hidden))
+                        .monospacedDigit().foregroundStyle(.secondary)
                 }
-                Text(formatBytes(level.nodes.reduce(0) { $0 + $1.bytes } + level.hidden))
-                    .monospacedDigit().foregroundStyle(.secondary)
+                Button("重新计算") { Task { await model.loadSpace(current, force: true) } }
+                    .disabled(level == nil || level?.pending.isEmpty == false)
             }
-            Button("重新计算") { Task { await model.loadSpace(current, force: true) } }
-                .disabled(level == nil || level?.pending.isEmpty == false)
+            .fixedSize()
+            .layoutPriority(2)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
     }
 
+    /// 名字很长、窗口又窄时只占一行，从中间截断；前面几层先缩，当前这一层最后缩。停在上面看全名。
     private func crumb(_ title: String, depth: Int) -> some View {
-        Button(title) { stack = Array(stack.prefix(depth)) }
-            .buttonStyle(.borderless)
-            .fontWeight(depth == stack.count ? .semibold : .regular)
-            .foregroundStyle(depth == stack.count ? .primary : .secondary)
+        let isCurrent = depth == stack.count
+        return Button { stack = Array(stack.prefix(depth)) } label: {
+            Text(verbatim: title).lineLimit(1).truncationMode(.middle)
+        }
+        .buttonStyle(.borderless)
+        .fontWeight(isCurrent ? .semibold : .regular)
+        .foregroundStyle(isCurrent ? .primary : .secondary)
+        .help(title)
+        .layoutPriority(isCurrent ? 1 : 0)
     }
 
     // MARK: - 图和列表

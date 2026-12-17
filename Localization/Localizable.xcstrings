@@ -2925,6 +2925,38 @@
         }
       }
     },
+    "只剩 %@ 的缓存，它们还开着。退出后再清": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the caches of %@ are left, and those apps are still open. Quit them and try again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只剩 %@ 的缓存，它们还开着。退出后再清"
+          }
+        }
+      }
+    },
+    "只剩 %@ 的缓存，它还开着。退出后再清": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only %@'s cache is left, and the app is still open. Quit it and try again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只剩 %@ 的缓存，它还开着。退出后再清"
+          }
+        }
+      }
+    },
     "可以清": {
       "localizations": {
         "en": {
@@ -5777,6 +5809,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有这个权限，邮件、信息、Safari 和各应用容器里的东西扫不到。在系统设置里打开 Mac瘦身 的开关后，要重新打开 Mac瘦身 才生效。"
+          }
+        }
+      }
+    },
+    "没有需要清理的：这些缓存已经不在了": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing needed cleaning: these caches are already gone"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有需要清理的：这些缓存已经不在了"
           }
         }
       }

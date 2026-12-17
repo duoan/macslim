@@ -175,4 +175,88 @@ import Testing
         let outcomes = await manager.restore(try await manager.deepCleanItemsInTrash(), sessionID: UUID())
         #expect(RestoreOutcome.summary(outcomes) == "已恢复 1 项。")
     }
+
+    // MARK: 按项目算，不按名字算（QA 第二轮）
+
+    private func cleaner() -> Cleaner {
+        Cleaner(policy: testPolicy(h), trasher: DirectoryTrasher(trashDirectory: h.url(".Trash")),
+                history: history, runningApps: FakeRunningApps(), commandRunner: FakeCommandRunner())
+    }
+
+    /// 两次清理清的东西名字一样（都叫 c），一起恢复是两项，不是一项。
+    @Test func twoSessionsWithTheSameTitleAreTwoItems() async throws {
+        try await cleanCache("a")
+        try await cleanCache("b")
+        let inTrash = try await manager.deepCleanItemsInTrash()
+        #expect(Set(inTrash.map(\.sessionID)).count == 2)
+        #expect(HistoryRecord.itemCount(inTrash) == 2)
+        #expect(HistoryRecord.itemSummary(inTrash) == "c 等 2 项")
+        let outcomes = await manager.restore(inTrash, sessionID: UUID())
+        #expect(RestoreOutcome.summary(outcomes) == "已恢复 2 项。")
+    }
+
+    /// 卸载 VLC：应用和三项残留，其中两项名字一样（不同位置下都叫 org.videolan.vlc）。
+    /// 清理记录的"等 N 项"和恢复结果都是 4 项。
+    @Test func sameTitledItemsOfOneUninstallAreCountedApart() async throws {
+        let app = try h.file("Applications/VLC.app/Contents/x", bytes: 1_000).deletingLastPathComponent().deletingLastPathComponent()
+        let support = try h.file("Library/Application Support/org.videolan.vlc/data", bytes: 1_000).deletingLastPathComponent()
+        let caches = try h.file("Library/Caches/org.videolan.vlc/data", bytes: 1_000).deletingLastPathComponent()
+        let state = try h.file("Library/Saved Application State/org.videolan.vlc.savedState/data", bytes: 1_000)
+            .deletingLastPathComponent()
+        func leftover(_ title: String, _ url: URL) -> CleanItem {
+            CleanItem(ruleID: "uninstall.leftover", title: title, category: .apps, safety: .review, action: .trash,
+                      paths: [url], consequence: "")
+        }
+        let report = await cleaner().uninstall(
+            app: CleanItem(ruleID: "uninstall.app", title: "VLC", category: .apps, safety: .review, action: .trash,
+                           paths: [app], consequence: ""),
+            leftovers: [leftover("VLC · org.videolan.vlc", support), leftover("VLC · org.videolan.vlc", caches),
+                        leftover("VLC · org.videolan.vlc.savedState", state)])
+        #expect(report.outcomes.count == 4)
+        let records = try await history.all().filter { $0.sessionID == report.sessionID }
+        #expect(records.count == 4)
+        #expect(HistoryRecord.itemCount(records) == 4)
+        #expect(HistoryRecord.itemSummary(records) == "VLC、VLC · org.videolan.vlc、VLC · org.videolan.vlc.savedState 等 4 项")
+        let outcomes = await manager.restore(try await manager.deepCleanItemsInTrash(), sessionID: UUID())
+        #expect(RestoreOutcome.summary(outcomes) == "已恢复 4 项。")
+    }
+
+    /// 一项有两个路径：记录里是一个名字、一项，恢复也说一项（另外写出是两个文件）。
+    @Test func oneItemWithTwoPathsIsOneItem() async throws {
+        let a = try h.file("Library/Caches/two/a", bytes: 1_000)
+        let b = try h.file("Library/Caches/two/b", bytes: 1_000)
+        _ = await cleaner().clean([item("two", [a, b])], origin: .rule)
+        let records = try await history.all()
+        #expect(records.count == 2)
+        #expect(Set(records.map(\.itemID)).count == 1)
+        #expect(HistoryRecord.itemCount(records) == 1)
+        #expect(HistoryRecord.itemSummary(records) == "two")
+        let outcomes = await manager.restore(try await manager.deepCleanItemsInTrash(), sessionID: UUID())
+        #expect(RestoreOutcome.summary(outcomes) == "已恢复 1 项（共 2 个文件和文件夹）。")
+    }
+
+    /// 以前写的记录没有 itemID：至少按清理会话分开，两次清理里同名的东西不算成一项。
+    @Test func oldRecordsWithoutItemIDAreCountedPerSession() throws {
+        func old(_ session: UUID, _ title: String, _ path: String) -> HistoryRecord {
+            HistoryRecord(sessionID: session, kind: .trashed, ruleID: "c", title: title, originalPath: path,
+                          trashPath: nil, bytes: 1)
+        }
+        let first = UUID(), second = UUID()
+        let records = [old(first, "c", "/a/1"), old(first, "c", "/a/2"), old(second, "c", "/b")]
+        #expect(records.allSatisfy { $0.itemID == nil })
+        #expect(HistoryRecord.itemCount(records) == 2)
+        #expect(HistoryRecord.itemCount(Array(records.prefix(2))) == 1)
+    }
+
+    /// 前三个名字，多的写"等 N 项"；名字一样的只写一次，但项数照算。
+    @Test func itemSummaryNamesTheFirstFewItems() {
+        let session = UUID()
+        let records = ["a", "b", "c", "d"].map {
+            HistoryRecord(sessionID: session, kind: .trashed, ruleID: $0, title: $0, originalPath: nil, trashPath: nil, bytes: 1)
+        }
+        #expect(HistoryRecord.itemSummary(records) == "a、b、c 等 4 项")
+        #expect(HistoryRecord.itemSummary(Array(records.prefix(3))) == "a、b、c")
+        #expect(HistoryRecord.itemSummary(records, showing: 8) == "a、b、c、d")
+        #expect(HistoryRecord.itemSummary([]) == "")
+    }
 }

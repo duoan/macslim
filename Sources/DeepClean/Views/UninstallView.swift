@@ -81,7 +81,7 @@ struct UninstallView: View {
                         .frame(width: 24, height: 24)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(entry.app.displayName).lineLimit(1)
-                        Text(entry.lastUsed.map { tr("上次使用 ") + $0.formatted(date: .abbreviated, time: .omitted) } ?? tr("没有使用记录"))
+                        Text(entry.lastUsed.map { tr("上次使用 ") + formatDate($0) } ?? tr("没有使用记录"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
