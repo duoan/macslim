@@ -1,7 +1,7 @@
 {
 "": "",
+"\n\n%@ 还开着，这次跳过，退出后再清。": "\n\nStill open, so skipped this time: %@. Quit and clean again.",
 "\n\nChrome 的设置文件会先备份。以后想用，可以在 Chrome 设置 › 系统 › 端侧 AI 里再打开。": "\n\nChrome's settings file is backed up first. To use it again later, turn it back on in Chrome Settings › System › On-device AI.",
-"\n\nClaude 正在用，它的缓存这次跳过。": "\n\nClaude is in use, so its cache is skipped this time.",
 "\n\n会先退出 %@，清完自动重新打开。": "\n\n%@ will quit first and reopen automatically when done.",
 "\n……等 %lld 项": [
 "\n… %lld item in total",
@@ -23,7 +23,6 @@
 "%@ 模拟器系统": "%@ simulator runtime",
 "%@ 模拟器系统会被直接删除，不进废纸篓。用这个系统的模拟器会变成\"已失效\"，重新下载这个系统（约 %@）后又能用。": "The %@ simulator runtime will be deleted right away, not moved to the Trash. Simulators that use it become unavailable until you download it again (about %@).",
 "%@ 正在运行，需先退出": "%@ is running. Quit it first",
-"%@ 的数据": "%@ data",
 "%@ 的残留文件": "Leftover files of %@",
 "%@ 等 %lld 项": [
 "%@ (%lld item in total)",
@@ -34,6 +33,7 @@
 "%@。\n\n会先退出%@。文件先移到废纸篓，清空废纸篓之前都能放回去。": "%@.\n\n%@ will be quit first. Files go to the Trash, so you can put them back until you empty it.",
 "%@正在运行，没有删": "%@ is running, not deleted",
 "%@没有退出": "%@ didn't quit",
+"%@的数据": "%@ data",
 "%@的数据（%@）已移到废纸篓。到\"废纸篓\"页清空就能腾出空间": "%@ data (%@) moved to the Trash. Empty it on the Trash page to free the space",
 "%@还启动过；删了这台模拟器上装的应用和数据就没了": "Booted %@. Deleting it removes the apps and data on this simulator",
 "%@还在改这个项目；删了要重新装依赖、重新编译": "Worked on %@; deleting means reinstalling dependencies and rebuilding",
@@ -194,6 +194,7 @@
 "可用": "Available",
 "可用 %@": "%@ available",
 "可用空间不一定马上变多：本地快照可能还占着这些文件，APFS 克隆的文件和别的文件共用数据，系统也可能先把这部分空间算作\"可清除\"。过一会儿再看看。": "Free space may not grow right away: local snapshots may still hold these files, APFS clones share their data with other files, and macOS may count the space as purgeable at first. Check again in a while.",
+"可能在别的地方被删掉或移走了。": "It may have been deleted or moved somewhere else.",
 "可能有没保存的内容。先退出%@再点一次，什么都还没删。": "It may have unsaved work. Quit %@ and click again; nothing has been deleted.",
 "可能有没保存的网页内容。退出 Chrome 后再点一次，什么都还没改。": "A web page may have unsaved content. Quit Chrome and click again. Nothing has been changed.",
 "各应用自己的数据：聊天记录、设置、索引、下载的模型。上面和\"一键瘦身\"里列出来能清的，不算在这里": "Apps' own data: chat history, settings, indexes, downloaded models. Anything listed as removable above or in Slim Down isn't counted here",
@@ -208,6 +209,7 @@
 "命令退出码 %d": "Command exited with code %d",
 "和 %@ 比多了 %@": "%2$@ more than on %1$@",
 "和 %@ 比少了 %@": "%2$@ less than on %1$@",
+"回到 %@": "Back to %@",
 "在 Finder 中显示": "Show in Finder",
 "在废纸篓中": "In Trash",
 "在邮件里点开附件时存的副本，附件本身还在邮件里。但打开附件改过再存的，改过的版本只在这里": "Copies saved when you open attachments in Mail; the attachments are still in your mail. But if you edited and saved an attachment, the edited version exists only here",
@@ -236,6 +238,10 @@
 "已失效的模拟器": "Unavailable simulators",
 "已完成": "Done",
 "已恢复": "Restored",
+"已恢复 %lld 项": [
+"Restored %lld item",
+"Restored %lld items"
+],
 "已恢复 %lld 项。": [
 "Restored %lld item.",
 "Restored %lld items."
@@ -380,6 +386,8 @@
 "没有找到残留": "No leftovers found",
 "没有找到能清的应用内缓存": "No in-app caches to clean",
 "没有权限读这个文件夹": "MacSlim isn't allowed to read this folder",
+"没有清理：%@ 没能移到废纸篓": "Nothing was cleaned. Couldn't move to the Trash: %@",
+"没有清理：%@ 还开着，退出后再试": "Nothing was cleaned. Still open: %@. Quit and try again",
 "没有装 Chrome": "Chrome isn't installed",
 "没有这个权限，邮件、信息、Safari 和各应用容器里的东西扫不到。在系统设置里打开 Mac瘦身 的开关后，要重新打开 Mac瘦身 才生效。": "Without it, MacSlim can't scan Mail, Messages, Safari or apps' containers. After you turn on MacSlim in System Settings, reopen MacSlim for it to take effect.",
 "没权限读": "No permission",
@@ -430,7 +438,6 @@
 "系统组件": "System components",
 "系统缓存": "System Caches",
 "系统设置里的\"系统数据\"是个杂项：不属于应用、文稿、照片的都算在里面，所以一直在涨。下面先把能关的占空间功能一键关掉，再把剩下的拆开说清楚。": "\"System Data\" in System Settings is a catch-all: everything that isn't apps, documents or photos lands there, so it keeps growing. Below, first turn off the space-hungry features in one click, then see what the rest is.",
-"系统锁定": "Locked by macOS",
 "继续清理": "Clean Anyway",
 "缓存": "Caches",
 "网站会重新下载离线数据": "Websites download their offline data again",
@@ -450,6 +457,7 @@
 "还没有扫描": "No scan yet",
 "还没有清理记录": "No clean-ups yet",
 "这个应用属于系统管理员（通常是 App Store 安装的），请在 Finder 或启动台里删除": "This app belongs to the system administrator (usually installed from the App Store). Delete it in Finder or Launchpad",
+"这个文件夹已经不在了": "This folder no longer exists",
 "这个文件夹是空的": "This folder is empty",
 "这些应用已经卸载了：%@。它们留下的数据（包括聊天记录和设置）会移到废纸篓，清空前都能找回。": "These apps are uninstalled: %@. Their leftover data (including chats and settings) moves to the Trash, and you can get it back until you empty it.",
 "这些应用已经卸载了：%@。留下的都是小文件夹和设置文件": "These apps are uninstalled: %@. What's left are small folders and settings files",
@@ -462,6 +470,7 @@
 "这次清理的项目已经不在废纸篓里了": "The items from this clean-up are no longer in the Trash",
 "这里只列出不是 Apple 自带的应用。": "Only apps that don't come with macOS are listed here.",
 "这里没有需要清理的东西": "Nothing to clean here",
+"这里的东西都不占空间": "Nothing here takes up space",
 "连接对应设备时会重新生成": "Recreated when you connect that device",
 "退出": "Quit",
 "选择一个应用": "Choose an app",
@@ -470,6 +479,7 @@
 "部分完成": "Partly done",
 "都很干净。过一阵子可以再扫描一次。": "All clean. Scan again in a while.",
 "都是缓存，系统和程序用到时会自动重新生成；正在运行的程序的缓存不动": "All caches, recreated automatically when the system or programs need them. Caches of running programs are left alone",
+"里面只有空文件、空文件夹或替身": "It only holds empty files, empty folders or links",
 "里面有个人数据或应用数据（%@），对应的应用最好先退出。\n\n": "It contains personal or app data (%@). Quit those apps first.\n\n",
 "重新打开 Mac瘦身后生效": "Takes effect after MacSlim reopens",
 "重新扫描": "Scan Again",
@@ -490,8 +500,13 @@
 "飞书、VS Code 这类应用存在自己文件夹里的网页和图形缓存，算在\"系统数据\"里。": "Web and graphics caches that apps like Feishu and VS Code keep in their own folders. They count toward System Data.",
 "飞书会在需要时重新下载更新": "Feishu downloads updates again when needed",
 "飞书更新包": "Feishu updates",
+"（共 %lld 个文件和文件夹）。": [
+" (%lld file or folder in all).",
+" (%lld files and folders in all)."
+],
 "（已卸载）": " (uninstalled)",
-"（没清：%@ 还开着）": " (Skipped: %@ still open)",
+"（没清：%@ 还开着，退出后再试）": " (Not cleaned, still open: %@. Quit and try again)",
+"（没能移到废纸篓：%@）": " (Couldn't move to the Trash: %@)",
 "（测试家目录）%@": "(test home folder) %@",
 "，": ", ",
 "，主要是：%@": ", mostly: %@"

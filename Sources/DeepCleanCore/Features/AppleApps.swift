@@ -10,7 +10,7 @@ public struct AppleAppData: Identifiable, Sendable {
     public var consequence: String
 
     public var item: CleanItem {
-        CleanItem(ruleID: "appleApp.\(id)", title: tr("\(name) 的数据"), category: .apps, safety: .review,
+        CleanItem(ruleID: "appleApp.\(id)", title: tr("\(name)的数据"), category: .apps, safety: .review,
                   action: .trash, paths: paths, bytes: bytes, ownerBundleIDs: [id], consequence: consequence)
     }
 }

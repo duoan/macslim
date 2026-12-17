@@ -44,6 +44,8 @@ struct SpaceLevel {
     var hidden: Int64 = 0
     /// 还在量的子项名字；空表示这一层量完了。
     var pending: [String] = []
+    /// 这个文件夹已经不在了（在别处删掉、移走了）。
+    var gone = false
 }
 
 enum ScanState {
@@ -190,7 +192,8 @@ final class AppModel {
 
     func loadSpace(_ url: URL, force: Bool = false) async {
         if !force, spaceCache[url] != nil { return }
-        if force { spaceCache[url] = nil }
+        // 重新计算：上面各层的大小里包括这一层，下面各层在它里面，都过时了。走过去时重新量。
+        if force { dropSpaceLevels(onBranchOf: url) }
         // 测量整个目录树很慢，放到主线程外面。
         let isDiskRoot = !env.isFixture && url.standardizedFileURL.path == "/"
         // 整个磁盘的地图每一层都要跳过：点进 /System 时 /System/Volumes 会把数据卷再量一遍（设备号和 / 一样）
@@ -206,11 +209,17 @@ final class AppModel {
             if spaceCache[url] == nil { await loadSpace(url) }
             return
         }
-        var level = SpaceLevel(nodes: result.nodes, unreadable: result.unreadable)
+        var level = SpaceLevel(nodes: result.nodes, unreadable: result.unreadable, gone: result.gone)
         if isDiskRoot, let volume = try? VolumeInfo.current() {
             level.hidden = max(0, volume.used - result.nodes.reduce(0) { $0 + $1.bytes })
         }
+        // 在别处删掉了：上面各层还列着它，回去时要重新量
+        if result.gone { dropSpaceLevels(onBranchOf: url) }
         spaceCache[url] = level
+    }
+
+    private func dropSpaceLevels(onBranchOf url: URL) {
+        spaceCache = spaceCache.filter { !SpaceLens.sameBranch($0.key, url) }
     }
 
     /// 量完一个先显示一个；这一层已经量完（或者被重新计算清掉了）就不再用半成品覆盖。

@@ -142,4 +142,64 @@ final class SetQuitter: AppQuitting, @unchecked Sendable {
         #expect(result.freed >= 10_000)
         #expect(result.skipped.isEmpty)
     }
+
+    private func obsidianCache(_ h: TempHome) throws -> CleanItem {
+        try h.file("Library/Application Support/obsidian/Cache/x", bytes: 10_000)
+        return CleanItem(ruleID: "appcache.obsidian", title: "Obsidian · 应用内缓存", category: .apps, safety: .safe,
+                         action: .trash, paths: [h.url("Library/Application Support/obsidian/Cache")],
+                         ownerBundleIDs: ["md.obsidian"], consequence: "")
+    }
+
+    /// 确认之前就说清楚：哪些应用会先退出再打开，哪些还开着、这次跳过（Claude，或者测试家目录里退出不了的真实应用）。
+    @Test func planSaysWhichAppsQuitAndWhichAreSkipped() async throws {
+        let h = try TempHome()
+        try h.file("Library/Application Support/LarkShell/GPUCache/x", bytes: 10_000)
+        try h.file("Library/Application Support/Claude/GPUCache/x", bytes: 10_000)
+        let apps = [InstalledApp(url: URL(filePath: "/Applications/Lark.app"), bundleID: "com.electron.lark", name: "Feishu")]
+        let items = try await AppDataCachesProvider(minimumBytes: 0).items(in: testEnvironment(h, apps: apps)).items
+        let running: Set<String> = ["com.electron.lark", "com.anthropic.claudefordesktop"]
+        let cleaner = Cleaner(policy: testPolicy(h), trasher: DirectoryTrasher(trashDirectory: h.url(".Trash")),
+                              history: HistoryStore(fileURL: h.url("h.jsonl")), runningApps: FakeRunningApps(),
+                              commandRunner: FakeCommandRunner())
+        let plan = AppCacheCleanup(quitter: SetQuitter(running: running), cleaner: cleaner).plan(items, running: running)
+        #expect(plan.quit.map(\.title) == ["飞书 · 应用内缓存"])
+        #expect(plan.skip.map(\.title) == ["Claude · 应用内缓存"])
+
+        // 测试家目录：退出器是假的，开着的真实应用退不掉，只能跳过
+        let obsidian = try obsidianCache(h)
+        let fake = AppCacheCleanup(quitter: NoAppQuitter(), cleaner: cleaner).plan([obsidian], running: ["md.obsidian"])
+        #expect(fake.quit.isEmpty)
+        #expect(fake.skip.map(\.title) == ["Obsidian · 应用内缓存"])
+        #expect(AppCacheCleanup(quitter: NoAppQuitter(), cleaner: cleaner).plan([obsidian], running: []) == .init(quit: [], skip: []))
+    }
+
+    /// 应用还开着、一项都没清：不能说"0 KB 已移到废纸篓"，要说没有清理、为什么。
+    @Test func nothingCleanedBecauseTheAppIsOpenIsNotASuccess() async throws {
+        let h = try TempHome()
+        let obsidian = try obsidianCache(h)
+        let cleaner = Cleaner(policy: testPolicy(h), trasher: DirectoryTrasher(trashDirectory: h.url(".Trash")),
+                              history: HistoryStore(fileURL: h.url("h.jsonl")),
+                              runningApps: FakeRunningApps(ids: ["md.obsidian"]), commandRunner: FakeCommandRunner())
+        let result = await AppCacheCleanup(quitter: NoAppQuitter(), cleaner: cleaner).run([obsidian])
+        #expect(result.cleaned == 0)
+        #expect(result.skipped == ["Obsidian · 应用内缓存"])
+        #expect(result.message == "没有清理：Obsidian 还开着，退出后再试")
+        #expect(FileSystem.lexists(obsidian.paths[0]))
+    }
+
+    @Test func partlySkippedCleanSaysWhatWasLeft() async throws {
+        let h = try TempHome()
+        let obsidian = try obsidianCache(h)
+        try h.file("Library/Application Support/Slack/Cache/x", bytes: 10_000)
+        let slack = CleanItem(ruleID: "appcache.slack", title: "Slack · 应用内缓存", category: .apps, safety: .safe,
+                              action: .trash, paths: [h.url("Library/Application Support/Slack/Cache")],
+                              ownerBundleIDs: ["com.tinyspeck.slackmacgap"], consequence: "")
+        let cleaner = Cleaner(policy: testPolicy(h), trasher: DirectoryTrasher(trashDirectory: h.url(".Trash")),
+                              history: HistoryStore(fileURL: h.url("h.jsonl")),
+                              runningApps: FakeRunningApps(ids: ["md.obsidian"]), commandRunner: FakeCommandRunner())
+        let result = await AppCacheCleanup(quitter: NoAppQuitter(), cleaner: cleaner).run([obsidian, slack])
+        #expect(result.cleaned == 1)
+        #expect(result.message.hasPrefix("应用内缓存 \(formatBytes(result.freed)) 已移到废纸篓"))
+        #expect(result.message.hasSuffix("（没清：Obsidian 还开着，退出后再试）"))
+    }
 }

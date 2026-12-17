@@ -153,5 +153,26 @@ import Testing
         _ = try await manager.purgeDeepCleanItems(sessionID: UUID())
         #expect(FileSystem.lexists(f))
     }
-}
 
+    /// 清理记录按项目算（"等 N 项"），恢复结果也按项目算；一项有好几个路径时把文件数另外写出来。
+    @Test func restoreCountsItemsLikeTheHistoryRecord() async throws {
+        let parts = try (1...3).map { try h.file("Library/Caches/multi/part\($0)", bytes: 1_000) }
+        let single = try h.file("Library/Caches/single/data", bytes: 1_000)
+        let cleaner = Cleaner(policy: testPolicy(h), trasher: DirectoryTrasher(trashDirectory: h.url(".Trash")),
+                              history: history, runningApps: FakeRunningApps(), commandRunner: FakeCommandRunner())
+        _ = await cleaner.clean([item("multi", parts), item("single", [single])], origin: .rule)
+        let inTrash = try await manager.deepCleanItemsInTrash()
+        #expect(inTrash.count == 4)
+        #expect(HistoryRecord.itemCount(inTrash) == 2)
+        let outcomes = await manager.restore(inTrash, sessionID: UUID())
+        #expect(RestoreOutcome.summary(outcomes) == "已恢复 2 项（共 4 个文件和文件夹）。")
+        let one = await manager.restore([], sessionID: UUID())
+        #expect(RestoreOutcome.summary(one) == "已恢复 0 项。")
+    }
+
+    @Test func restoringOnePathOfAnItemCountsOneItem() async throws {
+        try await cleanCache("a")
+        let outcomes = await manager.restore(try await manager.deepCleanItemsInTrash(), sessionID: UUID())
+        #expect(RestoreOutcome.summary(outcomes) == "已恢复 1 项。")
+    }
+}

@@ -12,7 +12,7 @@ import Testing
         try h.file("a/small.bin", bytes: 10_000)
         try h.file("b/big.bin", bytes: 100_000)
         try h.file("c.bin", bytes: 50_000)
-        let (nodes, unreadable) = await SpaceLens.children(of: h.root)
+        let (nodes, unreadable, _) = await SpaceLens.children(of: h.root)
         #expect(nodes.map(\.name) == ["b", "c.bin", "a"])
         #expect(nodes.map(\.canDrillIn) == [true, false, true])
         #expect(unreadable.isEmpty)
@@ -23,7 +23,7 @@ import Testing
         let h = try TempHome()
         try h.file("Users/me/a.bin", bytes: 100_000)
         try h.file("Volumes/External/b.bin", bytes: 100_000)
-        let (nodes, _) = await SpaceLens.children(of: h.root, skipping: [h.url("Volumes").path])
+        let (nodes, _, _) = await SpaceLens.children(of: h.root, skipping: [h.url("Volumes").path])
         #expect(nodes.map(\.name) == ["Users"])
     }
 
@@ -33,7 +33,7 @@ import Testing
         let h = try TempHome()
         try h.file("System/Library/core.bin", bytes: 100_000)
         try h.file("System/Volumes/Data/Users/me/huge.bin", bytes: 900_000)
-        let (nodes, _) = await SpaceLens.children(of: h.root, skipping: [h.url("System/Volumes").path])
+        let (nodes, _, _) = await SpaceLens.children(of: h.root, skipping: [h.url("System/Volumes").path])
         let system = try #require(nodes.first { $0.name == "System" })
         #expect(system.bytes >= 100_000)
         #expect(system.bytes < 900_000)
@@ -68,7 +68,7 @@ import Testing
         #expect(SpaceLens.skips(mapRoot: h.root).isEmpty)
         try h.file("System/Library/core.bin", bytes: 100_000)
         try h.file("System/Volumes/Data/Users/me/huge.bin", bytes: 900_000)
-        let (nodes, _) = await SpaceLens.children(of: h.url("System"), skipping: [h.url("System/Volumes").path])
+        let (nodes, _, _) = await SpaceLens.children(of: h.url("System"), skipping: [h.url("System/Volumes").path])
         #expect(nodes.map(\.name) == ["Library"])
     }
 
@@ -125,14 +125,14 @@ import Testing
     @Test func includesHiddenFolders() async throws {
         let h = try TempHome()
         try h.file(".cache/blob", bytes: 100_000)
-        let (nodes, _) = await SpaceLens.children(of: h.root)
+        let (nodes, _, _) = await SpaceLens.children(of: h.root)
         #expect(nodes.map(\.name) == [".cache"])
     }
 
     @Test func packageNotDrillable() async throws {
         let h = try TempHome()
         try h.file("Foo.app/Contents/MacOS/Foo", bytes: 100_000)
-        let (nodes, _) = await SpaceLens.children(of: h.root)
+        let (nodes, _, _) = await SpaceLens.children(of: h.root)
         #expect(nodes.first?.isPackage == true)
         #expect(nodes.first?.canDrillIn == false)
         #expect((nodes.first?.bytes ?? 0) >= 100_000)
@@ -143,7 +143,7 @@ import Testing
         let outside = try TempHome()
         try outside.file("huge.bin", bytes: 300_000)
         try h.symlink("link", to: outside.root)
-        let (nodes, _) = await SpaceLens.children(of: h.root)
+        let (nodes, _, _) = await SpaceLens.children(of: h.root)
         #expect(nodes.map(\.canDrillIn) == [false])
         #expect((nodes.first?.bytes ?? .max) < 100_000)
     }
@@ -153,7 +153,7 @@ import Testing
         try h.file("locked/inner/secret.bin", bytes: 10_000)
         try h.file("open.bin", bytes: 10_000)
         try h.chmod("locked/inner", 0o000)
-        let (nodes, unreadable) = await SpaceLens.children(of: h.root)
+        let (nodes, unreadable, _) = await SpaceLens.children(of: h.root)
         #expect(Set(nodes.map(\.name)) == ["locked", "open.bin"])
         #expect(unreadable.map(\.lastPathComponent) == ["inner"])
     }
@@ -178,5 +178,84 @@ import Testing
     @Test func noOtherWhenEverythingFits() {
         let s = SpaceLens.slices([node("a", 3), node("b", 2), node("c", 1)])
         #expect(s.map(\.name) == ["a", "b", "c"])
+    }
+
+    // MARK: 空的、读不到的、不在了的
+
+    /// 在别处删掉的文件夹：说它不在了，不是没有权限。
+    @Test func deletedFolderIsGoneNotUnreadable() async throws {
+        let h = try TempHome()
+        try h.file("a/x.bin", bytes: 10_000)
+        try FileManager.default.removeItem(at: h.url("a"))
+        let (nodes, unreadable, gone) = await SpaceLens.children(of: h.url("a"))
+        #expect(nodes.isEmpty)
+        #expect(unreadable.isEmpty)
+        #expect(gone)
+        #expect(SpaceLens.emptyState(nodes: nodes, unreadable: unreadable, gone: gone) == .gone)
+    }
+
+    @Test func unreadableFolderIsNotGone() async throws {
+        let h = try TempHome()
+        try h.file("locked/x.bin", bytes: 10_000)
+        try h.chmod("locked", 0o000)
+        let (nodes, unreadable, gone) = await SpaceLens.children(of: h.url("locked"))
+        #expect(!gone)
+        #expect(unreadable.map(\.lastPathComponent) == ["locked"])
+        #expect(SpaceLens.emptyState(nodes: nodes, unreadable: unreadable, gone: gone) == .unreadable)
+    }
+
+    /// 真的什么都没有才说"这个文件夹是空的"；有东西、只是都不占空间（空文件、空文件夹），换一种说法。
+    @Test func emptyFolderVersusNothingTakingSpace() async throws {
+        let h = try TempHome()
+        try h.dir("empty")
+        let empty = await SpaceLens.children(of: h.url("empty"))
+        #expect(SpaceLens.emptyState(nodes: empty.nodes, unreadable: empty.unreadable, gone: empty.gone) == .empty)
+
+        try h.file("zeros/blank.txt", bytes: 0)
+        try h.dir("zeros/sub")
+        let zeros = await SpaceLens.children(of: h.url("zeros"))
+        #expect(zeros.nodes.count == 2)
+        #expect(SpaceLens.emptyState(nodes: zeros.nodes, unreadable: zeros.unreadable, gone: zeros.gone) == .nothingTakesSpace)
+
+        try h.file("full/data.bin", bytes: 10_000)
+        let full = await SpaceLens.children(of: h.url("full"))
+        #expect(SpaceLens.emptyState(nodes: full.nodes, unreadable: full.unreadable, gone: full.gone) == nil)
+        // 整个磁盘那一层只有读不到的部分，也照样画出来
+        #expect(SpaceLens.emptyState(nodes: [], unreadable: [], gone: false, hidden: 1_000) == nil)
+    }
+
+    /// 只放着符号链接的文件夹（比如 ~/.local/bin）不是空的：链接不占空间，但它们在。
+    @Test func folderWithOnlySymlinksIsNotEmpty() async throws {
+        let h = try TempHome()
+        let target = try h.file("tools/real-tool", bytes: 50_000)
+        try h.symlink("bin/tool", to: target)
+        let (nodes, unreadable, gone) = await SpaceLens.children(of: h.url("bin"))
+        #expect(nodes.map(\.name) == ["tool"])
+        let state = SpaceLens.emptyState(nodes: nodes, unreadable: unreadable, gone: gone)
+        #expect(state != .empty)
+        #expect(state == .nothingTakesSpace || state == nil)
+    }
+
+    /// 点进去的那一层不在了：退回到还在的最近一层。
+    @Test func backUpToNearestExistingFolder() throws {
+        let h = try TempHome()
+        try h.dir("a/b/c")
+        let stack = [h.url("a"), h.url("a/b"), h.url("a/b/c")]
+        #expect(SpaceLens.existing(stack) == stack)
+        try FileManager.default.removeItem(at: h.url("a/b"))
+        #expect(SpaceLens.existing(stack) == [h.url("a")])
+        try FileManager.default.removeItem(at: h.url("a"))
+        #expect(SpaceLens.existing(stack).isEmpty)
+    }
+
+    /// 重新计算一层时，它上面各层（大小里包括它）和下面各层的缓存都过时了；旁边的不受影响。
+    @Test func remeasuringAFolderInvalidatesItsAncestorsAndDescendants() {
+        let folder = URL(filePath: "/u/Library/Caches", directoryHint: .isDirectory)
+        for stale in ["/", "/u", "/u/Library", "/u/Library/Caches", "/u/Library/Caches/x/y"] {
+            #expect(SpaceLens.sameBranch(URL(filePath: stale, directoryHint: .isDirectory), folder), "\(stale)")
+        }
+        for fine in ["/u/Library/Cache", "/u/Library/CachesOld", "/u/Documents", "/v"] {
+            #expect(!SpaceLens.sameBranch(URL(filePath: fine, directoryHint: .isDirectory), folder), "\(fine)")
+        }
     }
 }

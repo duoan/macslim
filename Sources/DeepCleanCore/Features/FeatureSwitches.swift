@@ -164,10 +164,51 @@ public enum SimulatorRuntimes {
 public struct AppCacheCleanup: Sendable {
     public static let neverQuit: Set<String> = ["com.anthropic.claudefordesktop", "io.github.duoan.MacSlim", "local.deepclean.app", "local.deepclean.test"]
 
+    static func isNeverQuit(_ bundleID: String) -> Bool {
+        neverQuit.contains { $0.caseInsensitiveCompare(bundleID) == .orderedSame }
+    }
+
     public struct Result: Sendable {
         public var freed: Int64
         /// 因为应用还开着而没清的项目标题。
         public var skipped: [String]
+        /// 应用没开、却没能移到废纸篓的项目标题（受保护、出错）。
+        public var failed: [String] = []
+        /// 清掉了（全部或一部分路径）的项目数。0 就是什么都没清，界面上不能报成功。
+        public var cleaned = 0
+
+        /// 清完显示的一句话。什么都没清时说没有清理、为什么，不说"0 KB 已移到废纸篓"。
+        public var message: String {
+            let open = Self.names(skipped)
+            let notMoved = Self.names(failed)
+            var text: String
+            if cleaned == 0 && !skipped.isEmpty {
+                text = tr("没有清理：\(open) 还开着，退出后再试")
+            } else if cleaned == 0 && !failed.isEmpty {
+                return tr("没有清理：\(notMoved) 没能移到废纸篓")
+            } else {
+                text = tr("应用内缓存 \(formatBytes(freed)) 已移到废纸篓。到\"废纸篓\"页清空就能腾出空间")
+                if !skipped.isEmpty { text += tr("（没清：\(open) 还开着，退出后再试）") }
+            }
+            if !failed.isEmpty { text += tr("（没能移到废纸篓：\(notMoved)）") }
+            return text
+        }
+
+        /// "Obsidian · 应用内缓存" → "Obsidian"。
+        static func names(_ titles: [String]) -> String {
+            titles.map { $0.components(separatedBy: " · ").first ?? $0 }.joined(separator: tr("、"))
+        }
+    }
+
+    /// 清理前给用户看的：哪些项目的应用会先退出、清完再打开，哪些项目的应用开着却不能退出、这次跳过。
+    public struct Plan: Equatable, Sendable {
+        public var quit: [CleanItem]
+        public var skip: [CleanItem]
+
+        public init(quit: [CleanItem], skip: [CleanItem]) {
+            self.quit = quit
+            self.skip = skip
+        }
     }
 
     let quitter: any AppQuitting
@@ -178,6 +219,22 @@ public struct AppCacheCleanup: Sendable {
         self.cleaner = cleaner
     }
 
+    /// running：清理时检查的正在运行的应用（和 Cleaner 用的一样）。开着却不能退出的：Claude、MacSlim 自己，
+    /// 以及退出器看不到的（测试家目录里退出器是假的，开着的真实应用退不掉，Cleaner 会跳过）。
+    public func plan(_ items: [CleanItem], running: Set<String>) -> Plan {
+        var plan = Plan(quit: [], skip: [])
+        for item in items {
+            let open = Set(item.runningOwners(in: running)).union(item.ownerBundleIDs.filter(quitter.isRunning))
+            guard !open.isEmpty else { continue }
+            if open.contains(where: { Self.isNeverQuit($0) || !quitter.isRunning($0) }) {
+                plan.skip.append(item)
+            } else {
+                plan.quit.append(item)
+            }
+        }
+        return plan
+    }
+
     public func run(_ items: [CleanItem]) async -> Result {
         var quitted: [String] = []
         var ready: [CleanItem] = []
@@ -185,7 +242,7 @@ public struct AppCacheCleanup: Sendable {
         for item in items {
             var clear = true
             for id in item.ownerBundleIDs where !quitted.contains(id) && quitter.isRunning(id) {
-                guard !Self.neverQuit.contains(id.lowercased()) else {
+                guard !Self.isNeverQuit(id) else {
                     clear = false
                     continue
                 }
@@ -196,12 +253,15 @@ public struct AppCacheCleanup: Sendable {
         let report = await cleaner.clean(ready, origin: .rule)
         for id in quitted { quitter.relaunch(id) }
         // 清了一部分的不算"还开着"：空间已经算进 freed，没移走的路径在清理记录里。
-        let failed = report.outcomes.filter {
-            switch $0.status {
-            case .done, .partial: false
-            default: true
+        var result = Result(freed: report.bytes, skipped: skipped)
+        for outcome in report.outcomes {
+            switch outcome.status {
+            case .done, .partial: result.cleaned += 1
+            // 退出器没看到它开着（测试家目录里是假的），清理前的检查看到了
+            case .skipped(.appRunning): result.skipped.append(outcome.item.title)
+            case .skipped, .failed: result.failed.append(outcome.item.title)
             }
-        }.map(\.item.title)
-        return Result(freed: report.bytes, skipped: skipped + failed)
+        }
+        return result
     }
 }

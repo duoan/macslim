@@ -7,6 +7,8 @@ struct HistoryView: View {
     @State private var records: [HistoryRecord] = []
     @State private var inTrash: [HistoryRecord] = []
     @State private var restoreSummary: String?
+    /// 展开了的清理会话。
+    @State private var expanded: Set<UUID> = []
 
     private struct CleanSession: Identifiable {
         let id: UUID
@@ -17,11 +19,8 @@ struct HistoryView: View {
         var bytes: Int64 { done.reduce(0) { $0 + $1.bytes } }
         /// 全是移到废纸篓的（没有直接删除、移除下载的）：空间要等清空废纸篓才腾出来，不能说"回收"。
         var trashedOnly: Bool { done.allSatisfy { $0.kind == .trashed } }
-        /// 清了哪些东西：一项有好几个路径时只算一次。
-        var titles: [String] {
-            var seen = Set<String>()
-            return (done.isEmpty ? records : done).map(\.title).filter { seen.insert($0).inserted }
-        }
+        /// 清了哪些东西：一项有好几个路径时只算一次（恢复结果也这样算）。
+        var titles: [String] { HistoryRecord.itemTitles(done.isEmpty ? records : done) }
     }
 
     /// 清理会话：有移到废纸篓、执行命令、移除下载或失败记录的会话（恢复和清空本身不算会话）。
@@ -37,12 +36,13 @@ struct HistoryView: View {
             if sessions.isEmpty {
                 ContentUnavailableView("还没有清理记录", systemImage: "clock.arrow.circlepath")
             } else {
+                // 自己做展开，不用 DisclosureGroup：它展开长的记录时会自动滚动，第一行被挡在记录标题下面。
+                // 这里展开只是在下面插入几行，列表不动。
                 List {
                     ForEach(sessions) { session in
-                        DisclosureGroup {
-                            ForEach(session.records) { r in recordRow(r) }
-                        } label: {
-                            sessionLabel(session)
+                        sessionLabel(session)
+                        if expanded.contains(session.id) {
+                            ForEach(session.records) { r in recordRow(r).padding(.leading, 22) }
                         }
                     }
                 }
@@ -58,7 +58,18 @@ struct HistoryView: View {
 
     private func sessionLabel(_ session: CleanSession) -> some View {
         let restorable = inTrash.filter { $0.sessionID == session.id }
+        let isExpanded = expanded.contains(session.id)
+        let toggle = {
+            if isExpanded { expanded.remove(session.id) } else { expanded.insert(session.id) }
+        }
         return HStack {
+            Button(action: toggle) {
+                Image(systemName: "chevron.right")
+                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                    .frame(width: 14)
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 2) {
                 Text(session.date.formatted(date: .abbreviated, time: .shortened)).fontWeight(.medium)
                 Text(session.trashedOnly ? tr("移到废纸篓 \(formatBytes(session.bytes))") : tr("处理了 \(formatBytes(session.bytes))"))
@@ -72,9 +83,13 @@ struct HistoryView: View {
             Spacer()
             Button("恢复") { Task { await restore(restorable) } }
                 .disabled(restorable.isEmpty)
-                .help(restorable.isEmpty ? "这次清理的项目已经不在废纸篓里了" : "把还在废纸篓里的 \(restorable.count) 项放回原处")
+                // 和"等 N 项"、恢复结果一样按项目算，不按路径
+                .help(restorable.isEmpty ? "这次清理的项目已经不在废纸篓里了"
+                      : "把还在废纸篓里的 \(HistoryRecord.itemCount(restorable)) 项放回原处")
         }
         .padding(.vertical, 2)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: toggle)
     }
 
     /// 前三项的名字，多的写"等 N 项"。
@@ -126,19 +141,18 @@ struct HistoryView: View {
 
     private func restore(_ items: [HistoryRecord]) async {
         let outcomes = await model.env.trashManager.restore(items, sessionID: UUID())
-        var restored = 0
         var conflicts: [String] = []
         var missing: [String] = []
         var failed: [String] = []
         for o in outcomes {
             switch o {
-            case .restored: restored += 1
+            case .restored: break
             case .conflict(let r): conflicts.append(r.originalPath ?? r.title)
             case .missing(let r): missing.append(r.originalPath ?? r.title)
             case .failed(let r, let msg): failed.append("\(r.originalPath ?? r.title)：\(msg)")
             }
         }
-        var lines = [tr("已恢复 \(restored) 项。")]
+        var lines = [RestoreOutcome.summary(outcomes)]
         if !conflicts.isEmpty { lines.append(tr("原位置已有同名项目，未覆盖：\n") + conflicts.joined(separator: "\n")) }
         if !missing.isEmpty { lines.append(tr("已不在废纸篓：\n") + missing.joined(separator: "\n")) }
         if !failed.isEmpty { lines.append(tr("恢复失败：\n") + failed.joined(separator: "\n")) }

@@ -216,4 +216,10 @@ import Testing
                               paths: [caches.appending(path: "Zotero")], consequence: "")
         #expect(other.droppingCachesOfRunningApps(bundleIDs: [], names: ["zotero"]).paths.count == 1)
     }
+
+    /// 0 字节写成"0 KB"，不是英文的"Zero KB"。
+    @Test func zeroBytesAreWrittenAsANumber() {
+        #expect(formatBytes(0) == "0 KB")
+        #expect(formatBytes(1_500_000) == "1.5 MB")
+    }
 }

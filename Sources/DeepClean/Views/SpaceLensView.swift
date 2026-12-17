@@ -30,10 +30,11 @@ struct SpaceLensView: View {
         VStack(spacing: 0) {
             breadcrumb
             Divider()
-            if let level, SpaceLens.listed(level.nodes).isEmpty, level.hidden == 0, level.pending.isEmpty {
+            if let level, level.pending.isEmpty,
+               let state = SpaceLens.emptyState(nodes: level.nodes, unreadable: level.unreadable, gone: level.gone,
+                                                hidden: level.hidden) {
                 // 空的环什么也说明不了
-                ContentUnavailableView(level.unreadable.isEmpty ? tr("这个文件夹是空的") : tr("没有权限读这个文件夹"),
-                                       systemImage: level.unreadable.isEmpty ? "folder" : "lock")
+                emptyView(state)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let level {
                 content(level)
@@ -54,6 +55,32 @@ struct SpaceLensView: View {
             run { await model.clean(targets.map { $0.cleanItem(ruleID: "manual.spaceLens") }, origin: .manual) }
         }
         .sheet(item: $report) { box in CleanReportSheet(report: box.report) }
+    }
+
+    @ViewBuilder
+    private func emptyView(_ state: SpaceEmptyState) -> some View {
+        switch state {
+        case .gone:
+            // 在别处删掉了：不是权限问题。回到还在的最近一层（那一层会重新量）
+            let back = SpaceLens.existing(Array(stack.dropLast()))
+            ContentUnavailableView {
+                Label("这个文件夹已经不在了", systemImage: "questionmark.folder")
+            } description: {
+                Text("可能在别的地方被删掉或移走了。")
+            } actions: {
+                if !stack.isEmpty {
+                    Button(tr("回到 \(back.last?.lastPathComponent ?? rootName)")) { stack = back }
+                }
+            }
+        case .unreadable:
+            ContentUnavailableView(tr("没有权限读这个文件夹"), systemImage: "lock")
+        case .empty:
+            ContentUnavailableView(tr("这个文件夹是空的"), systemImage: "folder")
+        case .nothingTakesSpace:
+            // 0 字节的不列（见 SpaceLens.listed），但它们在，不能说"是空的"
+            ContentUnavailableView(tr("这里的东西都不占空间"), systemImage: "folder",
+                                   description: Text("里面只有空文件、空文件夹或替身"))
+        }
     }
 
     // MARK: - 面包屑
@@ -106,17 +133,21 @@ struct SpaceLensView: View {
         let colors = Dictionary(uniqueKeysWithValues: slices.enumerated().map { i, s in
             (s.id, s.node == nil ? Color.gray : Self.palette[i % Self.palette.count])
         })
-        return HStack(spacing: 0) {
-            donut(slices, colors: colors)
-                .frame(minWidth: 200, idealWidth: 260, maxWidth: 300)
-                .padding(16)
-            Divider()
-            let biggest = max(level.nodes.first?.bytes ?? 1, level.hidden, 1)
-            List {
-                ForEach(SpaceLens.listed(level.nodes)) { node in
-                    row(node, color: colors[node.url.path], total: biggest)
+        let biggest = max(level.nodes.first?.bytes ?? 1, level.hidden, 1)
+        // 环形图占三成左右，剩下的都给列表：窄窗口里名字不用被截成"Applicati…Support"
+        return GeometryReader { geo in
+            HStack(spacing: 0) {
+                donut(slices, colors: colors)
+                    .frame(width: min(300, max(170, geo.size.width * 0.3)))
+                    .padding(16)
+                Divider()
+                List {
+                    ForEach(SpaceLens.listed(level.nodes)) { node in
+                        row(node, color: colors[node.url.path], total: biggest)
+                    }
+                    if level.hidden > 0 { hiddenRow(level.hidden, total: biggest) }
                 }
-                if level.hidden > 0 { hiddenRow(level.hidden, total: biggest) }
+                .layoutPriority(1)
             }
         }
     }
@@ -134,7 +165,9 @@ struct SpaceLensView: View {
                 if let frame = proxy.plotFrame {
                     let rect = geo[frame]
                     VStack(spacing: 2) {
-                        Text(focus?.name ?? currentName).font(.headline).lineLimit(2).multilineTextAlignment(.center)
+                        // 名字一般没有空格（AndroidStudio2025.1），折行会断在字中间：一行放不下先缩小，再从中间省略
+                        Text(focus?.name ?? currentName).font(.headline)
+                            .lineLimit(1).minimumScaleFactor(0.7).truncationMode(.middle)
                         Text(formatBytes(focus?.bytes ?? slices.reduce(0) { $0 + $1.bytes }))
                             .foregroundStyle(.secondary).monospacedDigit()
                     }
@@ -181,7 +214,7 @@ struct SpaceLensView: View {
         HStack(spacing: 8) {
             Circle().fill(Color.gray).frame(width: 8, height: 8)
             Image(systemName: "lock").frame(width: 16, height: 16).foregroundStyle(.secondary)
-            Text("系统保留、快照和读不到的").lineLimit(1).foregroundStyle(.secondary)
+            Text("系统保留、快照和读不到的").lineLimit(1).foregroundStyle(.secondary).layoutPriority(1)
             Spacer()
             GeometryReader { geo in
                 Capsule().fill(Color.gray.opacity(0.5))

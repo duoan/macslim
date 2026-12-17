@@ -8,6 +8,8 @@ struct TrashView: View {
     /// MacSlim 放进废纸篓、现在还在的项目名称（去重），清空前列给用户看。
     @State private var deepCleanTitles: [String] = []
     @State private var entireBytes: Int64?
+    /// 第一次统计完之前不显示数字和"需要权限"：那时 entireBytes 还是 nil，不代表读不了。
+    @State private var loaded = false
     @State private var busy = false
     @State private var confirmPurge = false
     @State private var confirmEmptyAll = false
@@ -19,9 +21,9 @@ struct TrashView: View {
         VStack(alignment: .leading, spacing: 20) {
             GroupBox {
                 VStack(alignment: .leading, spacing: 10) {
-                    row(tr("Mac瘦身放进去的"), formatBytes(deepCleanBytes))
+                    row(tr("Mac瘦身放进去的"), loaded ? formatBytes(deepCleanBytes) : nil)
                     Divider()
-                    row(tr("整个废纸篓"), entireBytes.map(formatBytes) ?? tr("需要完全磁盘访问权限才能查看"))
+                    row(tr("整个废纸篓"), loaded ? entireBytes.map(formatBytes) ?? tr("需要完全磁盘访问权限才能查看") : nil)
                 }
                 .padding(8)
             }
@@ -31,7 +33,7 @@ struct TrashView: View {
                     .disabled(busy || deepCleanBytes == 0)
                 Button("清空整个废纸篓") { confirmEmptyAll = true }
                     .disabled(busy || (entireBytes ?? 0) == 0)
-                if entireBytes == nil {
+                if loaded && entireBytes == nil {
                     Button("去设置") { NSWorkspace.shared.open(Permissions.fullDiskAccessSettings) }
                 }
                 if busy { ProgressView().controlSize(.small) }
@@ -67,11 +69,16 @@ struct TrashView: View {
         }
     }
 
-    private func row(_ title: String, _ value: String) -> some View {
+    /// value 为 nil：还在统计。
+    private func row(_ title: String, _ value: String?) -> some View {
         HStack {
             Text(title)
             Spacer()
-            Text(value).monospacedDigit().foregroundStyle(.secondary)
+            if let value {
+                Text(value).monospacedDigit().foregroundStyle(.secondary)
+            } else {
+                ProgressView().controlSize(.small)
+            }
         }
     }
 
@@ -93,6 +100,7 @@ struct TrashView: View {
         deepCleanBytes = bytes
         deepCleanTitles = titles
         entireBytes = entire
+        loaded = true
     }
 
     private func purge(all: Bool) async {

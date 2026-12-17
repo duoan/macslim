@@ -17,6 +17,22 @@
         }
       }
     },
+    "\n\n%@ 还开着，这次跳过，退出后再清。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\n\nStill open, so skipped this time: %@. Quit and clean again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\n\n%@ 还开着，这次跳过，退出后再清。"
+          }
+        }
+      }
+    },
     "\n\nChrome 的设置文件会先备份。以后想用，可以在 Chrome 设置 › 系统 › 端侧 AI 里再打开。": {
       "localizations": {
         "en": {
@@ -29,22 +45,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "\n\nChrome 的设置文件会先备份。以后想用，可以在 Chrome 设置 › 系统 › 端侧 AI 里再打开。"
-          }
-        }
-      }
-    },
-    "\n\nClaude 正在用，它的缓存这次跳过。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "\n\nClaude is in use, so its cache is skipped this time."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "\n\nClaude 正在用，它的缓存这次跳过。"
           }
         }
       }
@@ -313,22 +313,6 @@
         }
       }
     },
-    "%@ 的数据": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ data"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 的数据"
-          }
-        }
-      }
-    },
     "%@ 的残留文件": {
       "localizations": {
         "en": {
@@ -449,6 +433,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@没有退出"
+          }
+        }
+      }
+    },
+    "%@的数据": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ data"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@的数据"
           }
         }
       }
@@ -2941,6 +2941,22 @@
         }
       }
     },
+    "可能在别的地方被删掉或移走了。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It may have been deleted or moved somewhere else."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可能在别的地方被删掉或移走了。"
+          }
+        }
+      }
+    },
     "可能有没保存的内容。先退出%@再点一次，什么都还没删。": {
       "localizations": {
         "en": {
@@ -3161,6 +3177,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "和 %@ 比少了 %@"
+          }
+        }
+      }
+    },
+    "回到 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回到 %@"
           }
         }
       }
@@ -3609,6 +3641,34 @@
           "stringUnit": {
             "state": "translated",
             "value": "已恢复"
+          }
+        }
+      }
+    },
+    "已恢复 %lld 项": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Restored %lld item"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Restored %lld items"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已恢复 %lld 项"
           }
         }
       }
@@ -5593,6 +5653,38 @@
         }
       }
     },
+    "没有清理：%@ 没能移到废纸篓": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was cleaned. Couldn't move to the Trash: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有清理：%@ 没能移到废纸篓"
+          }
+        }
+      }
+    },
+    "没有清理：%@ 还开着，退出后再试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was cleaned. Still open: %@. Quit and try again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有清理：%@ 还开着，退出后再试"
+          }
+        }
+      }
+    },
     "没有装 Chrome": {
       "localizations": {
         "en": {
@@ -6393,22 +6485,6 @@
         }
       }
     },
-    "系统锁定": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Locked by macOS"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "系统锁定"
-          }
-        }
-      }
-    },
     "继续清理": {
       "localizations": {
         "en": {
@@ -6713,6 +6789,22 @@
         }
       }
     },
+    "这个文件夹已经不在了": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This folder no longer exists"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个文件夹已经不在了"
+          }
+        }
+      }
+    },
     "这个文件夹是空的": {
       "localizations": {
         "en": {
@@ -6905,6 +6997,22 @@
         }
       }
     },
+    "这里的东西都不占空间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing here takes up space"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里的东西都不占空间"
+          }
+        }
+      }
+    },
     "连接对应设备时会重新生成": {
       "localizations": {
         "en": {
@@ -7029,6 +7137,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "都是缓存，系统和程序用到时会自动重新生成；正在运行的程序的缓存不动"
+          }
+        }
+      }
+    },
+    "里面只有空文件、空文件夹或替身": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It only holds empty files, empty folders or links"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "里面只有空文件、空文件夹或替身"
           }
         }
       }
@@ -7353,6 +7477,34 @@
         }
       }
     },
+    "（共 %lld 个文件和文件夹）。": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " (%lld file or folder in all)."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " (%lld files and folders in all)."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（共 %lld 个文件和文件夹）。"
+          }
+        }
+      }
+    },
     "（已卸载）": {
       "localizations": {
         "en": {
@@ -7369,18 +7521,34 @@
         }
       }
     },
-    "（没清：%@ 还开着）": {
+    "（没清：%@ 还开着，退出后再试）": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": " (Skipped: %@ still open)"
+            "value": " (Not cleaned, still open: %@. Quit and try again)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "（没清：%@ 还开着）"
+            "value": "（没清：%@ 还开着，退出后再试）"
+          }
+        }
+      }
+    },
+    "（没能移到废纸篓：%@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " (Couldn't move to the Trash: %@)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（没能移到废纸篓：%@）"
           }
         }
       }

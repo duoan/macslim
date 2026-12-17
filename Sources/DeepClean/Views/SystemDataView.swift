@@ -16,6 +16,8 @@ struct SystemDataView: View {
     @State private var appleAI: Bool?
     @State private var busy: String?
     @State private var message: String?
+    /// 什么都没做成（比如应用都还开着）：不用绿色的对勾。
+    @State private var messageIsWarning = false
     @State private var confirmChrome = false
     @State private var confirmRuntime: SimulatorRuntime?
     @State private var appCaches: [(item: CleanItem, bytes: Int64)] = []
@@ -32,13 +34,14 @@ struct SystemDataView: View {
     }
 
     var body: some View {
-        List {
+        // 分组的 Form，不用 List：List 的节头滚动时钉在顶上、盖住下面的内容，节脚也只显示一行
+        Form {
             Section {
                 Text("系统设置里的\"系统数据\"是个杂项：不属于应用、文稿、照片的都算在里面，所以一直在涨。下面先把能关的占空间功能一键关掉，再把剩下的拆开说清楚。")
                     .foregroundStyle(.secondary)
                 if let message {
-                    Label(message, systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
+                    Label(message, systemImage: messageIsWarning ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                        .foregroundStyle(messageIsWarning ? Color.orange : Color.green)
                 }
                 if let change, change.total != 0 {
                     growthBanner(change)
@@ -57,7 +60,6 @@ struct SystemDataView: View {
                 } header: {
                     Text("苹果自带应用的数据")
                 } footer: {
-                    // 不固定高度的话，英文在节脚里只显示一行，后半句被截掉
                     Text("这些应用是 macOS 自带的，删不掉；不用它们的话，可以把它们在这台 Mac 上的数据整个删掉。会先退出应用，文件先进废纸篓。")
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -82,6 +84,7 @@ struct SystemDataView: View {
                 }
             }
         }
+        .formStyle(.grouped)
         .toolbar {
             Button("重新测量", systemImage: "arrow.clockwise") { Task { await load() } }
                 .disabled(measuring || busy != nil)
@@ -94,7 +97,7 @@ struct SystemDataView: View {
             Text(chromeConfirmText)
         }
         .confirmationDialog("清理应用内缓存？", isPresented: $confirmAppCaches, titleVisibility: .visible) {
-            Button("清理 \(formatBytes(appCachesTotal))") { Task { await cleanAppCaches() } }
+            Button("清理 \(formatBytes(appCachesToClean))") { Task { await cleanAppCaches() } }
             Button("取消", role: .cancel) {}
         } message: {
             Text(appCachesConfirmText)
@@ -127,18 +130,27 @@ struct SystemDataView: View {
 
     private var appCachesTotal: Int64 { appCaches.reduce(0) { $0 + $1.bytes } }
 
+    /// 哪些应用会先退出、清完再打开，哪些开着却不能退出、这次跳过。
+    private var appCachesPlan: AppCacheCleanup.Plan {
+        AppCacheCleanup(quitter: model.env.appQuitter, cleaner: model.env.makeCleaner(extraSoftPaths: []))
+            .plan(appCaches.map(\.item), running: model.runningBundleIDs)
+    }
+
+    /// 跳过的不算在"清理 …"里。
+    private var appCachesToClean: Int64 {
+        let skipped = Set(appCachesPlan.skip.map(\.id))
+        return appCaches.filter { !skipped.contains($0.item.id) }.reduce(0) { $0 + $1.bytes }
+    }
+
     private var appCachesConfirmText: String {
-        let quitter = model.env.appQuitter
-        let owners = appCaches.flatMap(\.item.ownerBundleIDs)
-        let toQuit = appCaches.filter { entry in
-            entry.item.ownerBundleIDs.contains { quitter.isRunning($0) && !AppCacheCleanup.neverQuit.contains($0.lowercased()) }
-        }.map { appName($0.item) }
-        let kept = owners.contains { quitter.isRunning($0) && AppCacheCleanup.neverQuit.contains($0.lowercased()) }
+        let plan = appCachesPlan
         var text = tr("把这些应用的网页、图形和脚本缓存移到废纸篓，聊天记录、登录和设置不动。")
-        if !toQuit.isEmpty {
-            text += tr("\n\n会先退出 \(toQuit.joined(separator: tr("、")))，清完自动重新打开。")
+        if !plan.quit.isEmpty {
+            text += tr("\n\n会先退出 \(plan.quit.map(appName).joined(separator: tr("、")))，清完自动重新打开。")
         }
-        if kept { text += tr("\n\nClaude 正在用，它的缓存这次跳过。") }
+        if !plan.skip.isEmpty {
+            text += tr("\n\n\(plan.skip.map(appName).joined(separator: tr("、"))) 还开着，这次跳过，退出后再清。")
+        }
         return text
     }
 
@@ -166,7 +178,10 @@ struct SystemDataView: View {
                               : tr("飞书、VS Code 这类应用存在自己文件夹里的网页和图形缓存，算在\"系统数据\"里。") + "\n" + top,
                           bytes: appCachesTotal) {
             if !appCaches.isEmpty {
-                actionButton(id: "appcache", title: tr("清理")) { confirmAppCaches = true }
+                actionButton(id: "appcache", title: tr("清理")) {
+                    model.refreshRunningApps()
+                    confirmAppCaches = true
+                }
             }
         }
     }
@@ -228,7 +243,8 @@ struct SystemDataView: View {
             if appleAI == true {
                 Button("打开设置") { NSWorkspace.shared.open(AppleIntelligence.settingsURL) }
             } else {
-                Badge(text: appleAI == false ? tr("已关闭") : tr("系统锁定"), color: appleAI == false ? .green : .gray)
+                // 和下面"系统数据里都有什么"里同一块的标签一样
+                Badge(text: appleAI == false ? tr("已关闭") : tr("系统管理"), color: appleAI == false ? .green : .gray)
             }
         }
     }
@@ -361,7 +377,7 @@ struct SystemDataView: View {
 
     private func disableChromeAI() async {
         busy = "chrome"
-        message = nil
+        clearMessage()
         let env = model.env
         model.refreshRunningApps()
         let toggle = ChromeAISwitch(ai: ChromeOnDeviceAI(home: env.home), quitter: env.appQuitter,
@@ -385,7 +401,7 @@ struct SystemDataView: View {
 
     private func removeData(of app: AppleAppData) async {
         busy = app.id
-        message = nil
+        clearMessage()
         let env = model.env
         switch await AppleApps.remove(app, quitter: env.appQuitter, cleaner: env.makeCleaner(extraSoftPaths: [])) {
         case .done(let freed, let failed):
@@ -406,7 +422,7 @@ struct SystemDataView: View {
 
     private func delete(_ runtime: SimulatorRuntime) async {
         busy = runtime.id
-        message = nil
+        clearMessage()
         let report = await model.clean([runtime.deleteItem], origin: .manual)
         switch report.outcomes.first?.status {
         case .done: message = tr("已删除 \(runtime.name) 模拟器系统，腾出 \(formatBytes(runtime.bytes))")
@@ -430,15 +446,13 @@ struct SystemDataView: View {
 
     private func cleanAppCaches() async {
         busy = "appcache"
-        message = nil
+        clearMessage()
         let env = model.env
         model.refreshRunningApps()
         let cleanup = AppCacheCleanup(quitter: env.appQuitter, cleaner: env.makeCleaner(extraSoftPaths: []))
         let result = await cleanup.run(appCaches.map(\.item))
-        message = tr("应用内缓存 \(formatBytes(result.freed)) 已移到废纸篓。到\"废纸篓\"页清空就能腾出空间")
-        if !result.skipped.isEmpty {
-            message! += tr("（没清：\(result.skipped.map { $0.components(separatedBy: " · ").first ?? $0 }.joined(separator: tr("、"))) 还开着）")
-        }
+        message = result.message
+        messageIsWarning = result.cleaned == 0
         busy = nil
         await model.diskChanged()
         await load()
@@ -446,12 +460,17 @@ struct SystemDataView: View {
 
     private func cleanLeftovers() async {
         busy = "leftovers"
-        message = nil
+        clearMessage()
         // 和一键瘦身一样按规则清：受保护的（聊天记录之类）即使猜错了也不会被删
         let report = await model.clean(leftovers.map(\.item), origin: .rule)
         message = tr("已卸载应用留下的 \(formatBytes(report.bytes)) 已移到废纸篓。到\"废纸篓\"页清空就能腾出空间")
         busy = nil
         await load()
+    }
+
+    private func clearMessage() {
+        message = nil
+        messageIsWarning = false
     }
 
     private func showAlert(_ title: String, _ text: String) {

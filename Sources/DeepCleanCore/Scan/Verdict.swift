@@ -33,7 +33,12 @@ enum Verdict {
     }
 }
 
-/// "1.2 GB" 这样的大小文字（十进制，和 Finder 一致）。
+/// "1.2 GB" 这样的大小文字（十进制，和 Finder 一致）。0 写成"0 KB"：系统默认写成英文的"Zero KB"。
 public func formatBytes(_ bytes: Int64) -> String {
-    ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    guard bytes == 0 else { return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
+    let formatter = ByteCountFormatter()
+    formatter.countStyle = .file
+    formatter.allowedUnits = .useKB
+    formatter.allowsNonnumericFormatting = false
+    return formatter.string(fromByteCount: 0)
 }

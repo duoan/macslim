@@ -116,4 +116,12 @@ final class StubbornQuitter: AppQuitting, @unchecked Sendable {
         guard case .stillRunning = result else { Issue.record("应该什么都不删：\(result)"); return }
         #expect(FileSystem.lexists(h.url("Library/Mail/V10")))
     }
+
+    /// 清理记录里的标题和横幅一样写"音乐的数据"，中间没有空格。
+    @Test func itemTitleHasNoStraySpace() throws {
+        let h = try TempHome()
+        try fill(h)
+        let music = try #require(AppleApps.scan(home: h.root).first { $0.id == "com.apple.Music" })
+        #expect(music.item.title == "音乐的数据")
+    }
 }

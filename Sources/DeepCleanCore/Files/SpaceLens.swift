@@ -35,6 +35,18 @@ public struct SpaceSlice: Identifiable, Hashable, Sendable {
     }
 }
 
+/// 一层里没有可画、可列的东西时，为什么没有。
+public enum SpaceEmptyState: Equatable, Sendable {
+    /// 文件夹本身已经不在了（在别处删掉、移走了）。
+    case gone
+    /// 没有权限读。
+    case unreadable
+    /// 真的什么都没有。
+    case empty
+    /// 有东西，但都不占空间（空文件、空文件夹、符号链接），列表里不列。
+    case nothingTakesSpace
+}
+
 public enum SpaceLens {
     /// 整个磁盘时不量的地方：/dev 是设备，/home /net 是自动挂载（会卡住），/Volumes 是别的盘，
     /// /System/Volumes 是同一块盘的其他卷（数据卷已经通过 /Users、/Applications 这些算过了），
@@ -53,13 +65,14 @@ public enum SpaceLens {
 
     /// 直接子项（包括隐藏项），各自递归测量（并发），按大小从大到小。skipping 里的路径不量。
     /// 测量不跨卷（见 DiskUsage），所以从 / 开始时系统卷和数据卷各算各的，不会重复。
+    /// 列不出内容时分两种：文件夹已经不在了（gone，在别处删了），和没有权限读（unreadable 里是它自己）。
     /// progress：每量完一个子项（最多每 progressInterval 一次）报告已经量完的（从大到小）和还在量的名字。
     public static func children(of url: URL, skipping: Set<String> = [], progressInterval: Duration = .milliseconds(250),
                                 progress: (@Sendable (_ done: [SpaceNode], _ pending: [String]) async -> Void)? = nil)
-        async -> (nodes: [SpaceNode], unreadable: [URL]) {
+        async -> (nodes: [SpaceNode], unreadable: [URL], gone: Bool) {
         let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey]
         guard let all = try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: keys) else {
-            return ([], [url])
+            return isGone(url) ? ([], [], true) : ([], [url], false)
         }
         // 路径都从传进来的 url 拼出来（contentsOfDirectory 可能把 /var 写成 /private/var），和 skipping 对得上
         let parent = url.standardizedFileURL.path
@@ -92,14 +105,46 @@ public enum SpaceLens {
                 }
             }
             nodes.sort { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.name < $1.name }
-            return (nodes, unreadable.sorted { $0.path < $1.path })
+            return (nodes, unreadable.sorted { $0.path < $1.path }, false)
         }
     }
 
-    /// 列表里显示的子项：0 字节的（空文件夹、清理后剩下的空壳）不列，列出来只是一排 0 KB。
+    /// 列表里显示的子项：0 字节的（空文件夹、清理后剩下的空壳、符号链接）不列，列出来只是一排 0 KB。
     /// 读不到的子项也是 0 字节，它们在列表下面的"没有权限读"里单独说。
+    /// 一项都不列的文件夹不一定是空的，见 emptyState。
     public static func listed(_ nodes: [SpaceNode]) -> [SpaceNode] {
         nodes.filter { $0.bytes > 0 }
+    }
+
+    /// 文件夹不在了，或者原地换成了文件。没有权限查（上一层不让进）不算不在。
+    private static func isGone(_ url: URL) -> Bool {
+        var st = stat()
+        guard lstat(url.path, &st) == 0 else { return errno == ENOENT || errno == ENOTDIR }
+        return (st.st_mode & S_IFMT) != S_IFDIR
+    }
+
+    /// 这一层量完了却没有东西可画、可列时，界面上怎么说（nil 表示有东西）。
+    /// 有子项、只是都是 0 字节（列表里不列）时不能说"是空的"。
+    public static func emptyState(nodes: [SpaceNode], unreadable: [URL], gone: Bool,
+                                  hidden: Int64 = 0) -> SpaceEmptyState? {
+        if gone { return .gone }
+        guard listed(nodes).isEmpty, hidden == 0 else { return nil }
+        if !unreadable.isEmpty { return .unreadable }
+        return nodes.isEmpty ? .empty : .nothingTakesSpace
+    }
+
+    /// 点进去的路径里还在的那一段：某一层在别处删掉了，就退回到它上面还在的那一层。
+    public static func existing(_ stack: [URL]) -> [URL] {
+        Array(stack.prefix { FileSystem.isRealDirectory($0) })
+    }
+
+    /// a 和 b 是同一个文件夹，或者一个在另一个里面。重新量了 b 之后，同一条路径上 a 的结果都过时了：
+    /// 上面各层的大小里包括 b，下面各层就在 b 里面。
+    public static func sameBranch(_ a: URL, _ b: URL) -> Bool {
+        let x = a.standardizedFileURL.pathComponents
+        let y = b.standardizedFileURL.pathComponents
+        let n = min(x.count, y.count)
+        return x.prefix(n) == y.prefix(n)
     }
 
     /// 最多 maxSlices 块；占比小于 minFraction 的和放不下的，合成一块"其他"。各块之和等于全部子项之和，

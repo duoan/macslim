@@ -9,6 +9,18 @@ public enum RestoreOutcome: Hashable, Sendable {
     case failed(HistoryRecord, String)
 }
 
+extension RestoreOutcome {
+    /// 恢复结果的第一句。和清理记录里的"等 N 项"一样按项目算；一项有好几个路径时，把文件和文件夹数另外写出来。
+    public static func summary(_ outcomes: [RestoreOutcome]) -> String {
+        let restored = outcomes.compactMap { outcome -> HistoryRecord? in
+            if case .restored(let record) = outcome { record } else { nil }
+        }
+        let items = HistoryRecord.itemCount(restored)
+        guard restored.count != items else { return tr("已恢复 \(items) 项。") }
+        return tr("已恢复 \(items) 项") + tr("（共 \(restored.count) 个文件和文件夹）。")
+    }
+}
+
 public struct PurgeResult: Sendable, Equatable {
     public var bytes: Int64
     public var failures: [String]
