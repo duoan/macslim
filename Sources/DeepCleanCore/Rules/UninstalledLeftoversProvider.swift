@@ -10,19 +10,22 @@ public struct UninstalledLeftoversProvider: ItemProvider {
     let ownName: String
     let commandExists: @Sendable (String, URL) -> Bool
     let profileSearchBudget: Int
+    let systemBundleDirs: Bool
 
     /// isRegistered：系统还知道有这个应用（装在别处、Xcode 编出来的都算）。
     /// commandExists：这个命令行工具还装着（Homebrew、npm、uv、~/.local/bin……）。
     /// profileSearchBudget：找浏览器资料时每个应用最多看多少个目录项。
+    /// systemBundleDirs：家目录以外的输入法、设置面板也算装着（测试家目录不看系统的）。
     public init(minimumBytes: Int64 = 5_000_000, ownName: String = NSUserName(),
                 isRegistered: @escaping @Sendable (String) -> Bool = UninstalledLeftoversProvider.launchServicesKnows,
                 commandExists: @escaping @Sendable (String, URL) -> Bool = UninstalledLeftoversProvider.commandInstalled,
-                profileSearchBudget: Int = 20_000) {
+                profileSearchBudget: Int = 20_000, systemBundleDirs: Bool = true) {
         self.minimumBytes = minimumBytes
         self.isRegistered = isRegistered
         self.ownName = ownName.lowercased()
         self.commandExists = commandExists
         self.profileSearchBudget = profileSearchBudget
+        self.systemBundleDirs = systemBundleDirs
     }
 
     /// 在常见的安装位置找这个命令（坏掉的链接不算）。
@@ -213,7 +216,7 @@ public struct UninstalledLeftoversProvider: ItemProvider {
 
     public func items(in env: ScanEnvironment) async throws -> ProviderOutput {
         guard env.hasFullDiskAccess else { return ProviderOutput(items: [], softPaths: []) }
-        let extra = Self.extraBundleDirs.flatMap { path -> [String] in
+        let extra = Self.extraBundleDirs.filter { systemBundleDirs || !$0.hasPrefix("/") }.flatMap { path -> [String] in
             let dir = path.hasPrefix("/") ? URL(filePath: path) : env.home.appending(path: path, directoryHint: .isDirectory)
             return LibraryCachesProvider.children(of: dir).compactMap { Self.bundleID(of: dir.appending(path: $0)) }
         }

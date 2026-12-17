@@ -3,7 +3,7 @@
 #   scripts/make-demo-home.sh /tmp/macslim-demo
 #   open -n build/MacSlim.app --env DEEPCLEAN_HOME=/tmp/macslim-demo --args -AppleLanguages "(en)"
 # 大文件都是 APFS 克隆（cp -c）：界面上显示几十 GB，实际只占约 350 MB 磁盘。
-# 演示用的应用（应用卸载页）从本机 /Applications 里复制图标和 Info.plist，本机没装的就跳过。
+# 演示用的应用（应用卸载页）从本机 /Applications 里复制图标和 Info.plist，本机没装的就跳过（PyCharm 例外，见下面）。
 set -euo pipefail
 ROOT="${1:?用法：make-demo-home.sh <新目录>}"
 MARKER="Library/.macslim-demo"   # 应用看到它就知道是演示（界面上不提"测试家目录"）
@@ -163,6 +163,16 @@ for f in Docker.dmg Figma.dmg Zoom.pkg; do
     quarantine "Downloads/$f"
 done
 # ── 应用（应用卸载页）：复制本机应用的图标和 Info.plist ──
+# 测试家目录里"装没装"只看这里的 Applications（不问本机）。PyCharm 本机没装也造一个：
+# 靠它的 product-info.json 认出 2026.3 是正在用的版本，更早的才是旧版本
+PYCHARM="Applications/PyCharm.app/Contents"
+mkdir -p "$PYCHARM/MacOS" "$PYCHARM/Resources"
+/usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string com.jetbrains.pycharm" -c "Add :CFBundleName string PyCharm" \
+    -c "Add :CFBundleExecutable string pycharm" -c "Add :CFBundleIconFile string pycharm.icns" "$PYCHARM/Info.plist" >/dev/null
+printf '%s' '{"name":"PyCharm","dataDirectoryName":"PyCharm2026.3"}' > "$PYCHARM/Resources/product-info.json"
+[ -e /Applications/PyCharm.app/Contents/Resources/pycharm.icns ] && cp /Applications/PyCharm.app/Contents/Resources/pycharm.icns "$PYCHARM/Resources/"
+cp /usr/bin/true "$PYCHARM/MacOS/pycharm"
+fill "$PYCHARM/Resources/assets" 900
 for app in "Visual Studio Code" "Google Chrome" "Obsidian" "VLC" "OBS" "Zotero" "Rectangle" "Tailscale"; do
     src="/Applications/$app.app"
     [ -d "$src" ] || continue

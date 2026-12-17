@@ -22,18 +22,28 @@ public enum CommandLineTool {
         return .scan(paths: paths)
     }
 
-    /// 扫哪里：设置了 DEEPCLEAN_HOME 时和应用一样只扫那个测试用的家目录（也不跑 brew 之类的命令），否则扫真的家目录。
-    public static func scanSetup(processEnvironment: [String: String] = ProcessInfo.processInfo.environment)
+    public enum SetupError: Error, Equatable {
+        /// DEEPCLEAN_HOME 指向的文件夹不存在（或者不是文件夹）。
+        case missingTestHome(String)
+    }
+
+    /// 扫哪里：设置了 DEEPCLEAN_HOME 时和应用一样只扫那个测试用的家目录（不跑 brew 之类的命令，"装没装"只看它自己），
+    /// 否则扫真的家目录。DEEPCLEAN_HOME 指向的文件夹不存在时报错，不当成一个空的家目录去扫。
+    public static func scanSetup(processEnvironment: [String: String] = ProcessInfo.processInfo.environment,
+                                 runningApps: any RunningAppsProviding = WorkspaceRunningApps()) throws(SetupError)
         -> (env: ScanEnvironment, scanner: Scanner) {
-        guard let fixture = processEnvironment["DEEPCLEAN_HOME"], !fixture.isEmpty else {
+        guard let home = AppEnvironment.testHome(processEnvironment: processEnvironment) else {
             return (ScanEnvironment.live(), Scanner.live())
         }
-        let home = URL(filePath: fixture, directoryHint: .isDirectory).resolvingSymlinksInPath()
-        let appDirs = [home.appending(path: "Applications", directoryHint: .isDirectory)]
-        let env = ScanEnvironment(home: home, applicationsDirs: appDirs, installedApps: InstalledApps.scan(dirs: appDirs),
-                                  hasFullDiskAccess: Permissions.hasFullDiskAccess(probes: Permissions.liveProbes(home: home)),
-                                  commandRunner: ProcessCommandRunner(), now: Date())
-        return (env, Scanner.live(includeCommands: false))
+        guard FileSystem.isRealDirectory(home) else { throw SetupError.missingTestHome(processEnvironment["DEEPCLEAN_HOME"] ?? "") }
+        return (ScanEnvironment.fixture(home: home, runningApps: runningApps),
+                Scanner.fixture(home: home, searchPath: processEnvironment["PATH"]))
+    }
+
+    public static func message(for error: SetupError) -> String {
+        switch error {
+        case .missingTestHome(let path): tr("DEEPCLEAN_HOME 指向的文件夹不存在：\(path)")
+        }
     }
 
     public static func usage() -> String {
