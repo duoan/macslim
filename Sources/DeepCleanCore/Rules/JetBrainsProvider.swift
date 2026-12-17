@@ -139,7 +139,7 @@ public struct JetBrainsProvider: ItemProvider {
         }
         let ideaID = Self.bundleIDs["IntelliJIdea"]!
         // 装着的 IntelliJ IDEA 还没有自己的设置文件夹（新装的、还没打开过）：第一次打开时会从社区版的设置导入，
-        // 社区版的设置先不替用户勾。只有装着的那个版本（或者更新的）的设置文件夹才算它自己的：更旧的是以前装过的版本留下的。
+        // 社区版的设置先不替用户勾。只有装着的那个版本的设置文件夹才算它自己的：更旧的、更新的都是以前装过的版本留下的。
         // 不知道装着的是哪个版本时，说不准它打开过没有：社区版的设置一样不替用户勾
         var communityAwaitsImport = false
         var ideaVersionUnknown = false
@@ -150,7 +150,7 @@ public struct JetBrainsProvider: ItemProvider {
             ideaVersionUnknown = newestInstalled == nil
             let hasOwnSettings = newestInstalled.map { newest in
                 found.contains { version, roots in
-                    version.product == "IntelliJIdea" && roots[Self.supportRoot] != nil && !(version < newest)
+                    version.product == "IntelliJIdea" && roots[Self.supportRoot] != nil && !(version < newest) && !(newest < version)
                 }
             } ?? false
             communityAwaitsImport = !hasOwnSettings

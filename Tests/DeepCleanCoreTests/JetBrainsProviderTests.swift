@@ -394,10 +394,12 @@ import Testing
 
     /// 只有装着的版本（或者更新的）的设置文件夹才算 IntelliJ IDEA 自己的：装着 2025.3、只有更旧的 IntelliJIdea2023.1
     /// （以前装过的版本留下的）时它还没打开过，社区版的设置不预勾；有了 2025.3 的设置文件夹以后才照常预勾。
-    @Test func onlySettingsOfTheInstalledIdeaVersionOrNewerCount() async throws {
+    @Test func onlySettingsOfTheInstalledIdeaVersionCount() async throws {
         let h = try TempHome()
         let idea = try ide(h, "IntelliJ IDEA", bundleID: "com.jetbrains.intellij", dataDir: "IntelliJIdea2025.3")
         try h.file("\(support)/IntelliJIdea2023.1/options/x.xml", bytes: 100)
+        // 更新的版本留下的（装过又换回旧版）也不算：装着的 2025.3 第一次打开时还是会从社区版导入
+        try h.file("\(support)/IntelliJIdea2026.1/options/x.xml", bytes: 100)
         try h.file("\(caches)/IdeaIC2025.2/caches/x", bytes: 10_000)
         try h.file("\(support)/IdeaIC2025.2/options/ide.general.xml", bytes: 1_000)
         let settings = h.url("\(support)/IdeaIC2025.2")
