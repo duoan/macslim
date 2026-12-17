@@ -345,6 +345,22 @@
         }
       }
     },
+    "%@ 的草稿和数据库控制台": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ scratches and database consoles"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 的草稿和数据库控制台"
+          }
+        }
+      }
+    },
     "%@ 等 %lld 项": {
       "localizations": {
         "en": {
@@ -1049,6 +1065,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Corepack 缓存"
+          }
+        }
+      }
+    },
+    "DEEPCLEAN_HOME 指向的文件夹不存在：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder DEEPCLEAN_HOME points to doesn't exist: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DEEPCLEAN_HOME 指向的文件夹不存在：%@"
           }
         }
       }
@@ -2313,6 +2345,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "位置"
+          }
+        }
+      }
+    },
+    "你在 %@ 里写的草稿（scratches）和数据库控制台（consoles），没有别的备份。确定不要了再勾上": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scratch files and database consoles you wrote in %@. There's no other copy. Tick them only if you're sure you don't need them"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你在 %@ 里写的草稿（scratches）和数据库控制台（consoles），没有别的备份。确定不要了再勾上"
           }
         }
       }
@@ -5429,6 +5477,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "没找到 %@ 这个应用，像是已经卸载了，留下的缓存没用了"
+          }
+        }
+      }
+    },
+    "没找到 %@。这里文件太多，没法确认有没有它保存的密码和浏览记录，所以不替你勾。确定不要了再勾上": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wasn't found. There are too many files here to check for saved passwords and browsing history, so it isn't selected for you. Tick it only if you're sure you don't need it"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没找到 %@。这里文件太多，没法确认有没有它保存的密码和浏览记录，所以不替你勾。确定不要了再勾上"
           }
         }
       }

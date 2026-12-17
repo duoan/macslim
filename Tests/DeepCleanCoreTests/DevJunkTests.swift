@@ -403,6 +403,32 @@ private func git(_ dir: URL, _ arguments: String...) throws {
         }
     }
 
+    /// 坏掉的 .git/index（改了几个字节、截断、条目数乱写、扩展长度离谱）读的时候都不会崩；读不全的就当全都被管着。
+    @Test func mangledGitIndexNeverCrashes() {
+        var rng = SystemRandomNumberGenerator()
+        let base = gitIndex(version: 2, ["a/build/x", "b/node_modules/y/index.js", "c/target/debug/z", String(repeating: "d", count: 300)])
+        var unreadable = 0
+        for round in 0..<20_000 {
+            var bytes = [UInt8](base)
+            switch round % 4 {
+            case 0:  // flip a few bytes
+                for _ in 0..<Int.random(in: 1...6, using: &rng) {
+                    bytes[Int.random(in: 0..<bytes.count, using: &rng)] = UInt8.random(in: 0...255, using: &rng)
+                }
+            case 1:  // truncate
+                bytes = Array(bytes.prefix(Int.random(in: 0..<bytes.count, using: &rng)))
+            case 2:  // huge entry count / version 4 with junk varints
+                bytes[4..<8] = [0, 0, 0, UInt8.random(in: 2...5, using: &rng)][...]
+                bytes[8..<12] = [UInt8.random(in: 0...255, using: &rng), 0xFF, 0xFF, 0xFF][...]
+            default:  // random extension block with a giant length
+                bytes = Array(bytes.dropLast(20)) + Array("TREE".utf8) + [0xFF, 0xFF, 0xFF, 0xF0] + Array(repeating: 0, count: 20)
+            }
+            let ok = GitIndex.forEachPath(in: Data(bytes)) { _ in true }
+            if !ok { unreadable += 1 }
+        }
+        #expect(unreadable > 0)
+    }
+
     /// 在 Mac瘦身 里把 node_modules 移到废纸篓再恢复，项目文件夹自己的修改时间就变成了现在：
     /// 这不是在改项目。只看文件的修改时间，不看文件夹的。
     @Test func restoringArtifactsDoesNotMakeProjectLookActive() async throws {

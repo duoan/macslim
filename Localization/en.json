@@ -25,6 +25,7 @@
 "%@ 正在运行，需先退出": "%@ is running. Quit it first",
 "%@ 的数据": "%@ data",
 "%@ 的残留文件": "Leftover files of %@",
+"%@ 的草稿和数据库控制台": "%@ scratches and database consoles",
 "%@ 等 %lld 项": [
 "%@ (%lld item in total)",
 "%@ (%lld items in total)"
@@ -76,6 +77,7 @@
 "CocoaPods 缓存": "CocoaPods cache",
 "Composer 缓存（PHP）": "Composer cache (PHP)",
 "Corepack 缓存": "Corepack cache",
+"DEEPCLEAN_HOME 指向的文件夹不存在：%@": "The folder DEEPCLEAN_HOME points to doesn't exist: %@",
 "Dart / Flutter 包缓存": "Dart / Flutter package cache",
 "Deno 缓存": "Deno cache",
 "Docker 停止的容器": "Docker stopped containers",
@@ -155,6 +157,7 @@
 "以下项目会被直接删除，无法恢复：": "These items will be deleted right away and can't be restored:",
 "会自动重建": "Rebuilt automatically",
 "位置": "Location",
+"你在 %@ 里写的草稿（scratches）和数据库控制台（consoles），没有别的备份。确定不要了再勾上": "Scratch files and database consoles you wrote in %@. There's no other copy. Tick them only if you're sure you don't need them",
 "信息": "Messages",
 "信息 · 收发过的图片、视频和文件": "Messages · photos, videos and files from chats",
 "信息 · 预览缩略图": "Messages · preview thumbnails",
@@ -370,6 +373,7 @@
 "沙盒应用数据": "Sandboxed app data",
 "没开 iCloud 云备份的话，这可能是设备唯一的备份。下次连接 Mac 时可以重新备份": "If iCloud Backup is off, this may be the device's only backup. You can back up again next time you connect it",
 "没找到 %@ 这个应用，像是已经卸载了，留下的缓存没用了": "%@ isn't installed anymore, so its leftover cache is of no use",
+"没找到 %@。这里文件太多，没法确认有没有它保存的密码和浏览记录，所以不替你勾。确定不要了再勾上": "%@ wasn't found. There are too many files here to check for saved passwords and browsing history, so it isn't selected for you. Tick it only if you're sure you don't need it",
 "没找到 %@，但它可能装在 Mac瘦身找不到的地方。%@ 里有它的设置、登录信息和历史记录，可能还有你自己写的配置，所以不替你勾": "%1$@ wasn't found, but it may be installed somewhere MacSlim doesn't look. %2$@ holds its settings, logins and history, and maybe configuration you wrote yourself, so it isn't selected for you",
 "没找到 %@，但最近几天还有程序在改这些文件，可能还在用（比如装在外接磁盘上）。确定不用了再勾上": "%@ wasn't found, but something changed these files in the last few days, so it may still be in use (for example, installed on an external disk). Tick it only if you're sure",
 "没找到 %@，但这里有它保存的密码、书签和浏览记录，所以不替你勾。确定不要了再勾上": "%@ wasn't found, but this holds its saved passwords, bookmarks and browsing history, so it isn't selected for you. Tick it only if you're sure you don't need them",
