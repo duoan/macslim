@@ -47,7 +47,29 @@ public enum SpaceEmptyState: Equatable, Sendable {
     case nothingTakesSpace
 }
 
+/// 地图上方面包屑里各层怎么摆。数字是层：0 是根，i 是点进去的第 i 层，最后一个是当前这一层。
+/// leading 和 trailing 直接显示，hidden 收进它们中间的"…"菜单（空的就没有菜单）。
+public struct SpaceBreadcrumb: Equatable, Sendable {
+    public var leading: [Int]
+    public var hidden: [Int]
+    public var trailing: [Int]
+
+    public init(leading: [Int], hidden: [Int], trailing: [Int]) {
+        self.leading = leading
+        self.hidden = hidden
+        self.trailing = trailing
+    }
+}
+
 public enum SpaceLens {
+    /// 当前在第 depth 层（0 是根）。collapsed（一行放不下）时只留根、上一层和当前这一层，
+    /// 中间几层收进菜单；没有中间层可收时和不收一样。
+    public static func breadcrumb(depth: Int, collapsed: Bool) -> SpaceBreadcrumb {
+        let all = Array(0...max(depth, 0))
+        guard collapsed, depth >= 3 else { return SpaceBreadcrumb(leading: all, hidden: [], trailing: []) }
+        return SpaceBreadcrumb(leading: [0], hidden: Array(1..<depth - 1), trailing: [depth - 1, depth])
+    }
+
     /// 整个磁盘时不量的地方：/dev 是设备，/home /net 是自动挂载（会卡住），/Volumes 是别的盘，
     /// /System/Volumes 是同一块盘的其他卷（数据卷已经通过 /Users、/Applications 这些算过了），
     /// /.nofollow /.resolve /.vol 是把整个文件系统再映射一遍的特殊入口（量了就把整块盘算两遍）。

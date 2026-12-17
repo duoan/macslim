@@ -122,6 +122,26 @@ import Testing
         #expect(SpaceLens.steps(from: URL(filePath: "/tmp/x"), to: URL(filePath: "/Users/me")).isEmpty)
     }
 
+    /// 面包屑放不下时：留根、上一层和当前这一层，中间的收进"…"菜单（按从上到下的顺序）。
+    @Test func collapsedBreadcrumbKeepsRootParentAndCurrent() {
+        let deep = SpaceLens.breadcrumb(depth: 6, collapsed: true)
+        #expect(deep.leading == [0])
+        #expect(deep.hidden == [1, 2, 3, 4])
+        #expect(deep.trailing == [5, 6])
+        let three = SpaceLens.breadcrumb(depth: 3, collapsed: true)
+        #expect(three == SpaceBreadcrumb(leading: [0], hidden: [1], trailing: [2, 3]))
+    }
+
+    /// 没有中间层可收（根、上一层、当前）或者放得下时，每一层都直接显示，没有菜单。
+    @Test func breadcrumbShowsEveryLevelWhenNothingToHide() {
+        for depth in 0...2 {
+            #expect(SpaceLens.breadcrumb(depth: depth, collapsed: true)
+                == SpaceBreadcrumb(leading: Array(0...depth), hidden: [], trailing: []))
+        }
+        #expect(SpaceLens.breadcrumb(depth: 6, collapsed: false)
+            == SpaceBreadcrumb(leading: Array(0...6), hidden: [], trailing: []))
+    }
+
     @Test func includesHiddenFolders() async throws {
         let h = try TempHome()
         try h.file(".cache/blob", bytes: 100_000)
