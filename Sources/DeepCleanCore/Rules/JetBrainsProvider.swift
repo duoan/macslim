@@ -150,8 +150,10 @@ public struct JetBrainsProvider: ItemProvider {
                     let parts = LibraryCachesProvider.children(of: cache)
                         .filter { !Self.keepInCache.contains($0) }
                         .map { cache.appending(path: $0, directoryHint: .inferFromPath) }
-                    // IDE 一直开着时"上次打开"会很旧，所以取所有来源里最新的那个
-                    let used = ([app.flatMap { env.lastUsed($0.url) }, env.lastUsed(cache), Verdict.newestModification(cache)]
+                    // IDE 一直开着时"上次打开"会很旧，所以取应用的最后使用时间和缓存里文件的修改时间里最新的那个。
+                    // 不看文件夹的（包括 Spotlight 给文件夹的"最后使用时间"，没建索引时就是它的修改时间）：
+                    // 在 Mac瘦身 里清掉再恢复会改文件夹的修改时间，那不是在用 IDE
+                    let used = ([app.flatMap { env.lastUsed($0.url) }, Verdict.newestModification(cache)]
                         + parts.map(Verdict.newestModification)).compactMap { $0 }.max()
                     let (safety, why) = Verdict.byRecentUse(
                         used, now: env.now, withinDays: 14,

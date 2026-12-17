@@ -99,6 +99,22 @@ import Testing
         #expect(Set(both.items.map(\.ruleID)) == ["jetbrains.current.IdeaIC2024.3", "jetbrains.current.IntelliJIdea2025.3"])
     }
 
+    /// GUI QA：清掉"PyCharm 当前缓存"再从清理记录里恢复，缓存文件夹自己的修改时间变成了现在（Spotlight 对没建索引的
+    /// 文件夹就拿它当"最后使用时间"）。这不是在用 PyCharm：只看文件的修改时间和应用的最后使用时间，不看文件夹的。
+    @Test func restoringTheCacheDoesNotMakeTheIDELookInUse() async throws {
+        let h = try TempHome()
+        let cache = h.url("\(caches)/PyCharm2026.3")
+        try h.file("\(caches)/PyCharm2026.3/data_000", bytes: 50_000)
+        try h.file("\(caches)/PyCharm2026.3/caches/x", bytes: 50_000)
+        try h.file("\(caches)/PyCharm2026.3/LocalHistory/changes.storageData")
+        try backdateFilesOnly(cache, to: Date() - 40 * 86_400, touching: [h.url("\(caches)/PyCharm2026.3/caches")])
+        let out = try await JetBrainsProvider(isRegistered: { _ in true })
+            .items(in: testEnvironment(h, lastUsed: spotlightLikeLastUsed))
+        let current = try #require(out.items.first { $0.ruleID == "jetbrains.current.PyCharm2026.3" })
+        #expect(current.safety == .safe, "\(current.consequence)")
+        #expect(current.consequence.contains("40 天"), "\(current.consequence)")
+    }
+
     @Test func versionOrderingIsNumeric() async throws {
         let h = try TempHome()
         try h.file("\(caches)/CLion2026.9/caches/x")

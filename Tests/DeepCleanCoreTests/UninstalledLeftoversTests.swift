@@ -170,6 +170,19 @@ import Testing
         #expect(items["leftover.com.openai.codex"]?.safety == .review)
     }
 
+    /// 恢复过的残留：文件夹自己的修改时间是现在，里面的文件都是一个多月前的。不算"最近还有程序在改"。
+    @Test func restoredLeftoverIsNotRecent() async throws {
+        let h = try TempHome()
+        let support = h.url("Library/Application Support/com.example.notes")
+        try h.file("Library/Application Support/com.example.notes/db/notes.sqlite", bytes: 20_000)
+        try h.file("Library/Preferences/com.example.notes.plist")
+        try backdateFilesOnly(support, to: Date() - 40 * 86_400, touching: [h.url("Library/Application Support/com.example.notes/db")])
+        try FileManager.default.setAttributes([.modificationDate: Date() - 40 * 86_400],
+                                              ofItemAtPath: h.url("Library/Preferences/com.example.notes.plist").path)
+        let item = try #require(try await scan(h, now: Date())["leftover.com.example.notes"])
+        #expect(item.safety == .safe, "\(item.consequence)")
+    }
+
     /// 系统还知道这个应用（装在别处）：不算残留。
     @Test func registeredAppIsNotALeftover() async throws {
         let h = try TempHome()

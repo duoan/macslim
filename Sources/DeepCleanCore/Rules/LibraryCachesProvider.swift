@@ -89,7 +89,8 @@ public struct LibraryCachesProvider: ItemProvider {
                 ? Self.children(of: url).filter { !$0.hasPrefix("token") && $0 != "stored_tokens" }
                     .map { url.appending(path: $0, directoryHint: .inferFromPath) }
                 : [url]
-            let used = env.lastUsed(url) ?? Verdict.newestModification(url)
+            // 只看文件的修改时间：文件夹的（Spotlight 对没建索引的文件夹给的"最后使用时间"也是它）恢复一下就变成现在了
+            let used = Verdict.newestModification(url)
             let size = formatBytes(bytes)
             let (_, why) = Verdict.byRecentUse(
                 used, now: env.now, withinDays: 30,

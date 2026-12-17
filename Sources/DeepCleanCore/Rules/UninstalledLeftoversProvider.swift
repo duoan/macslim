@@ -391,19 +391,25 @@ public struct UninstalledLeftoversProvider: ItemProvider {
 
     static let recentDays: Double = 3
 
-    /// 这些文件夹里（看三层、最多几千项）有没有在 since 之后改过的。
+    /// 这些文件夹里（看三层、最多几千项）有没有在 since 之后改过的文件。只看文件，不看文件夹自己的修改时间：
+    /// 在 Mac瘦身 里移到废纸篓再恢复会改文件夹的修改时间，那不是有程序在用。
     static func modified(_ urls: [URL], since: Date) -> Bool {
-        let keys: [URLResourceKey] = [.contentModificationDateKey]
+        let keys: [URLResourceKey] = [.contentModificationDateKey, .isDirectoryKey]
+        func changed(_ v: URLResourceValues) -> Bool {
+            v.isDirectory != true && (v.contentModificationDate.map { $0 > since } ?? false)
+        }
         for url in urls {
-            if let d = try? url.resourceValues(forKeys: Set(keys)).contentModificationDate, d > since { return true }
-            guard let e = FileManager.default.enumerator(at: url, includingPropertiesForKeys: keys, options: [],
+            guard let values = try? url.resourceValues(forKeys: Set(keys)) else { continue }
+            if changed(values) { return true }
+            guard values.isDirectory == true,
+                  let e = FileManager.default.enumerator(at: url, includingPropertiesForKeys: keys, options: [],
                                                          errorHandler: { _, _ in true }) else { continue }
             var seen = 0
             for case let child as URL in e {
                 seen += 1
                 if seen > 5_000 { break }
                 if e.level > 3 { e.skipDescendants(); continue }
-                if let d = try? child.resourceValues(forKeys: Set(keys)).contentModificationDate, d > since { return true }
+                if let v = try? child.resourceValues(forKeys: Set(keys)), changed(v) { return true }
             }
         }
         return false
