@@ -70,6 +70,8 @@ struct HistoryView: View {
             }
             .buttonStyle(.borderless)
             .foregroundStyle(.secondary)
+            // 不写的话旁白按图标念成"前进"
+            .accessibilityLabel(isExpanded ? tr("收起") : tr("展开"))
             VStack(alignment: .leading, spacing: 2) {
                 Text(formatDateTime(session.date)).fontWeight(.medium)
                 Text(session.trashedOnly ? tr("移到废纸篓 \(formatBytes(session.bytes))") : tr("处理了 \(formatBytes(session.bytes))"))

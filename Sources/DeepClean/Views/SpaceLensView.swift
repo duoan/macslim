@@ -85,17 +85,22 @@ struct SpaceLensView: View {
 
     // MARK: - 面包屑
 
+    /// 面包屑里的一格：某一层，或者收起来的中间几层（"…"菜单）。
+    private enum CrumbItem { case level(Int), more([Int]) }
+
     private var breadcrumb: some View {
         HStack(spacing: 4) {
             if !stack.isEmpty {
                 Button { _ = stack.popLast() } label: { Image(systemName: "chevron.left") }
                     .buttonStyle(.borderless)
             }
-            crumb(rootName, depth: 0)
-            ForEach(Array(stack.enumerated()), id: \.offset) { i, url in
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
-                crumb(url.lastPathComponent, depth: i + 1)
+            // 一行放得下就每层都显示；放不下就只留根、上一层和当前这一层，中间几层收进"…"菜单。
+            // 以前全都挤在一行里：当前这一层名字很长时，上面几层被挤成几个点宽，再深一层就整个不见了。
+            ViewThatFits(in: .horizontal) {
+                trail(SpaceLens.breadcrumb(depth: stack.count, collapsed: false))
+                trail(SpaceLens.breadcrumb(depth: stack.count, collapsed: true))
             }
+            .layoutPriority(1)
             Spacer(minLength: 8)
             // 右边的按钮和数字不缩，窗口窄时让面包屑缩（见 crumb）
             HStack(spacing: 4) {
@@ -124,17 +129,60 @@ struct SpaceLensView: View {
         .padding(.vertical, 10)
     }
 
-    /// 名字很长、窗口又窄时只占一行，从中间截断；前面几层先缩，当前这一层最后缩。停在上面看全名。
-    private func crumb(_ title: String, depth: Int) -> some View {
-        let isCurrent = depth == stack.count
-        return Button { stack = Array(stack.prefix(depth)) } label: {
-            Text(verbatim: title).lineLimit(1).truncationMode(.middle)
+    private func trail(_ crumbs: SpaceBreadcrumb) -> some View {
+        let items = crumbs.leading.map(CrumbItem.level) + (crumbs.hidden.isEmpty ? [] : [.more(crumbs.hidden)])
+            + crumbs.trailing.map(CrumbItem.level)
+        return HStack(spacing: 4) {
+            ForEach(Array(items.enumerated()), id: \.offset) { i, item in
+                if i > 0 {
+                    // 只是分隔符；不藏起来的话旁白会把它念成"前进"
+                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
+                switch item {
+                case .level(let depth): crumb(depth)
+                case .more(let depths): moreMenu(depths)
+                }
+            }
         }
-        .buttonStyle(.borderless)
-        .fontWeight(isCurrent ? .semibold : .regular)
-        .foregroundStyle(isCurrent ? .primary : .secondary)
-        .help(title)
+    }
+
+    /// 第 depth 层的名字（0 是根）。
+    private func levelName(_ depth: Int) -> String {
+        depth == 0 ? rootName : stack[depth - 1].lastPathComponent
+    }
+
+    /// 名字很长、窗口又窄时只占一行，从中间截断；前面几层先缩，当前这一层最后缩，
+    /// 但都不窄于 CrumbWidth 的下限，不会被挤成一条缝。停在上面看全名。
+    private func crumb(_ depth: Int) -> some View {
+        let title = levelName(depth)
+        let isCurrent = depth == stack.count
+        return CrumbWidth(floor: 60) {
+            Button { stack = Array(stack.prefix(depth)) } label: {
+                Text(verbatim: title).lineLimit(1).truncationMode(.middle)
+            }
+            .buttonStyle(.borderless)
+            .fontWeight(isCurrent ? .semibold : .regular)
+            .foregroundStyle(isCurrent ? .primary : .secondary)
+            .help(title)
+        }
         .layoutPriority(isCurrent ? 1 : 0)
+    }
+
+    /// 收起来的中间几层，从上到下列出来，选哪层就回到哪层。
+    private func moreMenu(_ depths: [Int]) -> some View {
+        Menu {
+            ForEach(depths, id: \.self) { depth in
+                Button(levelName(depth)) { stack = Array(stack.prefix(depth)) }
+            }
+        } label: {
+            Label("上层文件夹", systemImage: "ellipsis").labelStyle(.iconOnly)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .foregroundStyle(.secondary)
+        .help("上层文件夹")
     }
 
     // MARK: - 图和列表
@@ -318,5 +366,23 @@ struct SpaceLensView: View {
             report = ReportBox(report: r)
             await model.loadSpace(current)
         }
+    }
+}
+
+/// 面包屑的一格：地方够就是名字本身那么宽；挤的时候跟着缩（名字从中间截断），但不窄于 floor。
+/// 名字本来就比 floor 短的照原样，不会在后面多出空白。frame(minWidth:) 做不到后面这一点。
+private struct CrumbWidth: Layout {
+    var floor: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let natural = child.sizeThatFits(.unspecified)
+        let width = min(max(proposal.width ?? natural.width, min(natural.width, floor)), natural.width)
+        return CGSize(width: width, height: natural.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading,
+                              proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
     }
 }
