@@ -117,7 +117,8 @@ public enum SpaceLens {
     }
 
     /// 文件夹不在了，或者原地换成了文件。没有权限查（上一层不让进）不算不在。
-    private static func isGone(_ url: URL) -> Bool {
+    /// 这个文件夹已经不在了（不是读不到）。
+    public static func isGone(_ url: URL) -> Bool {
         var st = stat()
         guard lstat(url.path, &st) == 0 else { return errno == ENOENT || errno == ENOTDIR }
         return (st.st_mode & S_IFMT) != S_IFDIR
@@ -138,22 +139,30 @@ public enum SpaceLens {
         Array(stack.prefix { FileSystem.isRealDirectory($0) })
     }
 
-    /// a 在 b 里面（不含 b 自己）。
+    /// 比较地图里的路径用：去掉 . 和 ..、末尾的 /，/private/var /private/tmp /private/etc 一律写成 /var /tmp /etc。
+    /// 不用 standardizedFileURL：它只在路径还在的时候去掉 /private，删掉了的路径就和它上一层对不上了。
+    private static func components(_ url: URL) -> [String] {
+        var c = url.standardized.pathComponents
+        if c.count >= 3, c[0] == "/", c[1] == "private", ["var", "tmp", "etc"].contains(c[2]) { c.remove(at: 1) }
+        return c
+    }
+
+    /// 同一个位置（不管还在不在）。
+    public static func samePath(_ a: URL, _ b: URL) -> Bool { components(a) == components(b) }
+
+    /// a 在 b 里面（不含 b 自己），不管 a 还在不在。
     public static func isInside(_ a: URL, _ b: URL) -> Bool {
-        let x = a.standardizedFileURL.pathComponents
-        let y = b.standardizedFileURL.pathComponents
+        let x = components(a)
+        let y = components(b)
         return x.count > y.count && Array(x.prefix(y.count)) == y
     }
 
     /// 上一层的列表里，路过 changed（是它自己或包含它）的那一项加上 delta（不小于 0），再按大小重新排序。
     /// removing：changed 就是这一层的一项、在别处删掉了，直接去掉它。不相干的列表原样返回。
     public static func adjusting(_ nodes: [SpaceNode], for changed: URL, by delta: Int64, removing: Bool = false) -> [SpaceNode] {
-        let target = changed.standardizedFileURL.path
-        guard let i = nodes.firstIndex(where: {
-            $0.url.standardizedFileURL.path == target || isInside(changed, $0.url)
-        }) else { return nodes }
+        guard let i = nodes.firstIndex(where: { samePath($0.url, changed) || isInside(changed, $0.url) }) else { return nodes }
         var result = nodes
-        if removing, result[i].url.standardizedFileURL.path == target {
+        if removing, samePath(result[i].url, changed) {
             result.remove(at: i)
         } else {
             result[i].bytes = max(0, result[i].bytes + delta)

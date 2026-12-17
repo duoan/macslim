@@ -194,6 +194,22 @@ import Testing
         #expect(SpaceLens.emptyState(nodes: nodes, unreadable: unreadable, gone: gone) == .gone)
     }
 
+    /// 删掉以后路径还要认得出在谁里面：临时目录在 /private/var 下，系统把还在的路径写成 /var、删掉的写成 /private/var。
+    @Test func deletedFolderIsStillInsideItsParent() async throws {
+        let h = try TempHome()
+        try h.file("QA/del2/sub/x.bin", bytes: 100_000)
+        try h.file("QA/del2/keep.bin", bytes: 10_000)
+        let qa = try #require(await SpaceLens.children(of: h.root).nodes.first { $0.name == "QA" })
+        let del2 = try #require(await SpaceLens.children(of: qa.url).nodes.first { $0.name == "del2" })
+        let level = await SpaceLens.children(of: del2.url).nodes
+        let sub = try #require(level.first { $0.name == "sub" })
+        try FileManager.default.removeItem(at: sub.url)
+        #expect(SpaceLens.isInside(sub.url, del2.url))
+        #expect(SpaceLens.isInside(sub.url, qa.url))
+        #expect(SpaceLens.adjusting(level, for: sub.url, by: -sub.bytes, removing: true).map(\.name) == ["keep.bin"])
+        #expect(SpaceLens.samePath(sub.url.deletingLastPathComponent(), del2.url))
+    }
+
     @Test func unreadableFolderIsNotGone() async throws {
         let h = try TempHome()
         try h.file("locked/x.bin", bytes: 10_000)

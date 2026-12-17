@@ -193,10 +193,9 @@ final class AppModel {
     func loadSpace(_ url: URL, force: Bool = false) async {
         if !force, spaceCache[url] != nil { return }
         // 上一层列着的这一项原来多大：量完以后把变化加到上面各层，不用重新量（整个磁盘要量很久）
-        let path = url.standardizedFileURL.path
-        let parentPath = url.deletingLastPathComponent().standardizedFileURL.path
-        let before = spaceCache.first { $0.key.standardizedFileURL.path == parentPath }?
-            .value.nodes.first { $0.url.standardizedFileURL.path == path }?.bytes
+        let parent = url.deletingLastPathComponent()
+        let before = spaceCache.first { SpaceLens.samePath($0.key, parent) }?
+            .value.nodes.first { SpaceLens.samePath($0.url, url) }?.bytes
         // 重新计算：下面各层在它里面，都过时了，走进去时重新量
         if force {
             spaceCache[url] = nil
@@ -228,8 +227,12 @@ final class AppModel {
                                                              removing: result.gone)
             }
         }
-        // 在别处删掉了：上一层不再列它（上面已经去掉），里面各层也不要了
-        if result.gone { dropSpaceLevels(inside: url) }
+        // 在别处删掉了：上一层不再列它（上面已经去掉），里面各层也不要了。
+        // 连上面几层一起删掉的，那几层也不要了：走回去时重新量，才会说"已经不在了"，而不是"是空的"。
+        if result.gone {
+            dropSpaceLevels(inside: url)
+            spaceCache = spaceCache.filter { !(SpaceLens.isInside(url, $0.key) && SpaceLens.isGone($0.key)) }
+        }
         spaceCache[url] = level
     }
 
