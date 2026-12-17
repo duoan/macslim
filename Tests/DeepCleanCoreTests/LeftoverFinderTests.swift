@@ -7,19 +7,42 @@ import Testing
 
     private func names(_ leftovers: [Leftover]) -> [String] { leftovers.map(\.url.lastPathComponent).sorted() }
 
-    /// 报告和清理记录里的名字。文件夹就叫应用名时，不写成"VLC · VLC"，写它在哪儿。
-    @Test func titleNamesTheFolderOrWhereItIs() {
+    /// 报告和清理记录里的名字说清楚在哪儿：文件夹就叫应用名或 bundle ID 时只写位置（不写成"VLC · VLC"、
+    /// "VLC · org.videolan.vlc"，两处的残留在清理记录里就一模一样了），别的再带上文件夹名。
+    @Test func titleNamesWhereTheLeftoverIs() {
         let vlc = InstalledApp(url: URL(filePath: "/Applications/VLC.app"), bundleID: "org.videolan.vlc", name: "VLC")
         func title(_ path: String) -> String {
             Leftover(url: URL(filePath: path), bytes: 1, match: .name, protection: .none).title(for: vlc)
         }
         #expect(title("/u/Library/Application Support/VLC") == "VLC · Application Support")
-        #expect(title("/u/Library/Caches/vlc") == "VLC · Caches")
-        #expect(title("/u/Library/Preferences/org.videolan.vlc.plist") == "VLC · org.videolan.vlc.plist")
+        #expect(title("/u/Library/Application Support/org.videolan.vlc") == "VLC · Application Support")
+        #expect(title("/u/Library/Caches/org.videolan.vlc") == "VLC · 缓存")
+        #expect(title("/u/Library/Caches/vlc") == "VLC · 缓存")
+        #expect(title("/u/Library/Preferences/org.videolan.vlc.plist") == "VLC · 偏好设置")
+        #expect(title("/u/Library/Preferences/org.videolan.vlc.helper.plist") == "VLC · 偏好设置（org.videolan.vlc.helper.plist）")
+        #expect(title("/u/Library/Group Containers/ABCDE12345.org.videolan.vlc") == "VLC · 共享容器")
+        #expect(title("/u/Library/Caches/VideoLAN/vlc") == "VLC · 缓存")
+        #expect(title("/u/Library/Caches/JetBrains/VLC2025.1/LocalHistory") == "VLC · 缓存（JetBrains/VLC2025.1/LocalHistory）")
         let code = InstalledApp(url: URL(filePath: "/Applications/Visual Studio Code.app"), bundleID: "com.microsoft.VSCode",
                                 name: "Code", displayName: "Visual Studio Code")
         let leftover = Leftover(url: URL(filePath: "/u/Library/Application Support/Code"), bytes: 1, match: .name, protection: .none)
         #expect(leftover.title(for: code) == "Visual Studio Code · Application Support")
+    }
+
+    /// GUI QA：卸载 VLC，Application Support 和 Caches 里都有 org.videolan.vlc，清理记录里两行都叫"VLC · org.videolan.vlc"。
+    /// 同一个位置还有两项（偏好设置里的 org.videolan.vlc 文件夹和 org.videolan.vlc.plist）时带上名字：每一行都分得清。
+    @Test func leftoverTitlesAreDistinct() throws {
+        let h = try TempHome()
+        for path in ["Application Support/org.videolan.vlc/x", "Caches/org.videolan.vlc/x", "Preferences/org.videolan.vlc/vlcrc",
+                     "Preferences/org.videolan.vlc.plist", "Application Support/VLC/y"] {
+            try h.file("Library/\(path)", bytes: 100)
+        }
+        let vlc = InstalledApp(url: h.url("Applications/VLC.app"), bundleID: "org.videolan.vlc", name: "VLC")
+        let titles = LeftoverFinder(home: h.root).leftovers(for: vlc, policy: testPolicy(h)).map { $0.title(for: vlc) }
+        #expect(titles.count == 5)
+        #expect(Set(titles).count == titles.count, "\(titles)")
+        #expect(titles.contains("VLC · 缓存"))
+        #expect(titles.contains("VLC · 偏好设置（org.videolan.vlc.plist）"))
     }
 
     @Test func bundleIDMatchesAcrossLibraryDirs() throws {
@@ -269,15 +292,130 @@ struct FailingTrasher: Trasher {
         let paths = found.map { String($0.url.path.dropFirst(h.url("Library").path.count + 1)) }
         #expect(!paths.contains { $0.hasPrefix("Application Support/JetBrains/Toolbox") || $0 == "Application Support/JetBrains" })
         #expect(paths.contains("Application Support/JetBrains/Daemon"))
-        #expect(paths.contains("Caches/JetBrains"))
+        #expect(paths.contains("Caches/JetBrains/PyCharm2026.3"))
+        #expect(!paths.contains("Caches/JetBrains"))
     }
 
-    /// 最后一个 JetBrains IDE：共用的文件夹（Daemon、已卸载的 CLion 留下的）也一起清。
-    @Test func lastJetBrainsIDETakesTheWholeJetBrainsFolders() throws {
+    /// 最后一个 JetBrains IDE：共用的文件夹（Daemon、已卸载的 CLion 留下的）也一起清，但一个一个列：
+    /// 公司文件夹（Caches/JetBrains、Application Support/JetBrains）本身从来不为一个应用列出来。
+    @Test func lastJetBrainsIDETakesEachJetBrainsFolder() throws {
         let h = try TempHome()
         let app = try pycharm(h)
         let found = LeftoverFinder(home: h.root).leftovers(for: app, otherApps: [app], policy: testPolicy(h))
         let paths = found.map { String($0.url.path.dropFirst(h.url("Library").path.count + 1)) }.sorted()
-        #expect(paths == ["Application Support/JetBrains", "Caches/JetBrains", "Logs/JetBrains"])
+        #expect(paths == ["Application Support/JetBrains/CLion2026.3", "Application Support/JetBrains/Daemon",
+                          "Application Support/JetBrains/PyCharm2025.2", "Application Support/JetBrains/PyCharm2026.3",
+                          "Caches/JetBrains/PyCharm2026.3", "Logs/JetBrains/PyCharm2026.3"])
+    }
+
+    /// 老版本的 Toolbox 把 IDE 装在 Application Support/JetBrains/Toolbox/apps 里（不在"应用程序"里）：
+    /// 卸载 /Applications 里的 PyCharm 不是"最后一个 IDE"，Toolbox 装的 CLion 的数据不动。
+    @Test func ideInstalledByToolboxKeepsItsData() throws {
+        let h = try TempHome()
+        let app = try pycharm(h)
+        let clion = "Library/Application Support/JetBrains/Toolbox/apps/CLion/ch-0/261.1/CLion.app"
+        try h.file("\(clion)/Contents/Info.plist")
+        try h.file("\(clion)/Contents/Resources/product-info.json")
+        try Data(#"{"dataDirectoryName":"CLion2026.3"}"#.utf8).write(to: h.url("\(clion)/Contents/Resources/product-info.json"))
+        let found = LeftoverFinder(home: h.root).leftovers(for: app, otherApps: [app], policy: testPolicy(h))
+        let paths = found.map { String($0.url.path.dropFirst(h.url("Library").path.count + 1)) }.sorted()
+        #expect(paths == ["Application Support/JetBrains/PyCharm2025.2", "Application Support/JetBrains/PyCharm2026.3",
+                          "Caches/JetBrains/PyCharm2026.3", "Logs/JetBrains/PyCharm2026.3"])
+    }
+}
+
+/// 按公司放的文件夹（<资料文件夹>/<公司>/<应用>）和 JetBrains 的文件夹：公司文件夹不为一个应用整个列出来，
+/// 装着应用、Local History 的不预勾，同一份东西不列两次。
+@Suite struct LeftoverVendorFolderTests {
+    private func rel(_ h: TempHome, _ l: Leftover) -> String { String(l.url.path.dropFirst(h.url("Library").path.count + 1)) }
+
+    /// 应用名就是 bundle ID 里的公司名（Zotero，org.zotero.zotero）：Application Support/Zotero 按名字找到了，
+    /// 也是公司文件夹。"公司文件夹已经列了"的判断以前拿带不带末尾 / 的两个 URL 比，永远对不上，
+    /// 里面的 Zotero/zotero 又列了一次：两行重叠，大小算了两遍。
+    @Test func vendorFolderAndItsChildAreNotBothListed() throws {
+        let h = try TempHome()
+        try h.file("Library/Application Support/Zotero/zotero/storage/a.pdf", bytes: 20_000)
+        try h.file("Library/Application Support/Zotero/Profiles/x/prefs.js", bytes: 1_000)
+        let app = InstalledApp(url: h.url("Applications/Zotero.app"), bundleID: "org.zotero.zotero", name: "Zotero")
+        let found = LeftoverFinder(home: h.root).leftovers(for: app, policy: testPolicy(h))
+        let overlapping = found.filter { a in found.contains { b in a.url != b.url && isInside(a.url, b.url) } }
+        #expect(overlapping.isEmpty, "\(found.map { rel(h, $0) })")
+        #expect(found.map { rel(h, $0) } == ["Application Support/Zotero"])
+    }
+
+    /// 卸载 Chrome，Chrome Beta、Canary 还装着：它们的文件夹不拿；卸载 Beta 也不拿 Chrome 的。
+    @Test func siblingChannelsAreNotTaken() throws {
+        let h = try TempHome()
+        for f in ["Chrome", "Chrome Beta", "Chrome Canary"] {
+            try h.file("Library/Application Support/Google/\(f)/Default/Preferences", bytes: 100)
+            try h.file("Library/Caches/Google/\(f)/Default/Cache/x", bytes: 100)
+        }
+        let chrome = InstalledApp(url: h.url("Applications/Google Chrome.app"), bundleID: "com.google.Chrome", name: "Chrome",
+                                  displayName: "Google Chrome")
+        let others = [InstalledApp(url: h.url("Applications/Google Chrome Beta.app"), bundleID: "com.google.Chrome.beta", name: "Chrome Beta"),
+                      InstalledApp(url: h.url("Applications/Google Chrome Canary.app"), bundleID: "com.google.Chrome.canary",
+                                   name: "Chrome Canary")]
+        let found = LeftoverFinder(home: h.root).leftovers(for: chrome, otherApps: [chrome] + others, policy: testPolicy(h))
+        #expect(!found.contains { rel(h, $0).contains("Beta") || rel(h, $0).contains("Canary") }, "\(found.map { rel(h, $0) })")
+        let beta = others[0]
+        let foundBeta = LeftoverFinder(home: h.root).leftovers(for: beta, otherApps: [chrome] + others, policy: testPolicy(h))
+        #expect(!foundBeta.contains { $0.url.lastPathComponent == "Chrome" }, "\(foundBeta.map { rel(h, $0) })")
+    }
+
+    /// 卸载 JetBrains Toolbox：JetBrains/Toolbox 按 bundle ID 找到了，但老版本的 Toolbox 把装着的 IDE 放在
+    /// JetBrains/Toolbox/apps 里，不能预勾；Toolbox 不是 IDE，别的 IDE 的缓存（Caches/JetBrains/PyCharm…）也不拿。
+    @Test func uninstallingToolboxDoesNotPreTickInstalledIDEs() throws {
+        let h = try TempHome()
+        try h.file("Library/Application Support/JetBrains/Toolbox/apps/PyCharm-P/ch-0/251.1/PyCharm.app/Contents/Info.plist", bytes: 100)
+        try h.file("Library/Application Support/JetBrains/PyCharm2025.1/options/x", bytes: 100)
+        try h.file("Library/Caches/JetBrains/PyCharm2025.1/LocalHistory/x", bytes: 100)
+        try h.file("Library/Caches/JetBrains/Toolbox/download/x", bytes: 100)
+        let toolbox = InstalledApp(url: h.url("Applications/JetBrains Toolbox.app"), bundleID: "com.jetbrains.toolbox",
+                                   name: "JetBrains Toolbox")
+        let found = LeftoverFinder(home: h.root).leftovers(for: toolbox, otherApps: [toolbox], policy: testPolicy(h))
+        let ticked = found.filter(\.isDefaultSelected).map { rel(h, $0) }
+        #expect(!ticked.contains { $0.hasPrefix("Application Support/JetBrains/Toolbox") || $0.hasPrefix("Caches/JetBrains/PyCharm") },
+                "pre-ticked: \(ticked)")
+        #expect(!found.contains { rel(h, $0).contains("PyCharm2025.1") || rel(h, $0) == "Caches/JetBrains" },
+                "\(found.map { rel(h, $0) })")
+        #expect(ticked == ["Caches/JetBrains/Toolbox"])
+        #expect(found.first { rel(h, $0) == "Application Support/JetBrains/Toolbox" }?.protection == .soft)
+    }
+
+    /// 卸载最后一个 JetBrains IDE：缓存目录里的 Local History（代码的修改记录，没有别的备份）单独列出来、不预勾，
+    /// 和扫描时一样当个人数据；同一个目录里的其他缓存照样预勾。
+    @Test func lastIDEUninstallDoesNotPreTickLocalHistory() throws {
+        let h = try TempHome()
+        try h.file("Library/Caches/JetBrains/PyCharm2025.1/LocalHistory/changes.storageData", bytes: 100)
+        try h.file("Library/Caches/JetBrains/PyCharm2025.1/caches/x", bytes: 100)
+        let app = InstalledApp(url: h.url("Applications/PyCharm.app"), bundleID: "com.jetbrains.pycharm", name: "PyCharm")
+        let found = LeftoverFinder(home: h.root).leftovers(for: app, otherApps: [app], policy: testPolicy(h))
+        let history = h.url("Library/Caches/JetBrains/PyCharm2025.1/LocalHistory/changes.storageData")
+        #expect(!found.filter(\.isDefaultSelected).contains { isInside(history, $0.url) }, "\(found.map { rel(h, $0) })")
+        #expect(found.first { rel(h, $0) == "Caches/JetBrains/PyCharm2025.1/LocalHistory" }?.protection == .soft)
+        #expect(found.filter(\.isDefaultSelected).map { rel(h, $0) } == ["Caches/JetBrains/PyCharm2025.1/caches"])
+    }
+
+    /// 应用名最后一段很普通（Helper）：只拿这家公司文件夹里它自己的那个，公司文件夹本身不拿。
+    @Test func vendorFolderItselfIsNeverOffered() throws {
+        let h = try TempHome()
+        try h.file("Library/Application Support/Acme/Helper/x", bytes: 100)
+        try h.file("Library/Application Support/Acme/Shared/x", bytes: 100)
+        let app = InstalledApp(url: h.url("Applications/Acme Helper.app"), bundleID: "com.acme.Helper", name: "Acme Helper")
+        let found = LeftoverFinder(home: h.root).leftovers(for: app, policy: testPolicy(h))
+        #expect(found.map { rel(h, $0) } == ["Application Support/Acme/Helper"])
+    }
+
+    /// 残留里有读不到的文件夹：看不到里面有没有照片图库，清理时会被拒绝，这里就显示受保护、不能勾。
+    @Test func leftoverWithUnreadableFolderIsProtected() throws {
+        let h = try TempHome()
+        try h.file("Library/Application Support/com.foo.App/locked/x", bytes: 100)
+        try h.file("Library/Caches/com.foo.App/x", bytes: 100)
+        try h.chmod("Library/Application Support/com.foo.App/locked", 0o000)
+        defer { try? h.chmod("Library/Application Support/com.foo.App/locked", 0o755) }
+        let app = InstalledApp(url: h.url("Applications/FooApp.app"), bundleID: "com.foo.App", name: "FooApp")
+        let found = LeftoverFinder(home: h.root).leftovers(for: app, policy: testPolicy(h))
+        #expect(found.first { rel(h, $0) == "Application Support/com.foo.App" }?.protection == .hard)
+        #expect(found.first { rel(h, $0) == "Caches/com.foo.App" }?.isDefaultSelected == true)
     }
 }

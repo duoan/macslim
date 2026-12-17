@@ -371,11 +371,17 @@ struct SystemDataView: View {
             $0.originalPath.map { URL(filePath: $0).standardizedFileURL.path } == modelPath
         }
         runtimes = await listed
-        appCaches = await caches
-        leftovers = await orphans
+        // 每份东西只算一行（已卸载应用的缓存不在"应用内缓存"里再算一遍）
+        let (foundCaches, foundOrphans) = (await caches, await orphans)
+        let modelDir = ai.modelDir
+        let above = await Task.detached(priority: .userInitiated) {
+            SystemDataRemovables(appCaches: foundCaches, leftovers: foundOrphans, chromeModel: modelDir)
+        }.value
+        appCaches = above.appCaches
+        leftovers = above.leftovers
         appleApps = await apple.sorted { $0.bytes > $1.bytes }
-        // 上面列出来能清的（这一页的、一键瘦身里建议清的），不能在下面又算成"有用的数据"
-        let removable = (appCaches + leftovers).flatMap(\.item.paths) + model.items.filter { $0.safety == .safe }.flatMap(\.paths)
+        // 上面列出来能清的（这一页的、Chrome 端侧 AI 的模型、一键瘦身里建议清的），不能在下面又算成"有用的数据"
+        let removable = above.paths(plus: model.items.filter { $0.safety == .safe }.flatMap(\.paths))
         let raw = await measured
         let fresh = await Task.detached(priority: .userInitiated) { scanner.excluding(removable, from: raw) }.value
         parts = fresh
@@ -444,13 +450,9 @@ struct SystemDataView: View {
         await load()
     }
 
-    private nonisolated static func find(_ provider: some ItemProvider,
-                                         _ env: ScanEnvironment) async -> [(item: CleanItem, bytes: Int64)] {
+    private nonisolated static func find(_ provider: some ItemProvider, _ env: ScanEnvironment) async -> [CleanItem] {
         await Task.detached(priority: .userInitiated) {
-            let items = (try? await provider.items(in: env).items) ?? []
-            return items.filter { $0.safety == .safe }.map { item in
-                (item, item.paths.reduce(Int64(0)) { $0 + DiskUsage.allocatedSize(of: $1).bytes })
-            }
+            (try? await provider.items(in: env).items) ?? []
         }.value
     }
 

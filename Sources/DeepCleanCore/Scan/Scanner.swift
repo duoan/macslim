@@ -102,22 +102,31 @@ public struct Scanner: Sendable {
         }
 
         // 4. 并发测量大小。装着照片图库的路径（量的时候看到的）去掉：图库在哪儿都不能删。
-        typealias Measured = (bytes: Int64, unreadable: [URL], photosLibraries: Set<URL>)
+        // 里面有读不到的文件夹的路径，看不到那里面有没有照片图库：只列读得到的部分（拆成几个子路径），
+        // 读不到的那块和通往它的文件夹留着不动。缓存里偶尔一个没权限的子文件夹，不会让整个缓存都不列。
+        typealias Measured = (bytes: Int64, unreadable: [URL], paths: [URL])
         let measured = await withTaskGroup(of: (Int, Measured).self) { group in
             for (index, item) in candidates.enumerated() {
                 group.addTask {
                     // 工具自己算好的大小（conda、Homebrew）直接用
-                    if item.bytes > 0 { return (index, (item.bytes, [], [])) }
+                    if item.bytes > 0 { return (index, (item.bytes, [], item.paths)) }
                     var result: Measured = (0, [], [])
                     for url in item.paths {
                         if Task.isCancelled { break }
                         let size = DiskUsage.allocatedSize(of: url)
-                        if size.holdsPhotosLibrary {
-                            result.photosLibraries.insert(url)
+                        if size.holdsPhotosLibrary { continue }
+                        result.unreadable += size.unreadable
+                        guard !size.unreadable.isEmpty else {
+                            result.bytes += size.bytes
+                            result.paths.append(url)
                             continue
                         }
-                        result.bytes += size.bytes
-                        result.unreadable += size.unreadable
+                        for piece in DiskUsage.readablePieces(of: url, avoiding: size.unreadable) {
+                            let pieceSize = DiskUsage.allocatedSize(of: piece)
+                            guard !pieceSize.holdsPhotosLibrary, pieceSize.unreadable.isEmpty else { continue }
+                            result.bytes += pieceSize.bytes
+                            result.paths.append(piece)
+                        }
                     }
                     return (index, result)
                 }
@@ -134,9 +143,9 @@ public struct Scanner: Sendable {
 
         var items: [CleanItem] = []
         for (index, var item) in candidates.enumerated() {
-            let (bytes, unreadable, photosLibraries) = measured[index]
+            let (bytes, unreadable, paths) = measured[index]
             skipped += unreadable.map { SkippedPath(url: $0, reason: SkippedPath.noPermission) }
-            item.paths.removeAll { photosLibraries.contains($0) }
+            item.paths = paths
             item.bytes = bytes
             if bytes > 0 { items.append(item) }
         }

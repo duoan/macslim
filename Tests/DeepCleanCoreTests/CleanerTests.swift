@@ -327,3 +327,53 @@ import Testing
         #expect(report.bytes > 0)
     }
 }
+
+/// 照片图库放在哪儿都删不掉：清理时量大小顺便找，装着图库的路径一律不动。
+@Suite struct PhotosLibraryCleaningTests {
+    let h: TempHome
+
+    init() throws {
+        h = try TempHome()
+    }
+
+    private func cleaner() -> Cleaner {
+        Cleaner(policy: testPolicy(h), trasher: DirectoryTrasher(trashDirectory: h.url(".Trash")),
+                history: HistoryStore(fileURL: h.url("h.jsonl")), runningApps: FakeRunningApps(), commandRunner: FakeCommandRunner())
+    }
+
+    /// 名字大小写不同的图库、放在缓存和依赖里的图库（导入工具的临时文件、测试用的样例）：一样不动。
+    @Test func caseVariantsAndOddPlacesAreRefused() async throws {
+        try h.file("Library/Caches/com.example.importer/tmp/Old.PHOTOSLIBRARY/database/Photos.sqlite", bytes: 1_000)
+        try h.file("Projects/app/node_modules/fixtures/Sample.PhotosLibrary/originals/a.jpg", bytes: 1_000)
+        let items = [item("a", [h.url("Library/Caches/com.example.importer")]), item("b", [h.url("Projects/app/node_modules")])]
+        let report = await cleaner().clean(items, origin: .rule)
+        #expect(FileSystem.lexists(h.url("Library/Caches/com.example.importer/tmp/Old.PHOTOSLIBRARY/database/Photos.sqlite")))
+        #expect(FileSystem.lexists(h.url("Projects/app/node_modules/fixtures/Sample.PhotosLibrary/originals/a.jpg")))
+        #expect(report.bytes == 0)
+    }
+
+    /// 图库藏在一个读不到的文件夹（chmod 000）后面：看不到里面，就证明不了没有图库。保护策略当它受保护，
+    /// 清理时整条路径不动，说清楚为什么（以前会连同图库一起移到废纸篓）。
+    @Test func libraryBehindUnreadableFolderIsNotTrashed() async throws {
+        try h.file("Library/Caches/com.example.sync/staging/My.photoslibrary/database/Photos.sqlite", bytes: 1_000)
+        try h.file("Library/Caches/com.example.sync/blob", bytes: 10_000)
+        try h.chmod("Library/Caches/com.example.sync/staging", 0o000)
+        defer { try? h.chmod("Library/Caches/com.example.sync/staging", 0o755) }
+        #expect(testPolicy(h).protection(within: h.url("Library/Caches/com.example.sync")) == .hard)
+        let report = await cleaner().clean([item("a", [h.url("Library/Caches/com.example.sync")])], origin: .rule)
+        #expect(FileSystem.lexists(h.url("Library/Caches/com.example.sync/blob")), "parent holding the library went to the Trash")
+        #expect(report.outcomes.first?.status == .failed("有读不到的文件夹，为安全起见没有移动"))
+        #expect(report.bytes == 0)
+    }
+
+    /// 替身：指向图库（或装着图库的文件夹）的替身只是个链接，移走它没关系；经过替身走进图库的路径受保护。
+    @Test func symlinkTricks() async throws {
+        try h.file("Pictures/Photos Library.photoslibrary/database/Photos.sqlite", bytes: 1_000)
+        try h.symlink("Library/Caches/com.example.link/lib", to: h.url("Pictures/Photos Library.photoslibrary"))
+        try h.symlink("Library/Caches/com.example.via", to: h.url("Pictures"))
+        let policy = testPolicy(h)
+        #expect(policy.protection(within: h.url("Library/Caches/com.example.via/Photos Library.photoslibrary/database")) == .hard)
+        _ = await cleaner().clean([item("a", [h.url("Library/Caches/com.example.link")])], origin: .rule)
+        #expect(FileSystem.lexists(h.url("Pictures/Photos Library.photoslibrary/database/Photos.sqlite")))
+    }
+}

@@ -3,7 +3,17 @@ import SwiftUI
 
 @main
 struct DeepCleanApp: App {
-    @State private var model = AppModel(env: .make())
+    @State private var model = AppModel(env: Self.environment())
+
+    /// DEEPCLEAN_HOME 设置了却不对（空的、文件夹不存在）：报错退出，绝不改用真实的家目录和废纸篓。
+    private static func environment() -> AppEnvironment {
+        do {
+            return try AppEnvironment.make()
+        } catch {
+            FileHandle.standardError.write(Data((CommandLineTool.message(for: error) + "\n").utf8))
+            exit(1)
+        }
+    }
 
     var body: some Scene {
         // 只要一个窗口（没有"新建窗口"）：所有窗口共用一个 AppModel，开两个的话在一个里换页，另一个也跟着换。

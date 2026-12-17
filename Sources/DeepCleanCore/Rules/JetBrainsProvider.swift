@@ -31,9 +31,17 @@ public struct JetBrainsProvider: ItemProvider {
         LibraryCachesProvider.children(of: cache).contains { !keepInCache.contains($0) }
     }
 
-    /// 是 IntelliJ 系 IDE（JetBrains 的、Android Studio）的缓存目录：里面有 Local History 或 workspace。
+    /// 是 IntelliJ 系 IDE（JetBrains 的、Android Studio）的缓存目录：里面有 Local History；或者有 workspace，
+    /// 而且文件夹名是 IDE 的版本目录（PyCharm2026.3、AndroidStudio2025.1、DevEcoStudio5.0）。
+    /// 别的缓存里叫 workspace 的文件夹（构建工具的工作区）就是普通缓存，不当成 IDE 的数据。
     static func holdsKept(_ dir: URL) -> Bool {
-        keepInCache.contains { FileSystem.lexists(dir.appending(path: $0, directoryHint: .isDirectory)) }
+        if FileSystem.lexists(dir.appending(path: "LocalHistory", directoryHint: .isDirectory)) { return true }
+        return FileSystem.lexists(dir.appending(path: "workspace", directoryHint: .isDirectory)) && isIDEFolderName(dir.lastPathComponent)
+    }
+
+    /// IDE 数据目录的名字：产品名后面直接跟版本号（PyCharm2026.3、AndroidStudio2025.1、DevEcoStudio5.0）。
+    static func isIDEFolderName(_ name: String) -> Bool {
+        name.wholeMatch(of: /[A-Za-z][A-Za-z-]*\d+(\.\d+)+/) != nil
     }
 
     /// IDE 的缓存目录拆成 Local History 和 workspace 以外的子项；别的文件夹原样返回。
@@ -97,17 +105,8 @@ public struct JetBrainsProvider: ItemProvider {
             installed[dir.lowercased()] = app.bundleID
         }
 
-        // JetBrains 把社区版（IdeaIC）并进了统一的 IntelliJ IDEA：装着 IntelliJ IDEA、社区版不在了的话，IdeaIC 是它的旧版本
-        func inUse(_ id: String) -> Bool {
-            installed.values.contains(id) || isRegistered(id)
-                || env.installedApps.contains { $0.bundleID.caseInsensitiveCompare(id) == .orderedSame }
-        }
-        let mergeCommunity = inUse(Self.bundleIDs["IntelliJIdea"]!) && !inUse(Self.bundleIDs["IdeaIC"]!)
-        let products = Dictionary(grouping: found.keys) { mergeCommunity && $0.product == "IdeaIC" ? "IntelliJIdea" : $0.product }
-        var items: [CleanItem] = []
-        var softPaths: [URL] = []
-        for product in products.keys.sorted() {
-            let versions = products[product]!.sorted { ($0.year, $0.minor, $0.product) < ($1.year, $1.minor, $1.product) }
+        // 每个产品自己判断哪个版本正在用、是不是已经卸载了
+        func judge(_ product: String, _ versions: [Version]) -> (current: Set<Version>, removed: Bool) {
             var current = Set(versions.filter { installed[$0.name.lowercased()] != nil })
             // 这个 IDE 已经卸载了（没装着、系统也不知道）：所有版本都是残留
             let removed = current.isEmpty && Self.bundleIDs[product].map { id in
@@ -119,6 +118,34 @@ public struct JetBrainsProvider: ItemProvider {
                     current = [newest]
                 }
             }
+            return (current, removed)
+        }
+        func sorted(_ versions: [Version]) -> [Version] {
+            versions.sorted { ($0.year, $0.minor, $0.product) < ($1.year, $1.minor, $1.product) }
+        }
+
+        var products = Dictionary(grouping: found.keys, by: \.product)
+        // JetBrains 把社区版（IdeaIC）并进了统一的 IntelliJ IDEA：装着 IntelliJ IDEA、社区版不在了的话，IdeaIC 是它的旧版本。
+        // 只算比 IntelliJ IDEA 正在用的版本旧的：IdeaIC 绝不能让 IntelliJ IDEA 自己的文件夹变成"旧版本"
+        // （IntelliJ IDEA 装在扫不到的地方时，正在用的版本是猜的，更新的 IdeaIC 文件夹会被当成正在用的）。
+        func inUse(_ id: String) -> Bool {
+            installed.values.contains(id) || isRegistered(id)
+                || env.installedApps.contains { $0.bundleID.caseInsensitiveCompare(id) == .orderedSame }
+        }
+        if inUse(Self.bundleIDs["IntelliJIdea"]!), !inUse(Self.bundleIDs["IdeaIC"]!),
+           let community = products["IdeaIC"], let ultimate = products["IntelliJIdea"],
+           let newestInUse = judge("IntelliJIdea", sorted(ultimate)).current.max() {
+            let older = community.filter { $0 <= newestInUse }
+            products["IntelliJIdea"] = ultimate + older
+            products["IdeaIC"] = community.filter { !($0 <= newestInUse) }
+            if products["IdeaIC"]!.isEmpty { products["IdeaIC"] = nil }
+        }
+        var items: [CleanItem] = []
+        var softPaths: [URL] = []
+        for product in products.keys.sorted() {
+            let versions = sorted(products[product]!)
+            // 正在用的版本只在这个产品自己的文件夹里找（并进来的 IdeaIC 只会是旧版本）
+            let (current, removed) = judge(product, versions.filter { $0.product == product })
             for v in versions where !current.contains(v) {
                 // 旧版本的 Local History 也是代码的修改记录：留着。草稿和数据库控制台单独列，不预勾
                 var written: [URL] = []

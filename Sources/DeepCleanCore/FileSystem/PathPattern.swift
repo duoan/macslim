@@ -60,4 +60,12 @@ public enum FileSystem {
         var st = stat()
         return lstat(url.path, &st) == 0 && (st.st_mode & S_IFMT) == S_IFDIR
     }
+
+    /// 比较路径用的写法：按字面去掉 . 、.. 和末尾的 /，/var /tmp /etc 一律写成 /private/var /private/tmp /private/etc。
+    /// 不用 standardizedFileURL：它只在路径存在时才去掉 /private，两条路径一条存在、一条不存在（或者写法不同）就对不上了。
+    static func privateFormPath(_ url: URL) -> String {
+        var c = url.absoluteURL.standardized.pathComponents
+        if c.count >= 2, c[0] == "/", ["var", "tmp", "etc"].contains(c[1]) { c.insert("private", at: 1) }
+        return c.count <= 1 ? "/" : "/" + c.dropFirst().joined(separator: "/")
+    }
 }

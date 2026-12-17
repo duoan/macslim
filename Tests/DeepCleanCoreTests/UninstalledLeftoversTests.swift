@@ -348,4 +348,57 @@ import Testing
             #expect(item.consequence.contains("密码、书签和浏览记录"), "\(item.consequence)")
         }
     }
+
+    /// 不认识的 WebKit 浏览器用 Safari 的格式存资料（History.db、Bookmarks.plist、表单记录）：也是浏览器资料，不预勾。
+    @Test func safariStyleProfileOfUnknownBrowserIsNotPreTicked() async throws {
+        let h = try TempHome()
+        let lib = "Library/Containers/com.example.Wave/Data/Library"
+        try h.file("\(lib)/Safari/History.db", bytes: 40_000)
+        try h.file("\(lib)/Safari/Bookmarks.plist", bytes: 4_000)
+        try h.file("\(lib)/Safari/Form Values", bytes: 4_000)
+        try h.file("\(lib)/Safari/LastSession.plist", bytes: 4_000)
+        try h.file("\(lib)/Cookies/Cookies.binarycookies", bytes: 4_000)
+        let item = try #require(try await scan(h)["leftover.com.example.Wave"])
+        #expect(item.safety == .review, "\(item.consequence)")
+        #expect(item.consequence.contains("密码"), "\(item.consequence)")
+        // 只有 Cookies.binarycookies（每个沙盒应用用过网页登录都有）不算浏览器
+        let plain = try TempHome()
+        try plain.file("Library/Containers/com.example.Notes/Data/Library/Cookies/Cookies.binarycookies", bytes: 40_000)
+        let notes = try #require(try await scan(plain)["leftover.com.example.Notes"])
+        #expect(notes.safety == .safe, "\(notes.consequence)")
+    }
+
+    /// 不认识的 Firefox 分支装在容器里：Profiles/<x> 下面的 places.sqlite、logins.json 找得到。
+    @Test func firefoxForkProfileIsFound() async throws {
+        let h = try TempHome()
+        let support = "Library/Containers/org.example.foxfork/Data/Library/Application Support/Foxfork"
+        try h.file("\(support)/Profiles/abc.default-release/places.sqlite", bytes: 40_000)
+        try h.file("\(support)/Profiles/abc.default-release/logins.json", bytes: 4_000)
+        for i in 0..<300 { try h.file("\(support)/Profiles/abc.default-release/cache2/entries/\(i)", bytes: 1) }
+        let item = try #require(try await scan(h)["leftover.org.example.foxfork"])
+        #expect(item.safety == .review, "\(item.consequence)")
+    }
+
+    /// 不是浏览器的应用有个叫 History 的文件夹（终端的会话记录）：不能说成"保存的密码、书签和浏览记录"。
+    /// 资料文件要是文件，同名的文件夹不算。
+    @Test func nonBrowserHistoryFolderIsNotCalledABrowser() async throws {
+        let h = try TempHome()
+        try h.file("Library/Containers/com.example.term/Data/Library/Application Support/Term/History/session-1.txt", bytes: 40_000)
+        let item = try #require(try await scan(h)["leftover.com.example.term"])
+        #expect(!item.consequence.contains("密码"), "\(item.consequence)")
+    }
+
+    /// 一个文件夹里五万个文件：很快停下，结果是"不知道"（不预勾）。
+    @Test func hugeFolderStopsQuicklyAndIsUnticked() async throws {
+        let h = try TempHome()
+        let dir = "Library/Containers/com.example.huge/Data/Library/Application Support/Huge"
+        for i in 0..<50_000 { try h.file("\(dir)/blobs/\(i)", bytes: 0) }
+        try h.file("\(dir)/z/deeper/Login Data", bytes: 10)
+        let clock = ContinuousClock()
+        let start = clock.now
+        let result = UninstalledLeftoversProvider.browserProfileSearch([h.url("Library/Containers/com.example.huge")])
+        let took = clock.now - start
+        #expect(result != .none)
+        #expect(took < .seconds(3), "took \(took)")
+    }
 }

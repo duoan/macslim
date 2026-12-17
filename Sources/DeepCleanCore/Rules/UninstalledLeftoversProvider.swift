@@ -166,9 +166,22 @@ public struct UninstalledLeftoversProvider: ItemProvider {
     /// 只有浏览器资料里才有的文件：不在清单里的浏览器靠它认。Chromium 系的密码库、浏览记录、自动填充、书签，
     /// Firefox 系的密码库、密钥、浏览记录和表单记录。Cookies、Local State 不算：每个 Electron 应用（Slack、Discord、
     /// VS Code）都有，算上的话它们卸载后的数据都会被说成"有保存的密码"。
+    /// WebKit 系（Safari 的格式，Orion 这类浏览器也用）的浏览记录、书签、上次打开的网页、表单记录。
+    /// 只认文件，不认文件夹：终端、聊天应用常有个叫 History 的文件夹，那不是浏览器。
+    /// Cookies.binarycookies 不算：每个沙盒应用的容器里都有（用过网页登录就有）。
     static let browserProfileFiles: Set<String> = ["Login Data", "Login Data For Account", "History", "Web Data", "Bookmarks",
                                                    "Favicons", "Top Sites", "logins.json", "key4.db", "places.sqlite",
-                                                   "formhistory.sqlite"]
+                                                   "formhistory.sqlite",
+                                                   "History.db", "Bookmarks.plist", "LastSession.plist", "TopSites.plist",
+                                                   "Form Values", "CloudTabs.db", "PerSitePreferences.db"]
+    /// 自己带的钥匙串（存密码的）：浏览器和密码管理器会有。
+    static let keychainExtensions: Set<String> = ["keychain", "keychain-db"]
+
+    /// 是浏览器资料里才有的文件（不是文件夹）。
+    static func isBrowserProfileFile(_ url: URL, isDirectory: Bool) -> Bool {
+        guard !isDirectory else { return false }
+        return browserProfileFiles.contains(url.lastPathComponent) || keychainExtensions.contains(url.pathExtension.lowercased())
+    }
     /// 找资料时不进去的文件夹：缓存、网站数据、崩溃报告、扩展（动辄几万个文件，不会有资料文件）。
     static let profileSearchSkipped: Set<String> = AppDataCachesProvider.cacheNames.union([
         "Caches", "Logs", "WebKit", "HTTPStorages", "IndexedDB", "Service Worker", "blob_storage", "Crashpad", "Local Storage",
@@ -434,11 +447,11 @@ public struct UninstalledLeftoversProvider: ItemProvider {
             next += 1
             guard let entries = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: keys) else { continue }
             seen += entries.count
-            if entries.contains(where: { browserProfileFiles.contains($0.lastPathComponent) }) { return .found }
+            let values = entries.map { (url: $0, v: try? $0.resourceValues(forKeys: Set(keys))) }
+            if values.contains(where: { isBrowserProfileFile($0.url, isDirectory: $0.v?.isDirectory == true) }) { return .found }
             guard depth < profileSearchDepth else { continue }
-            for entry in entries where !profileSearchSkipped.contains(entry.lastPathComponent) {
-                guard let v = try? entry.resourceValues(forKeys: Set(keys)), v.isDirectory == true, v.isSymbolicLink != true,
-                      entry.pathExtension != "app" else { continue }
+            for (entry, v) in values where !profileSearchSkipped.contains(entry.lastPathComponent) {
+                guard let v, v.isDirectory == true, v.isSymbolicLink != true, entry.pathExtension != "app" else { continue }
                 queue.append((entry, depth + 1))
             }
         }

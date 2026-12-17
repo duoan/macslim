@@ -305,4 +305,51 @@ import Testing
         // 不相干的路径：原样
         #expect(SpaceLens.adjusting(home, for: URL(filePath: "/v/x"), by: -100) == home)
     }
+
+    /// /private/var/folders 在 /private 里面（standardizedFileURL 会把前一个写成 /var/folders，后一个不变）。
+    @Test func privateVarIsInsidePrivate() {
+        #expect(SpaceLens.isInside(URL(filePath: "/private/var/folders"), URL(filePath: "/private")))
+    }
+
+    /// 测试家目录里的空间地图（DEEPCLEAN_HOME 是 /var/… 或 /tmp/…，列出来的子项却写成 /private/var/…）：
+    /// 在别处删掉的文件夹也要算在列出它的那一层里面，不然上面几层不会把它去掉（留着旧的大小）。
+    @Test func goneChildIsInsideTheLevelThatListsIt() async throws {
+        let h = try TempHome()
+        try h.file("a/b/data", bytes: 10_000)
+        let top = await SpaceLens.children(of: h.root)
+        let a = try #require(top.nodes.first { $0.name == "a" })
+        let level = await SpaceLens.children(of: a.url)
+        let b = try #require(level.nodes.first { $0.name == "b" })
+        try FileManager.default.removeItem(at: h.url("a/b"))
+        let rescan = await SpaceLens.children(of: b.url)
+        #expect(rescan.gone)
+        #expect(SpaceLens.isInside(b.url, a.url), "a=\(a.url.path) b=\(b.url.path)")
+        #expect(SpaceLens.isInside(b.url, h.root), "root=\(h.root.path) b=\(b.url.path)")
+    }
+
+    /// 整个磁盘那一层重新量 /private/var/folders：改的是 /private 那一项，不是指向它的 /var 链接。
+    @Test func adjustingAtDiskRootHitsPrivateNotVarSymlink() {
+        let nodes = [
+            SpaceNode(url: URL(filePath: "/private"), name: "private", bytes: 1_000, isDirectory: true, isPackage: false),
+            SpaceNode(url: URL(filePath: "/var"), name: "var", bytes: 0, isDirectory: false, isPackage: false),
+        ]
+        let adjusted = SpaceLens.adjusting(nodes, for: URL(filePath: "/private/var/folders"), by: -400)
+        #expect(adjusted.first { $0.name == "private" }?.bytes == 600, "\(adjusted.map { ($0.name, $0.bytes) })")
+    }
+
+    /// 根目录、末尾的 /、只是前缀相同的名字。
+    @Test func rootAndTrailingSlashes() {
+        #expect(SpaceLens.isInside(URL(filePath: "/Users"), URL(filePath: "/")))
+        #expect(!SpaceLens.isInside(URL(filePath: "/"), URL(filePath: "/")))
+        #expect(SpaceLens.isInside(URL(filePath: "/a/b/"), URL(filePath: "/a/")))
+        #expect(!SpaceLens.isInside(URL(filePath: "/a/"), URL(filePath: "/a")))
+        #expect(!SpaceLens.isInside(URL(filePath: "/ab"), URL(filePath: "/a")))
+        let nodes = [SpaceNode(url: URL(filePath: "/a/b/", directoryHint: .isDirectory), name: "b", bytes: 10, isDirectory: true, isPackage: false)]
+        #expect(SpaceLens.adjusting(nodes, for: URL(filePath: "/a/b"), by: 0, removing: true).isEmpty)
+        #expect(SpaceLens.adjusting(nodes, for: URL(filePath: "/a/b/c"), by: -50).first?.bytes == 0)
+        #expect(SpaceLens.emptyState(nodes: [], unreadable: [], gone: false, hidden: 5) == nil)
+        let zero = SpaceNode(url: URL(filePath: "/a/z"), name: "z", bytes: 0, isDirectory: true, isPackage: false)
+        #expect(SpaceLens.emptyState(nodes: [zero], unreadable: [URL(filePath: "/a/z/x")], gone: false) == .unreadable)
+        #expect(SpaceLens.emptyState(nodes: [zero], unreadable: [], gone: false) == .nothingTakesSpace)
+    }
 }

@@ -478,6 +478,95 @@ private func git(_ dir: URL, _ arguments: String...) throws {
         #expect(policy.protection(of: h.url("Projects/p/target")) == .soft)  // 没有 Cargo.toml
         #expect(policy.protection(of: h.url("Projects/p/src")) == .soft)
     }
+
+    /// 家目录写成 /private/var/…（测试家目录、DEEPCLEAN_HOME）时，仓库根目录和产物的路径要用同一种写法比：
+    /// 否则算出来的相对路径是错的，git 管着的 build/ 会被当成没人管、列出来。
+    @Test func trackedBuildStaysWhenHomeIsSpelledWithPrivatePrefix() async throws {
+        let h = try TempHome()
+        try #require(h.root.path.hasPrefix("/var/") || h.root.path.hasPrefix("/tmp/"))
+        try h.file("Projects/app/CMakeLists.txt")
+        try h.file("Projects/app/build/CMakeCache.txt", bytes: 20_000)
+        try h.file("Projects/app/build/ci/deploy.sh")  // 故意提交的
+        try gitRepo(h, "Projects/app", gitIndex(version: 2, ["CMakeLists.txt", "build/ci/deploy.sh"]))
+        try backdate(h.url("Projects"), to: Date() - 90 * day)
+        var env = testEnvironment(h)
+        env.home = URL(filePath: "/private" + h.root.path, directoryHint: .isDirectory)
+        let out = try await ProjectArtifactsProvider(minimumBytes: 0).items(in: env)
+        #expect(out.items.isEmpty, "tracked build/ offered: \(out.items.map { paths($0.paths) })")
+    }
+
+    /// 叫 build 的文件夹自己就是一个 git 仓库（有自己的 .git）：里面有提交记录，不能当编译产物删。
+    /// 找仓库要从产物自己找起，不是从它的上一层。
+    @Test func artifactFolderThatIsItselfARepoIsNotOffered() async throws {
+        let h = try TempHome()
+        try h.file("Projects/app/build.gradle")
+        try h.file("Projects/app/build/generated/x", bytes: 20_000)
+        try h.file("Projects/app/build/NOTES.md")
+        try gitRepo(h, "Projects/app/build", gitIndex(version: 2, ["generated/x", "NOTES.md"]))
+        try backdate(h.url("Projects"), to: Date() - 90 * day)
+        let items = try await scan(h)
+        #expect(items.isEmpty, "\(items.values.map { paths($0.paths) })")
+    }
+
+    /// 一个大仓库（约 15 万个文件）里 400 个产物：每个路径只查自己的几层上级，不和每个产物逐个比
+    /// （以前要几十秒）。时间上限只防卡死。
+    @Test func bigMonorepoIndexIsReadQuickly() throws {
+        let h = try TempHome()
+        var tracked: [String] = []
+        for p in 0..<400 { for f in 0..<375 { tracked.append("pkg\(p)/src/file\(f).ts") } }
+        try gitRepo(h, "repo", gitIndex(version: 2, tracked + ["pkg7/node_modules/kept/index.js"]))
+        let folders = (0..<400).map { "pkg\($0)/node_modules" }
+        let clock = ContinuousClock()
+        let start = clock.now
+        let result = GitIndex.trackedFolders(folders, gitDir: .at(h.url("repo/.git")))
+        let took = clock.now - start
+        #expect(result == ["pkg7/node_modules"])
+        #expect(took < .seconds(20), "took \(took)")
+    }
+
+    /// 1500 个项目，每个都是自己的仓库、有 node_modules：扫得快。
+    @Test func manyProjectsScanQuickly() async throws {
+        let h = try TempHome()
+        for i in 0..<1500 {
+            try h.file("Projects/p\(i)/package.json", bytes: 10)
+            try h.file("Projects/p\(i)/node_modules/a/index.js", bytes: 10)
+            try gitRepo(h, "Projects/p\(i)", gitIndex(version: 2, ["package.json", "src/index.js"]))
+        }
+        let clock = ContinuousClock()
+        let start = clock.now
+        let out = try await ProjectArtifactsProvider(minimumBytes: 0).items(in: testEnvironment(h))
+        let took = clock.now - start
+        #expect(out.items.count == 1500)
+        #expect(took < .seconds(10), "took \(took)")
+    }
+
+    /// 家目录的 .git 是个文件（yadm、vcsh 这类 "gitdir:"）：也是家目录自己的仓库，不管；项目里的产物照样列出来。
+    @Test func homeGitFileIsIgnored() async throws {
+        let h = try TempHome()
+        try h.file(".dotfiles.git/HEAD")
+        try gitIndex(version: 2, ["Projects/app/node_modules/left-pad/index.js"]).write(to: h.url(".dotfiles.git/index"))
+        try Data("gitdir: .dotfiles.git\n".utf8).write(to: h.url(".git"))
+        try h.file("Projects/app/package.json")
+        try h.file("Projects/app/node_modules/left-pad/index.js", bytes: 20_000)
+        try backdate(h.url("Projects"), to: Date() - 90 * day)
+        let items = try await scan(h)
+        #expect(names(items["project.Projects/app"], h, "Projects/app") == ["node_modules"])
+    }
+
+    /// 项目里还套着一个仓库（不是子模块），它的 build/ 没提交：离产物最近的那个仓库说了算。
+    @Test func nestedRepoDecidesForItsOwnArtifacts() async throws {
+        let h = try TempHome()
+        try gitRepo(h, "Projects/outer", gitIndex(version: 2, ["CMakeLists.txt", "build/keep.txt"]))
+        try h.file("Projects/outer/CMakeLists.txt")
+        try h.file("Projects/outer/build/CMakeCache.txt")
+        try h.file("Projects/outer/build/keep.txt")
+        try gitRepo(h, "Projects/outer/inner", gitIndex(version: 2, ["CMakeLists.txt"]))
+        try h.file("Projects/outer/inner/CMakeLists.txt")
+        try h.file("Projects/outer/inner/build/CMakeCache.txt", bytes: 20_000)
+        try backdate(h.url("Projects"), to: Date() - 90 * day)
+        let items = try await scan(h)
+        #expect(names(items["project.Projects/outer"], h, "Projects/outer") == ["inner/build"])
+    }
 }
 
 @Suite struct DevToolCommandsTests {

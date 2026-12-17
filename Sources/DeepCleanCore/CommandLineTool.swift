@@ -25,17 +25,19 @@ public enum CommandLineTool {
     public enum SetupError: Error, Equatable {
         /// DEEPCLEAN_HOME 指向的文件夹不存在（或者不是文件夹）。
         case missingTestHome(String)
+        /// DEEPCLEAN_HOME 设置了，但是空的。
+        case emptyTestHome
     }
 
     /// 扫哪里：设置了 DEEPCLEAN_HOME 时和应用一样只扫那个测试用的家目录（不跑 brew 之类的命令，"装没装"只看它自己），
-    /// 否则扫真的家目录。DEEPCLEAN_HOME 指向的文件夹不存在时报错，不当成一个空的家目录去扫。
+    /// 没设置才扫真的家目录。设置了但是空的、指向的文件夹不存在都报错，不当成没设置，也不当成一个空的家目录去扫。
     public static func scanSetup(processEnvironment: [String: String] = ProcessInfo.processInfo.environment,
                                  runningApps: any RunningAppsProviding = WorkspaceRunningApps()) throws(SetupError)
         -> (env: ScanEnvironment, scanner: Scanner) {
-        guard let home = AppEnvironment.testHome(processEnvironment: processEnvironment) else {
+        guard let fixture = AppEnvironment.testHome(processEnvironment: processEnvironment) else {
             return (ScanEnvironment.live(), Scanner.live())
         }
-        guard FileSystem.isRealDirectory(home) else { throw SetupError.missingTestHome(processEnvironment["DEEPCLEAN_HOME"] ?? "") }
+        let home = try fixture.get()
         return (ScanEnvironment.fixture(home: home, runningApps: runningApps),
                 Scanner.fixture(home: home, searchPath: processEnvironment["PATH"]))
     }
@@ -43,6 +45,7 @@ public enum CommandLineTool {
     public static func message(for error: SetupError) -> String {
         switch error {
         case .missingTestHome(let path): tr("DEEPCLEAN_HOME 指向的文件夹不存在：\(path)")
+        case .emptyTestHome: tr("DEEPCLEAN_HOME 设置了，但是空的。要扫这台 Mac，就不要设置它")
         }
     }
 

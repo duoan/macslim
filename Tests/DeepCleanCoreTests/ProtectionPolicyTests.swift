@@ -120,6 +120,25 @@ import Testing
         #expect(policy.protection(of: h.url("Library/Caches/../Keychains/x")) == .hard)
         #expect(!policy.permits(h.url("Library/Caches/../../Library"), origin: .manual))
     }
+
+    /// 家目录的路径里有 [ ] * ? \ 这些通配符：按字面比，名单里的东西照样受保护，长得像的别的文件夹不受影响。
+    @Test func homeWithGlobCharactersIsMatchedLiterally() throws {
+        let base = try TempHome()
+        let home = try base.dir("we[ir]d*h?me\\x")
+        let policy = ProtectionPolicy(home: home, applicationsDirs: [home.appending(path: "Applications")])
+        try FileManager.default.createDirectory(at: home.appending(path: "Library/Keychains"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: home.appending(path: "Documents/notes"), withIntermediateDirectories: true)
+        #expect(policy.protection(of: home.appending(path: "Library/Keychains/login.keychain-db")) == .hard)
+        #expect(policy.protection(of: home.appending(path: "Library")) == .hard)
+        #expect(policy.protection(of: home.appending(path: "Documents/notes")) == .soft)
+        #expect(policy.protection(within: base.root) == .hard)
+        #expect(policy.isWithinAllowedRoots(home.appending(path: "Library/Caches/x")))
+        // 没转义的 "we[ir]d*h?me\x" 会匹配上的兄弟文件夹不能当成家目录
+        let sibling = try base.dir("wedXXhome\\x")
+        try FileManager.default.createDirectory(at: sibling.appending(path: "Library/Keychains"), withIntermediateDirectories: true)
+        #expect(policy.protection(of: sibling.appending(path: "Library/Keychains/login.keychain-db")) == .none)
+        #expect(policy.protectedChildren(within: home.appending(path: "Library")).contains("Keychains"))
+    }
 }
 
 /// 审查 I2：一个文件夹里有受保护的东西，删这个文件夹就等于删了它们。
@@ -294,6 +313,28 @@ import Testing
         #expect(policy.protection(within: h.url("Pictures/Trips")) == .soft)
         #expect(policy.protection(within: h.url("Downloads/Old")) == .none)
         #expect(policy.permits(h.url("Downloads/Old"), origin: .rule))
+    }
+
+    /// 大文件夹（约 12 万项、没有图库）里找图库要快。
+    @Test func protectionWithinBigTreeIsQuick() throws {
+        for d in 0..<400 { for f in 0..<300 { try h.file("Library/Caches/big/d\(d)/f\(f)", bytes: 0) } }
+        let clock = ContinuousClock()
+        let start = clock.now
+        let p = policy.protection(within: h.url("Library/Caches/big"))
+        let took = clock.now - start
+        #expect(p == .none)
+        #expect(took < .seconds(3), "took \(took)")
+    }
+
+    /// 有读不到的文件夹：看不到里面有没有图库，就当有（整个移走可能把图库带走）。读得到的照旧。
+    @Test func unreadableFolderMightHideALibrary() throws {
+        try h.file("Library/Caches/sync/locked/x")
+        try h.file("Library/Caches/sync/open/x")
+        try h.chmod("Library/Caches/sync/locked", 0o000)
+        defer { try? h.chmod("Library/Caches/sync/locked", 0o755) }
+        #expect(policy.protection(within: h.url("Library/Caches/sync")) == .hard)
+        #expect(!policy.permits(h.url("Library/Caches/sync"), origin: .manual))
+        #expect(policy.protection(within: h.url("Library/Caches/sync/open")) == .none)
     }
 }
 

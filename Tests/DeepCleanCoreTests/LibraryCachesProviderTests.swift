@@ -60,8 +60,12 @@ import Testing
         for file in kept {
             #expect(!other.paths.contains { file.path.hasPrefix($0.path + "/") }, "\(file.path) is in caches.other")
         }
-        #expect(other.paths.map { String($0.path.dropFirst(h.url("Library/Caches").path.count + 1)) }.sorted()
-                == ["AndroidStudio4.0/caches", "Google/AndroidStudio2025.1/caches", "Google/Earth", "com.apple.helpd"])
+        func rel(_ url: URL) -> String { String(url.path.dropFirst(h.url("Library/Caches").path.count + 1)) }
+        #expect(other.paths.map(rel).sorted() == ["Google/Earth", "com.apple.helpd"])
+        // 拆出来的 Android Studio 缓存归 Android Studio：它开着时不列，清理前也会检查
+        let studio = out.items.filter { $0.ownerBundleIDs == ["com.google.android.studio"] }
+        #expect(studio.flatMap(\.paths).map(rel).sorted() == ["AndroidStudio4.0/caches", "Google/AndroidStudio2025.1/caches"])
+        #expect(studio.allSatisfy { $0.title == "Android Studio" })
     }
 
     /// 别家的 IntelliJ 系 IDE（华为 DevEco Studio……）一样把 Local History 放在 Caches/<公司>/<IDE>/LocalHistory：
@@ -130,5 +134,73 @@ import Testing
         #expect(i.safety == .review)
         #expect(i.category == .developer)
         #expect(i.title == "命令行工具缓存")
+    }
+
+    /// 整个扫描（JetBrains、静态规则、缓存、应用内缓存一起认领）。
+    private func fullScan(_ h: TempHome, running: Set<String> = []) async -> ScanResult {
+        let scanner = Scanner(providers: [JetBrainsProvider(isRegistered: { _ in false }), StaticRuleProvider(rules: BuiltInRules.all),
+                                          LibraryCachesProvider(), AppDataCachesProvider(minimumBytes: 0)])
+        return await scanner.scan(env: testEnvironment(h, fda: true, running: running), basePolicy: testPolicy(h))
+    }
+
+    /// 普通的工具缓存里有个大的 workspace 子文件夹（不是 IDE）：它也是缓存，照样列出来。
+    /// 只有真是 IntelliJ 系 IDE 的目录（旁边有 LocalHistory，或者文件夹名是 IDE 的版本目录）才把 workspace 留下。
+    @Test func ordinaryCacheWorkspaceFolderIsStillOffered() async throws {
+        let h = try TempHome()
+        try h.file("Library/Caches/com.example.builder/workspace/blob1", bytes: 400_000)
+        try h.file("Library/Caches/com.example.builder/workspace/blob2", bytes: 400_000)
+        try h.file("Library/Caches/com.example.builder/http/x", bytes: 4_000)
+        try h.file("Library/Caches/Google/AndroidStudio2025.1/workspace/2abc.xml")
+        try h.file("Library/Caches/Google/AndroidStudio2025.1/caches/x", bytes: 4_000)
+        let offered = await fullScan(h).items.flatMap(\.paths)
+        #expect(offered.contains { isInside(h.url("Library/Caches/com.example.builder/workspace/blob1"), $0) }, "offered: \(paths(offered))")
+        #expect(!offered.contains { isInside(h.url("Library/Caches/Google/AndroidStudio2025.1/workspace/2abc.xml"), $0) })
+    }
+
+    /// Android Studio 开着。它的缓存在 Caches/Google/AndroidStudio2025.1（里面有 LocalHistory，要拆开）：
+    /// 拆出来的部分还是 Android Studio 的，它开着就不列、不勾，不能进没有主人、预勾的"其他缓存"。
+    @Test func runningAndroidStudioCachesAreNotPreTicked() async throws {
+        let h = try TempHome()
+        try h.file("Library/Caches/Google/Chrome/Default/Cache/Cache_Data/x", bytes: 10_000)
+        try h.file("Library/Caches/Google/AndroidStudio2025.1/caches/content.dat", bytes: 50_000)
+        try h.file("Library/Caches/Google/AndroidStudio2025.1/index/x", bytes: 50_000)
+        try h.file("Library/Caches/Google/AndroidStudio2025.1/LocalHistory/changes.storageData", bytes: 10_000)
+        let studio = h.url("Library/Caches/Google/AndroidStudio2025.1")
+        let running: Set<String> = ["com.google.android.studio"]
+        let result = await fullScan(h, running: running)
+        let ticked = result.items.filter { $0.isDefaultSelected(running: running) }.flatMap(\.paths)
+        #expect(!ticked.contains { isInside($0, studio) }, "pre-ticked while Android Studio runs: \(paths(ticked))")
+
+        // 没开着：列出来，主人是 Android Studio（清理前会检查它开没开）
+        let idle = await fullScan(h)
+        let item = try #require(idle.items.first { $0.paths.contains { isInside($0, studio) } })
+        #expect(item.ownerBundleIDs == ["com.google.android.studio"])
+        #expect(item.ruleID != "caches.other")
+    }
+
+    /// JetBrains Toolbox 开着。Caches/JetBrains 要拆开（PyCharm 的目录里有 LocalHistory），
+    /// 拆出来的 Caches/JetBrains/Toolbox 还是 Toolbox 的：它开着就不列。
+    @Test func runningToolboxCacheIsNotOffered() async throws {
+        let h = try TempHome()
+        try h.file("Library/Caches/JetBrains/PyCharm2025.1/LocalHistory/x", bytes: 1_000)
+        try h.file("Library/Caches/JetBrains/PyCharm2025.1/caches/x", bytes: 10_000)
+        try h.file("Library/Caches/JetBrains/Toolbox/download/ide.dmg", bytes: 50_000)
+        let toolbox = h.url("Library/Caches/JetBrains/Toolbox")
+        let result = await fullScan(h, running: ["com.jetbrains.toolbox"])
+        #expect(!result.items.flatMap(\.paths).contains { isInside($0, toolbox) },
+                "\(result.items.map { ($0.ruleID, paths($0.paths)) })")
+        let idle = await fullScan(h)
+        #expect(idle.items.first { $0.paths.contains(toolbox) }?.ownerBundleIDs == ["com.jetbrains.toolbox"])
+    }
+
+    /// 容器里的 IDE 缓存：往下一层的 LocalHistory 也留着。
+    @Test func containerIDELocalHistoryStays() async throws {
+        let h = try TempHome()
+        let caches = "Library/Containers/com.example.ide/Data/Library/Caches"
+        try h.file("\(caches)/ExampleIDE2025.1/LocalHistory/x", bytes: 10_000)
+        try h.file("\(caches)/ExampleIDE2025.1/caches/x", bytes: 10_000)
+        let offered = await fullScan(h).items.flatMap(\.paths)
+        #expect(!offered.contains { isInside(h.url("\(caches)/ExampleIDE2025.1/LocalHistory/x"), $0) })
+        #expect(offered.contains { isInside(h.url("\(caches)/ExampleIDE2025.1/caches/x"), $0) })
     }
 }

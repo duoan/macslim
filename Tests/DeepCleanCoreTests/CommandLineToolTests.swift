@@ -144,7 +144,7 @@ import Testing
         func scan() async throws -> (cli: Set<String>, app: Set<String>) {
             let setup = try CommandLineTool.scanSetup(processEnvironment: environment, runningApps: FakeRunningApps())
             let cli = await setup.scanner.scan(env: setup.env, basePolicy: testPolicy(h))
-            let appEnv = AppEnvironment.make(processEnvironment: environment)
+            let appEnv = try AppEnvironment.make(processEnvironment: environment)
             var scanEnv = appEnv.refreshedScanEnvironment()
             scanEnv.runningBundleIDs = []
             let app = await appEnv.scanner.scan(env: scanEnv, basePolicy: appEnv.policy)
@@ -174,5 +174,68 @@ import Testing
         try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": id, "CFBundleName": name], format: .xml, options: 0)
             .write(to: plist)
         try h.dir("Applications/\(name).app/Contents/Resources")
+    }
+
+    /// DEEPCLEAN_HOME 设置了但是空的（`DEEPCLEAN_HOME=$拼错的变量 macslim`）：以前当成没设置，命令行去扫真的 Mac，
+    /// 应用用真的家目录和废纸篓。设置了就是测试家目录：空的是错，命令行报错退出，应用不启动。
+    @Test func emptyTestHomeIsAnErrorNotTheRealHome() throws {
+        let environment = ["DEEPCLEAN_HOME": ""]
+        // 先确认认成了测试家目录（出错），才去调 make()：认错了的话 make() 会用真的家目录
+        guard case .failure(.emptyTestHome) = AppEnvironment.testHome(processEnvironment: environment) else {
+            Issue.record("an empty DEEPCLEAN_HOME is not treated as a test home"); return
+        }
+        #expect(throws: CommandLineTool.SetupError.emptyTestHome) {
+            try CommandLineTool.scanSetup(processEnvironment: environment, runningApps: FakeRunningApps())
+        }
+        #expect(throws: CommandLineTool.SetupError.emptyTestHome) { try AppEnvironment.make(processEnvironment: environment) }
+        let missing = ["DEEPCLEAN_HOME": "/nonexistent-\(UUID().uuidString)"]
+        guard case .failure(.missingTestHome) = AppEnvironment.testHome(processEnvironment: missing) else {
+            Issue.record("a missing DEEPCLEAN_HOME is not an error"); return
+        }
+        #expect(throws: CommandLineTool.SetupError.self) { try AppEnvironment.make(processEnvironment: missing) }
+        #expect(!CommandLineTool.message(for: .emptyTestHome).isEmpty)
+    }
+
+    @Test func nonexistentTestHomeIsAnError() {
+        #expect(throws: CommandLineTool.SetupError.self) {
+            _ = try CommandLineTool.scanSetup(processEnvironment: ["DEEPCLEAN_HOME": "/nonexistent-\(UUID().uuidString)"],
+                                              runningApps: FakeRunningApps())
+        }
+    }
+
+    /// PATH 里的文件夹以前只要以家目录开头就算在家目录里："<家目录>/../外面" 跑到了外面，
+    /// 装在测试家目录外面的命令会让残留不列出来。先按内核的方式解析再比。
+    @Test func pathEntryThatEscapesTheHomeIsIgnored() async throws {
+        let base = try TempHome()
+        let home = try base.dir("home")
+        try base.file("outside/codex", bytes: 10)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: base.url("outside/codex").path)
+        try base.file("home/.codex/sessions/s.jsonl", bytes: 6_000_000)
+        try base.dir("home/Library/Safari")
+        let env = ScanEnvironment(home: home, applicationsDirs: [home.appending(path: "Applications")], installedApps: [],
+                                  hasFullDiskAccess: true, commandRunner: FakeCommandRunner(), now: Date(),
+                                  runningBundleIDs: [], lastUsed: { _ in nil })
+        func offersCodex(_ path: String) async -> Bool {
+            let result = await Scanner.fixture(home: home, searchPath: path)
+                .scan(env: env, basePolicy: ProtectionPolicy(home: home, applicationsDirs: env.applicationsDirs))
+            return result.items.contains { $0.paths.contains { $0.lastPathComponent == ".codex" } }
+        }
+        try #require(await offersCodex(""), "control: with no PATH the .codex leftover is listed")
+        #expect(await offersCodex(home.path + "/../outside"), "a PATH entry outside the home counted as installed")
+        #expect(await offersCodex(otherSpelling(of: home.path) + "/../outside"))
+        try base.file("home/bin2/codex", bytes: 10)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: base.url("home/bin2/codex").path)
+        #expect(!(await offersCodex(otherSpelling(of: home.path) + "/bin2")), "a PATH entry inside the home still counts")
+    }
+
+    /// 装着的应用只看 <家目录>/Applications；家目录外面的 PATH 不看。
+    @Test func fixtureSeesOnlyItsOwnAppsAndCommands() throws {
+        let h = try TempHome()
+        try writeApp(h, "Foo", id: "com.example.foo")
+        let (env, scanner) = try CommandLineTool.scanSetup(processEnvironment: ["DEEPCLEAN_HOME": h.root.path, "PATH": "/usr/bin:/bin"],
+                                                           runningApps: FakeRunningApps(ids: ["com.example.running"]))
+        #expect(env.installedApps.map(\.bundleID) == ["com.example.foo"])
+        #expect(env.runningBundleIDs == ["com.example.running"])
+        #expect(!scanner.providerIDs.contains("devToolCommands") && !scanner.providerIDs.contains("simulators"))
     }
 }

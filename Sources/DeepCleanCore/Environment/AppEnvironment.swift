@@ -63,15 +63,23 @@ public struct AppEnvironment: Sendable {
         try? fm.moveItem(at: old, to: new)
     }
 
-    /// DEEPCLEAN_HOME（测试、演示用的假家目录），解析过符号链接；没设置就是 nil。
-    public static func testHome(processEnvironment: [String: String]) -> URL? {
-        guard let fixture = processEnvironment["DEEPCLEAN_HOME"], !fixture.isEmpty else { return nil }
-        return URL(filePath: fixture, directoryHint: .isDirectory).resolvingSymlinksInPath()
+    /// DEEPCLEAN_HOME（测试、演示用的假家目录），解析过符号链接。没设置是 nil：用真实的家目录。
+    /// 设置了就是测试家目录，哪怕是空的（`DEEPCLEAN_HOME=$拼错的变量`）：空的、指向的不是文件夹都是错，
+    /// 绝不当成没设置、退回去扫真实的家目录、往真的废纸篓里移东西。
+    public static func testHome(processEnvironment: [String: String]) -> Result<URL, CommandLineTool.SetupError>? {
+        guard let value = processEnvironment["DEEPCLEAN_HOME"] else { return nil }
+        guard !value.isEmpty else { return .failure(.emptyTestHome) }
+        let home = URL(filePath: value, directoryHint: .isDirectory).resolvingSymlinksInPath()
+        guard FileSystem.isRealDirectory(home) else { return .failure(.missingTestHome(value)) }
+        return .success(home)
     }
 
-    public static func make(processEnvironment: [String: String] = ProcessInfo.processInfo.environment) -> AppEnvironment {
+    /// DEEPCLEAN_HOME 设置了却不对（空的、文件夹不存在）时报错，调用的人要停下来，不能改用真实环境。
+    public static func make(processEnvironment: [String: String] = ProcessInfo.processInfo.environment)
+        throws(CommandLineTool.SetupError) -> AppEnvironment {
         let runner = ProcessCommandRunner()
-        if let home = testHome(processEnvironment: processEnvironment) {
+        if let fixture = testHome(processEnvironment: processEnvironment) {
+            let home = try fixture.get()
             migrateSupportDirectory(home: home)
             let trash = home.appending(path: ".Trash", directoryHint: .isDirectory)
             // 和命令行 macslim 一样：装着的应用、命令只看这个家目录，结果不受这台 Mac 装了什么影响

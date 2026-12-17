@@ -180,6 +180,39 @@ final class FakeQuitter: AppQuitting, @unchecked Sendable {
         #expect((containers.bytes ?? 0) < 100_000)
     }
 
+    /// GUI QA：Chrome 端侧 AI 开着时，"应用数据 · Chrome 等 Google 应用"把上面单独一行的模型又算了一遍；
+    /// Discord 卸载后，discord/Cache 在"应用内缓存"和"已卸载应用留下的数据"两行里都算。每份东西只算在一处；
+    /// 清掉以后剩下的 0 KB 的残留不列。
+    @Test func everythingListedAboveIsCountedOnce() async throws {
+        let h = try TempHome()
+        try h.file("Library/Application Support/Google/Chrome/OptGuideOnDeviceModel/weights.bin", bytes: 400_000)
+        try h.file("Library/Application Support/Google/Chrome/Default/Preferences", bytes: 30_000)
+        try h.file("Library/Application Support/discord/Cache/Cache_Data/x", bytes: 300_000)
+        try h.file("Library/Application Support/discord/settings.json", bytes: 10_000)
+        try h.file("Library/Application Support/obsidian/Cache/x", bytes: 200_000)
+        try h.dir("Library/Containers/com.example.Gone/Data")  // 清过了，只剩空文件夹
+        let obsidian = InstalledApp(url: h.url("Applications/Obsidian.app"), bundleID: "md.obsidian", name: "Obsidian")
+        let env = testEnvironment(h, apps: [obsidian], fda: true, now: Date().addingTimeInterval(30 * 86_400))
+        let caches = try await AppDataCachesProvider(minimumBytes: 0).items(in: env).items
+        let orphans = try await UninstalledLeftoversProvider(minimumBytes: 0, isRegistered: { _ in false },
+                                                             commandExists: { _, _ in false }).items(in: env).items
+        let above = SystemDataRemovables(appCaches: caches, leftovers: orphans, chromeModel: ChromeOnDeviceAI(home: h.root).modelDir)
+
+        let discordCache = h.url("Library/Application Support/discord/Cache")
+        #expect(above.leftovers.flatMap(\.item.paths).contains { isInside(discordCache, $0) })
+        #expect(!above.appCaches.flatMap(\.item.paths).contains { isInside(discordCache, $0) }, "\(above.appCaches.map(\.item.ruleID))")
+        #expect(above.appCaches.map(\.item.ruleID) == ["appcache.obsidian"])
+        #expect(above.leftovers.allSatisfy { $0.bytes > 0 }, "\(above.leftovers.map { ($0.item.ruleID, $0.bytes) })")
+
+        let scanner = SystemDataScanner(home: h.root, installedApps: [obsidian], assetsDir: h.url("none"), vmDir: h.url("none"),
+                                        tempDirs: [])
+        let parts = scanner.excluding(above.paths(plus: []), from: await scanner.measure())
+        let appData = try #require(parts.first { $0.id == "appData" })
+        let google = try #require(appData.top.first { $0.name == "Chrome 等 Google 应用" })
+        #expect(google.bytes < 100_000, "the Chrome model is listed above: \(google.bytes)")
+        #expect(!appData.top.contains { $0.name == "Discord" || $0.name == "Obsidian" }, "\(appData.top)")
+    }
+
     @Test func namesIPhoneBackups() {
         let scanner = SystemDataScanner(home: URL(filePath: "/nonexistent"), installedApps: [])
         #expect(scanner.friendly("MobileSync") == "iPhone、iPad 本地备份")

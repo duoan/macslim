@@ -129,6 +129,37 @@ import Testing
         #expect(out.items.isEmpty)
         #expect(out.softPaths.isEmpty)
     }
+
+    /// IntelliJ IDEA 系统认得（装在扫不到的地方，比如老版本 Toolbox 装的），社区版卸载了。没有 product-info 说哪个版本在用，
+    /// 只能猜最新的：IdeaIC2025.1 比 IntelliJIdea2024.3 新，也不能被当成 IntelliJ IDEA 正在用的版本，
+    /// 让真正在用的 IntelliJIdea2024.3 的缓存和设置被当成"旧版本"勾上。IdeaIC 只会是更旧的 IntelliJ IDEA。
+    @Test func mergedCommunityDataDoesNotMakeTheInstalledUltimateOld() async throws {
+        let h = try TempHome()
+        for v in ["IntelliJIdea2024.3", "IdeaIC2025.1"] {
+            try h.file("\(caches)/\(v)/caches/x", bytes: 1_000)
+            try h.file("\(support)/\(v)/options/ide.general.xml", bytes: 1_000)
+        }
+        let out = try await JetBrainsProvider(isRegistered: { $0 == "com.jetbrains.intellij" }).items(in: testEnvironment(h))
+        #expect(!tickedPaths(out.items).contains { $0.path.contains("IntelliJIdea2024.3") },
+                "\(out.items.map { ($0.ruleID, $0.safety, paths($0.paths)) })")
+        #expect(out.items.contains { $0.ruleID == "jetbrains.current.IntelliJIdea2024.3" })
+        #expect(paths(out.softPaths) == [h.url("\(support)/IntelliJIdea2024.3").path])
+        // 比它新的社区版文件夹按社区版自己算：社区版已经卸载了
+        let community = try #require(out.items.first { $0.ruleID == "jetbrains.old.IdeaIC2025.1" })
+        #expect(community.consequence.contains("卸载"), "\(community.consequence)")
+    }
+
+    /// 旧版本的草稿单独列出来、不勾。
+    @Test func oldScratchesAreUnticked() async throws {
+        let h = try TempHome()
+        try h.file("\(support)/PyCharm2024.1/scratches/s.py", bytes: 100)
+        try h.file("\(support)/PyCharm2024.1/options/x", bytes: 100)
+        try h.file("\(caches)/PyCharm2025.1/caches/x", bytes: 100)
+        try h.file("\(support)/PyCharm2025.1/options/x", bytes: 100)
+        let out = try await JetBrainsProvider(isRegistered: { $0 == "com.jetbrains.pycharm" }).items(in: testEnvironment(h))
+        #expect(!tickedPaths(out.items).contains { $0.path.contains("scratches") })
+        #expect(out.items.contains { $0.ruleID == "jetbrains.scratches.PyCharm2024.1" && $0.safety == .review })
+    }
 }
 
 /// QA #2：Local History（代码的修改记录，没有别的备份）和 workspace 在缓存目录里，但哪一项都不能带上它们。
