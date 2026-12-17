@@ -210,6 +210,16 @@ import Testing
         #expect(SpaceLens.samePath(sub.url.deletingLastPathComponent(), del2.url))
     }
 
+    /// 整个磁盘那一层：/var 是指向 /private/var 的链接（不是文件夹），变化要加在 /private 上。
+    @Test func adjustingAtDiskRootSkipsTheVarLink() {
+        let root = [SpaceNode(url: URL(filePath: "/private"), name: "private", bytes: 5_000, isDirectory: true, isPackage: false),
+                    SpaceNode(url: URL(filePath: "/var"), name: "var", bytes: 0, isDirectory: false, isPackage: false)]
+        let changed = URL(filePath: "/private/var/folders/x", directoryHint: .isDirectory)
+        let adjusted = SpaceLens.adjusting(root, for: changed, by: -1_000)
+        #expect(adjusted.first { $0.name == "private" }?.bytes == 4_000)
+        #expect(adjusted.first { $0.name == "var" }?.bytes == 0)
+    }
+
     @Test func unreadableFolderIsNotGone() async throws {
         let h = try TempHome()
         try h.file("locked/x.bin", bytes: 10_000)

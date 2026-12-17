@@ -139,11 +139,12 @@ public enum SpaceLens {
         Array(stack.prefix { FileSystem.isRealDirectory($0) })
     }
 
-    /// 比较地图里的路径用：去掉 . 和 ..、末尾的 /，/private/var /private/tmp /private/etc 一律写成 /var /tmp /etc。
+    /// 比较地图里的路径用：去掉 . 和 ..、末尾的 /，/var /tmp /etc 一律写成 /private/var /private/tmp /private/etc
+    /// （列文件夹拿到的就是这种写法，/private 那一项也就包含它们）。
     /// 不用 standardizedFileURL：它只在路径还在的时候去掉 /private，删掉了的路径就和它上一层对不上了。
     private static func components(_ url: URL) -> [String] {
         var c = url.standardized.pathComponents
-        if c.count >= 3, c[0] == "/", c[1] == "private", ["var", "tmp", "etc"].contains(c[2]) { c.remove(at: 1) }
+        if c.count >= 2, c[0] == "/", ["var", "tmp", "etc"].contains(c[1]) { c.insert("private", at: 1) }
         return c
     }
 
@@ -160,7 +161,9 @@ public enum SpaceLens {
     /// 上一层的列表里，路过 changed（是它自己或包含它）的那一项加上 delta（不小于 0），再按大小重新排序。
     /// removing：changed 就是这一层的一项、在别处删掉了，直接去掉它。不相干的列表原样返回。
     public static func adjusting(_ nodes: [SpaceNode], for changed: URL, by delta: Int64, removing: Bool = false) -> [SpaceNode] {
-        guard let i = nodes.firstIndex(where: { samePath($0.url, changed) || isInside(changed, $0.url) }) else { return nodes }
+        // 只有文件夹能包含它：整个磁盘那一层的 /var 是指向 /private/var 的链接，路径写法一样，但不能算在它上面
+        guard let i = nodes.firstIndex(where: { samePath($0.url, changed) || ($0.isDirectory && isInside(changed, $0.url)) })
+        else { return nodes }
         var result = nodes
         if removing, samePath(result[i].url, changed) {
             result.remove(at: i)
