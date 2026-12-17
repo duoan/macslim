@@ -91,12 +91,17 @@ public struct CleanItem: Identifiable, Hashable, Sendable {
 
 extension CleanItem {
     /// "系统和其他程序的缓存"是扫描时拼的：清理那一刻才打开的应用，它的缓存要去掉。
-    /// 文件夹名可能是 bundle ID，也可能是应用名（Zotero）。只对 caches.other 生效。
+    /// 文件夹名可能是 bundle ID（或 <bundle ID>.<后缀>，比如它的 ShipIt 更新程序），也可能是应用名（Zotero）。
+    /// 只对 caches.other 生效。
     public func droppingCachesOfRunningApps(bundleIDs: Set<String>, names: Set<String>) -> CleanItem {
         guard ruleID == "caches.other" else { return self }
-        let running = Set(bundleIDs.map { $0.lowercased() }).union(names.map { $0.lowercased() })
+        let ids = Set(bundleIDs.map { $0.lowercased() })
+        let names = Set(names.map { $0.lowercased() })
         var copy = self
-        copy.paths = paths.filter { !running.contains($0.lastPathComponent.lowercased()) }
+        copy.paths = paths.filter { url in
+            let name = url.lastPathComponent
+            return !names.contains(name.lowercased()) && !LibraryCachesProvider.belongsToRunningApp(name, running: ids)
+        }
         return copy
     }
 }

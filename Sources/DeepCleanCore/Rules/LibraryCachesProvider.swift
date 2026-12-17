@@ -38,7 +38,7 @@ public struct LibraryCachesProvider: ItemProvider {
 
         let caches = env.home.appending(path: "Library/Caches", directoryHint: .isDirectory)
         for name in Self.children(of: caches)
-        where !running.contains(name.lowercased()) && !Self.stateful.contains(name.lowercased()) {
+        where !Self.belongsToRunningApp(name, running: running) && !Self.stateful.contains(name.lowercased()) {
             let paths = Self.withoutIDEHistory(caches.appending(path: name, directoryHint: .inferFromPath))
             guard let app = apps[name.lowercased()] else {
                 other += paths
@@ -53,7 +53,7 @@ public struct LibraryCachesProvider: ItemProvider {
         // 没有 FDA 时不碰其他应用的容器，避免弹出"访问其他 App 的数据"的系统提示。
         if env.hasFullDiskAccess {
             let containers = env.home.appending(path: "Library/Containers", directoryHint: .isDirectory)
-            for container in Self.children(of: containers) where !running.contains(container.lowercased()) {
+            for container in Self.children(of: containers) where !Self.belongsToRunningApp(container, running: running) {
                 let cacheDir = containers.appending(path: "\(container)/Data/Library/Caches", directoryHint: .isDirectory)
                 let contents = Self.children(of: cacheDir).filter { !Self.stateful.contains($0.lowercased()) }
                     .flatMap { Self.withoutIDEHistory(cacheDir.appending(path: $0, directoryHint: .inferFromPath)) }
@@ -116,6 +116,14 @@ public struct LibraryCachesProvider: ItemProvider {
         let subs = children(of: url).map { url.appending(path: $0, directoryHint: .inferFromPath) }
         guard subs.contains(where: JetBrainsProvider.holdsKept) else { return [url] }
         return subs.flatMap(JetBrainsProvider.withoutKept)
+    }
+
+    /// 文件夹名是正在运行的程序的 bundle ID，或者是 <bundle ID>.<后缀>（它的更新程序、辅助程序：
+    /// com.anthropic.claudefordesktop.ShipIt）。running 里是小写的 bundle ID。
+    static func belongsToRunningApp(_ name: String, running: Set<String>) -> Bool {
+        let n = name.lowercased()
+        if running.contains(n) { return true }
+        return n.indices.contains { n[$0] == "." && running.contains(String(n[..<$0])) }
     }
 
     /// 目录里不以点开头的名字，排好序；目录不存在或读不了时返回空。

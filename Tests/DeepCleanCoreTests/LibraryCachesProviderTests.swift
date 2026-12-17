@@ -98,6 +98,28 @@ import Testing
         #expect(item.consequence.contains("40 天"), "\(item.consequence)")
     }
 
+    /// 正在运行的程序的缓存不列（清了马上又生成）。<bundle ID>.<后缀> 也是它的：Claude 开着时
+    /// com.anthropic.claudefordesktop.ShipIt（更新程序的下载）不能被"系统和其他程序的缓存"勾上。
+    @Test func cachesOfRunningAppsIncludeSuffixedFolders() async throws {
+        let h = try TempHome()
+        for name in ["com.anthropic.claudefordesktop", "com.anthropic.claudefordesktop.ShipIt", "com.anthropic.claudefordesktopx",
+                     "com.other.tool"] {
+            try h.file("Library/Caches/\(name)/x")
+        }
+        try h.file("Library/Containers/com.anthropic.claudefordesktop.Helper/Data/Library/Caches/x")
+        try h.file("Library/Containers/com.other.tool/Data/Library/Caches/y")
+        let out = try await LibraryCachesProvider().items(in: testEnvironment(h, fda: true, running: ["com.anthropic.claudefordesktop"]))
+        let other = try #require(out.items.first { $0.ruleID == "caches.other" })
+        #expect(other.paths.map(\.lastPathComponent).sorted() == ["com.anthropic.claudefordesktopx", "com.other.tool", "y"])
+
+        // 扫描以后才打开的：清理前从这一项里去掉
+        let dropped = other.droppingCachesOfRunningApps(bundleIDs: ["COM.OTHER.TOOL"], names: [])
+        #expect(dropped.paths.map(\.lastPathComponent).sorted() == ["com.anthropic.claudefordesktopx", "y"])
+        let all = CleanItem(ruleID: "caches.other", title: "", category: .systemCache, safety: .safe, action: .trash,
+                            paths: [h.url("Library/Caches/com.anthropic.claudefordesktop.ShipIt")], consequence: "")
+        #expect(all.droppingCachesOfRunningApps(bundleIDs: ["com.anthropic.claudefordesktop"], names: []).paths.isEmpty)
+    }
+
     @Test func smallDotCacheFoldersFold() async throws {
         let h = try TempHome()
         try h.dir(".cache/codex-runtimes")
