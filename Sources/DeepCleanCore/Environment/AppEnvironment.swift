@@ -75,12 +75,14 @@ public struct AppEnvironment: Sendable {
     }
 
     /// DEEPCLEAN_HOME 设置了却不对（空的、文件夹不存在）时报错，调用的人要停下来，不能改用真实环境。
-    public static func make(processEnvironment: [String: String] = ProcessInfo.processInfo.environment)
+    /// migrate：启动时把旧名字的支持文件夹改成新名字。测试传一个什么都不做的，免得动到真实的家目录。
+    public static func make(processEnvironment: [String: String] = ProcessInfo.processInfo.environment,
+                            migrate: (URL) -> Void = { migrateSupportDirectory(home: $0) })
         throws(CommandLineTool.SetupError) -> AppEnvironment {
         let runner = ProcessCommandRunner()
         if let fixture = testHome(processEnvironment: processEnvironment) {
             let home = try fixture.get()
-            migrateSupportDirectory(home: home)
+            migrate(home)
             let trash = home.appending(path: ".Trash", directoryHint: .isDirectory)
             // 和命令行 macslim 一样：装着的应用、命令只看这个家目录，结果不受这台 Mac 装了什么影响
             let scanEnv = ScanEnvironment.fixture(home: home)
@@ -98,7 +100,7 @@ public struct AppEnvironment: Sendable {
                                   }())
         }
         let home = FileManager.default.homeDirectoryForCurrentUser
-        migrateSupportDirectory(home: home)
+        migrate(home)
         let scanEnv = ScanEnvironment.live(home: home)
         var env = AppEnvironment(home: home, scanEnvironment: scanEnv,
                               policy: ProtectionPolicy(home: home, applicationsDirs: scanEnv.applicationsDirs),

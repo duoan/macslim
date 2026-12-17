@@ -81,7 +81,8 @@ func otherSpelling(of path: String) -> String {
     }
 
     @Test func liveUsesRealHomeAndSystemTrash() async throws {
-        let env = try AppEnvironment.make(processEnvironment: [:])
+        // 不迁移：测试不能动真实家目录里的文件夹（其余只是读）
+        let env = try AppEnvironment.make(processEnvironment: [:], migrate: { _ in })
         let home = FileManager.default.homeDirectoryForCurrentUser
         #expect(!env.isFixture)
         #expect(env.home.path == home.path)
