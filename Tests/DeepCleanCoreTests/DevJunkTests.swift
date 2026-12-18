@@ -726,6 +726,22 @@ private func git(_ dir: URL, _ arguments: String...) throws {
         #expect(Date().timeIntervalSince(start) < 5)
     }
 
+    /// 构建机上测试一起跑、GCD 的公共线程全被占着的时候，超时照样准时：计时、读输出不能排在别人后面等线程。
+    @Test func timeoutHoldsWhileSharedThreadsAreBusy() async throws {
+        let busy = DispatchGroup()
+        for _ in 0..<34 {
+            DispatchQueue.global().async(group: busy) { Thread.sleep(forTimeInterval: 2) }
+            DispatchQueue.global(qos: .userInitiated).async(group: busy) { Thread.sleep(forTimeInterval: 2) }
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        let start = Date()
+        let out = try await ProcessCommandRunner().run(ShellCommand(executable: "/bin/sleep", arguments: ["10"]), timeout: 0.3)
+        let elapsed = Date().timeIntervalSince(start)
+        await withCheckedContinuation { c in busy.notify(queue: DispatchQueue(label: "test.busy")) { c.resume() } }
+        #expect(out.status != 0)
+        #expect(elapsed < 1.5, "\(elapsed)")
+    }
+
     @Test func nothingToFreeOrToolMissingMeansNoItem() async throws {
         let h = try TempHome()
         let runner = FakeCommandRunner()

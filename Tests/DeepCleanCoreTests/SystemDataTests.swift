@@ -331,7 +331,10 @@ final class FakeQuitter: AppQuitting, @unchecked Sendable {
         // 这台 Mac 上真装着的第三方应用（只读地看一眼 /Applications）；没在运行、也没有同一家的应用在运行
         // （运行着的应用在哪儿都算装着）
         let running = WorkspaceRunningApps().runningBundleIDs().compactMap { UninstalledLeftoversProvider.components($0.lowercased(), 2) }
-        let realApp = InstalledApps.scan(dirs: [URL(filePath: "/Applications")]).first {
+        // 只在开发用的 Mac 上看：GitHub 的构建机上装的是一堆浏览器、Xcode，在跑的也不一样，选出来的应用可能本来就不算残留
+        // （和测试家目录漏不漏没关系）。测试家目录不看系统的那几处在 Scanner.fixture 里都换成了假的
+        let onBuildServer = ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] != nil
+        let realApp = onBuildServer ? nil : InstalledApps.scan(dirs: [URL(filePath: "/Applications")]).first {
             !$0.isApple && $0.bundleID.split(separator: ".").count >= 3
                 && !running.contains(UninstalledLeftoversProvider.components($0.bundleID.lowercased(), 2) ?? "")
         }

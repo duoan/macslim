@@ -270,7 +270,11 @@ import Testing
             try h.file("Library/Logs/JetBrains/\(v)/idea.log", bytes: 10_000)
         }
         try h.file("Library/Logs/Other/x.log", bytes: 10_000)
-        let result = await Scanner.live(includeCommands: false).scan(env: testEnvironment(h), basePolicy: testPolicy(h))
+        // 装着的是 2026.3（测试家目录里的假 PyCharm）：不靠这台 Mac 装没装 PyCharm。没装的话整个 PyCharm 都是残留
+        let info = try h.dir("Applications/PyCharm.app/Contents/Resources").appending(path: "product-info.json")
+        try Data(#"{"dataDirectoryName":"PyCharm2026.3"}"#.utf8).write(to: info)
+        let pycharm = InstalledApp(url: h.url("Applications/PyCharm.app"), bundleID: "com.jetbrains.pycharm", name: "PyCharm")
+        let result = await Scanner.live(includeCommands: false).scan(env: testEnvironment(h, apps: [pycharm]), basePolicy: testPolicy(h))
         let old = try #require(result.items.first { $0.ruleID == "jetbrains.old.PyCharm2026.2" })
         #expect(paths(old.paths).contains(h.url("Library/Logs/JetBrains/PyCharm2026.2").path))
         let logs = try #require(result.items.first { $0.ruleID == "user.logs" })

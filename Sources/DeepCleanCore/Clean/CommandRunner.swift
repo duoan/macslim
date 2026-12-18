@@ -34,8 +34,10 @@ public struct ProcessCommandRunner: CommandRunning {
     }
 
     private func run(_ c: ShellCommand, timeout: TimeInterval?) async throws -> CommandOutput {
+        // 每条命令用自己的队列（自己建的队列总能拿到线程），不用 GCD 的公共队列：扫描时别的活把公共线程占满了，
+        // 超时的计时、读输出都会排队，卡住的命令就停不下来（构建机上 0.5 秒的超时等了 20 秒）
         try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
+            DispatchQueue(label: "macslim.command", qos: .userInitiated).async {
                 let process = Process()
                 process.executableURL = URL(filePath: c.executable)
                 process.arguments = c.arguments
@@ -50,7 +52,7 @@ public struct ProcessCommandRunner: CommandRunning {
                     return
                 }
                 if let timeout {
-                    DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+                    DispatchQueue(label: "macslim.command.timeout").asyncAfter(deadline: .now() + timeout) {
                         if process.isRunning { process.terminate() }
                     }
                 }
@@ -58,7 +60,7 @@ public struct ProcessCommandRunner: CommandRunning {
                 let errBox = DataBox()
                 let group = DispatchGroup()
                 group.enter()
-                DispatchQueue.global().async {
+                DispatchQueue(label: "macslim.command.stderr").async {
                     errBox.data = err.fileHandleForReading.readDataToEndOfFile()
                     group.leave()
                 }
