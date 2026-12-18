@@ -722,8 +722,13 @@ private func git(_ dir: URL, _ arguments: String...) throws {
     @Test func stuckCommandIsKilledAfterTimeout() async throws {
         let start = Date()
         let out = try await ProcessCommandRunner().run(ShellCommand(executable: "/bin/sleep", arguments: ["10"]), timeout: 0.5)
-        #expect(out.status != 0)
-        #expect(Date().timeIntervalSince(start) < 5)
+        // 是被停掉的（SIGTERM），不是睡满 10 秒自己退出（那样是 0）
+        #expect(out.status == SIGTERM)
+        // 用了多久只在开发用的 Mac 上看：GitHub 的构建机只有三个核，别的测试把 Swift 并发的线程占着时，
+        // 命令早停了，这个测试也要等十几二十秒才轮得到接着跑
+        if ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == nil {
+            #expect(Date().timeIntervalSince(start) < 5)
+        }
     }
 
     /// 构建机上测试一起跑、GCD 的公共线程全被占着的时候，超时照样准时：计时、读输出不能排在别人后面等线程。
